@@ -148,7 +148,9 @@ test('playback UI survives graph rebuilds and keyboard input stays safe', () => 
   assert.match(script, /async function rebuildGraphKeepingUI\(/);
   assert.doesNotMatch(script, /engine\.rebuildGraph\(\)\.catch/);
   assert.doesNotMatch(script, /if \(rebuild\) await engine\.rebuildGraph\(\)/);
-  assert.match(script, /progressBar'\)\.addEventListener\('click', \(event\) => \{ if \(event\.detail === 0\) return;/);
+  // the seek bar is a range input: keyboard and drag never jump to 0:00
+  assert.match(html, /<span class="lg-slider seek-slider"><input type="range" id="progressBar"/);
+  assert.match(script, /bar\.addEventListener\('change', \(event\) => \{\s*if \(!event\.isTrusted/);
   assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'j'/);
   assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'l'/);
   assert.match(script, /isActivatableTarget\(event\.target\)/);
@@ -176,7 +178,7 @@ test('liquid glass is vendored, loaded before the app and used for buttons and s
     assert.match(html, new RegExp(`class="glass" data-glass-interactive id="${id}"`));
   });
   const ranges = [...html.matchAll(/<input[^>]*type="range"[^>]*>/g)].length;
-  assert.equal([...html.matchAll(/<span class="lg-slider"><input[^>]*type="range"[^>]*><\/span>/g)].length, ranges, 'every range uses the glass slider');
+  assert.equal([...html.matchAll(/<span class="lg-slider[^"]*"><input[^>]*type="range"[^>]*><\/span>/g)].length, ranges, 'every range uses the glass slider');
   assert.match(script, /function syncRangeVisual\(/);
   assert.match(script, /if \(!event\.isTrusted\) return;/);
   assert.doesNotMatch(html, /fonts\.googleapis|fontshare/);
@@ -202,10 +204,19 @@ test('new tools are present and wired', () => {
 });
 
 test('clean bass is an opt-in experimental switch with a visible hint', () => {
-  assert.match(html, /id="cleanBassToggle"[^>]+aria-checked="false"/);
+  assert.match(html, /<label class="lg-switch"><input type="checkbox" id="cleanBassToggle"(?![^>]*checked)[^>]*>/);
   assert.match(html, /Turn this on if the audio sounds distorted or clipped/);
   assert.match(script, /CLEAN_BASS_STORAGE_KEY/);
   assert.match(script, /cleanLimiter: state\.cleanBass/);
   assert.match(audioEngine, /createAudioWorkletNode\('editor-limiter'/);
   assert.match(exportEngine, /exportSettings\.cleanLimiter/);
+});
+
+test('effect switches are Liquid Glass switches backed by native checkboxes', () => {
+  ['eightDToggle', 'highPassToggle', 'lowPassToggle', 'compressorToggle', 'limiterToggle', 'cleanBassToggle'].forEach((id) => {
+    assert.match(html, new RegExp(`<label class="lg-switch"><input type="checkbox" id="${id}" aria-label="[^"]+"`));
+  });
+  assert.match(html, /id="limiterToggle"[^>]* checked>/);
+  assert.doesNotMatch(html, /class="switch"/);
+  assert.match(script, /addEventListener\('change', async \(\) => \{\s*if \(syncingSwitch\) return;/);
 });

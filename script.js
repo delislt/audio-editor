@@ -81,7 +81,7 @@
     file: null, activePreset: 'normal', userPresets: [], lastEffectKeys: [], draggingSelection: false,
     pointerStartX: 0, pointerStartTime: 0, animationFrame: 0, transportRestartTimer: 0,
     lastSection: 'basic', loading: false, exporting: false, editorMode: 'studio',
-    vibeColors: ['#8b5cf6', '#22d3ee'], cleanBass: false, clipHintShown: false, loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
+    vibeColors: ['#8b5cf6', '#22d3ee'], seeking: false, previewPlayhead: 0, cleanBass: false, clipHintShown: false, loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
   };
 
   let engine;
@@ -230,12 +230,24 @@
     syncLoopRegion();
   }
 
+  // The seek bar is a native range inside a Liquid Glass slider: the glass
+  // knob follows 'input' events, so playback updates dispatch an untrusted one
+  // that the editor's own handlers ignore.
+  function setSeekBar(time, duration) {
+    const bar = $('progressBar');
+    const max = Math.max(0.001, duration || 0);
+    if (Number(bar.max) !== max) bar.max = String(max);
+    const value = Core.clamp(time, 0, max);
+    if (Math.abs(Number(bar.value) - value) < 0.004) return;
+    bar.value = String(value);
+    bar.setAttribute('aria-valuetext', `${formatTime(value)} of ${formatTime(duration)}`);
+    bar.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   function updateProgress(time) {
     const duration = playbackDuration();
     state.playhead = Core.clamp(time, 0, duration);
-    const percent = duration ? state.playhead / duration * 100 : 0;
-    $('progressFill').style.width = `${percent}%`;
-    $('progressThumb').style.left = `${percent}%`;
+    if (!state.seeking) setSeekBar(state.playhead, duration);
     $('currentTime').textContent = formatTime(state.playhead);
     drawWaveform();
   }
@@ -552,17 +564,25 @@
     limiterSelect.addEventListener('change', () => { if (isBusy()) { syncEffectsToUI(); return showBusyMessage(); } state.effects.limiterThreshold = Number(limiterSelect.value); $('limiterThresholdValue').textContent = `${limiterSelect.value} dB`; markCustom('advanced', ['limiterThreshold']); engine.setEffectState(state.effects); });
   }
 
+  // Switches are native checkboxes inside Liquid Glass .lg-switch labels. The
+  // library flips the checkbox itself after a drag and animates the knob on
+  // 'change', so programmatic updates dispatch 'change' while syncingSwitch
+  // tells the editor's own handlers to ignore it.
+  let syncingSwitch = false;
   function setSwitch(id, active) {
-    const button = $(id);
-    button.setAttribute('aria-checked', String(Boolean(active)));
-    button.classList.toggle('active', Boolean(active));
+    const input = $(id);
+    const value = Boolean(active);
+    if (input.checked === value) return;
+    input.checked = value;
+    syncingSwitch = true;
+    try { input.dispatchEvent(new Event('change', { bubbles: true })); } finally { syncingSwitch = false; }
   }
 
   function bindSwitch(id, key, options) {
-    $(id).addEventListener('click', async () => {
-      if (isBusy()) return showBusyMessage();
-      state.effects[key] = !state.effects[key];
-      setSwitch(id, state.effects[key]);
+    $(id).addEventListener('change', async () => {
+      if (syncingSwitch) return;
+      if (isBusy()) { setSwitch(id, state.effects[key]); return showBusyMessage(); }
+      state.effects[key] = $(id).checked;
       if (options && options.control) $(options.control).disabled = !state.effects[key];
       markCustom(options && options.section || 'advanced', [key]);
       engine.setEffectState(state.effects);
@@ -1103,7 +1123,11 @@
   }
 
   function bindFeatures() {
-    $('cleanBassToggle').addEventListener('click', () => { if (isBusy()) return showBusyMessage(); setCleanBass(!state.cleanBass, true); });
+    $('cleanBassToggle').addEventListener('change', () => {
+      if (syncingSwitch) return;
+      if (isBusy()) { setSwitch('cleanBassToggle', state.cleanBass); return showBusyMessage(); }
+      setCleanBass($('cleanBassToggle').checked, true);
+    });
     $('loopBtn').addEventListener('click', toggleLoop);
     $('recordBtn').addEventListener('click', toggleRecording);
     $('overlayTrackBtn').addEventListener('click', () => chooseTrack('overlay'));
@@ -1273,8 +1297,26 @@
     $('playBtn').addEventListener('click', togglePlayback);
     $('stopBtn').addEventListener('click', () => { engine.stop(); setPlayIcon(false); updateProgress(0); });
     $('backBtn').addEventListener('click', () => seekTo(state.playhead - 10)); $('forwardBtn').addEventListener('click', () => seekTo(state.playhead + 10));
-    $('progressBar').addEventListener('click', (event) => { if (event.detail === 0) return; const rect = $('progressBar').getBoundingClientRect(); seekTo((event.clientX - rect.left) / rect.width * playbackDuration()); });
-    $('progressBar').addEventListener('keydown', (event) => {
+    const bar = $('progressBar');
+    // while dragging, preview the position; the audio jumps when the drag ends
+    bar.addEventListener('pointerdown', () => { if (state.workingBuffer) state.seeking = true; });
+    bar.addEventListener('input', (event) => {
+      if (!event.isTrusted || !state.workingBuffer) return;
+      const time = Number(bar.value);
+      $('currentTime').textContent = formatTime(time);
+      bar.setAttribute('aria-valuetext', `${formatTime(time)} of ${formatTime(playbackDuration())}`);
+      if (!state.seeking) return;
+      state.previewPlayhead = time;
+    });
+    bar.addEventListener('change', (event) => {
+      if (!event.isTrusted || !state.workingBuffer) return;
+      state.seeking = false;
+      seekTo(Number(bar.value));
+    });
+    const endSeek = () => { if (state.seeking) { state.seeking = false; if (state.workingBuffer) seekTo(Number(bar.value)); } };
+    window.addEventListener('pointerup', endSeek);
+    window.addEventListener('pointercancel', endSeek);
+    bar.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); seekTo(state.playhead + (event.key === 'ArrowLeft' ? -5 : 5)); }
       else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); seekTo(event.key === 'Home' ? 0 : playbackDuration()); }
     });

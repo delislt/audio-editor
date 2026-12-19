@@ -3439,3 +3439,19 @@ select,
 [data-theme="light"] .experimental-badge { color: #8a5a00; }
 .clean-bass-note { grid-column: 1 / -1; color: var(--text-muted); font-size: .8rem; line-height: 1.5; max-width: 70ch; }
 .clean-bass-note strong { color: var(--text); font-weight: 600; }
+
+/* Liquid Glass switches: native checkbox, glass knob while pressed */
+.lg-switch { --lg-switch-on: var(--vibe-primary); justify-self: end; flex: none; }
+.lg-switch:has(input:focus-visible) { outline-color: var(--vibe-primary); }
+
+/* Seek bar: a large Liquid Glass slider (44 px touch target, glass knob while dragging) */
+.progress-wrap { margin: 14px 0 0; }
+.seek-slider { height: 44px; }
+.seek-slider .lg-slider-track { height: 8px; }
+.seek-slider .lg-slider-knob { width: 44px; height: 28px; }
+.seek-slider > input[type="range"]::-webkit-slider-thumb { width: 44px; height: 28px; }
+.seek-slider > input[type="range"]::-moz-range-thumb { width: 44px; height: 28px; }
+@media (pointer: coarse) {
+  .seek-slider { height: 52px; }
+  .seek-slider .lg-slider-track { height: 10px; }
+}
