@@ -148,3 +148,25 @@ test('playback UI survives graph rebuilds and keyboard input stays safe', () => 
   assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'l'/);
   assert.match(script, /isActivatableTarget\(event\.target\)/);
 });
+
+test('liquid glass is vendored, loaded before the app and limited to the functional layer', () => {
+  ['liquid-glass.js', 'liquid-glass.css', 'LICENSE'].forEach((name) => {
+    assert.ok(fs.existsSync(path.join(root, 'vendor', 'liquid-glass-2.0.0', name)), `${name} is missing`);
+  });
+  const glassCss = html.indexOf('vendor/liquid-glass-2.0.0/liquid-glass.css');
+  assert.ok(glassCss > -1 && glassCss < html.indexOf('styles.css'), 'liquid-glass.css must load before styles.css');
+  const glassJs = html.indexOf('vendor/liquid-glass-2.0.0/liquid-glass.js');
+  assert.ok(glassJs > -1 && glassJs < html.indexOf('script.js?'), 'liquid-glass.js must load before script.js');
+  ['id="playBtn"', 'id="backBtn"', 'id="stopBtn"', 'id="forwardBtn"', 'id="presetToast"', 'id="processingOverlay"'].forEach((id) => {
+    const tag = html.slice(html.lastIndexOf('<', html.indexOf(id)), html.indexOf('>', html.indexOf(id)));
+    assert.match(tag, /class="(?:[^"]*\s)?glass(?:\s[^"]*)?"/, `${id} should be a glass element`);
+  });
+  assert.match(html, /class="workspace-nav glass"/);
+  assert.equal([...html.matchAll(/class="(?:[^"]*\s)?glass(?:\s[^"]*)?"/g)].length, 7, 'keep glass to the functional layer');
+  assert.match(html, /data-glass-appearance="dark"/);
+});
+
+test('preset toast visibility class matches the script', () => {
+  assert.match(script, /presetToast'\)\.classList\.add\('show'\)/);
+  assert.match(styles, /\.preset-toast\.glass\.show/);
+});

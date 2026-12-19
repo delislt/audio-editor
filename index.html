@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-glass-appearance="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
   <link rel="manifest" href="site.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20260822-1">
+  <link rel="stylesheet" href="vendor/liquid-glass-2.0.0/liquid-glass.css">
+  <link rel="stylesheet" href="styles.css?v=20261219-1">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -67,7 +68,7 @@
     </section>
 
     <div class="app-message" id="appMessage" role="status" aria-live="polite" hidden></div>
-    <div class="processing-overlay" id="processingOverlay" aria-live="polite" hidden><span class="processing-spinner" aria-hidden="true"></span><strong id="processingText">Processing audio...</strong><progress id="processingProgress" max="100" value="0"></progress></div>
+    <div class="processing-overlay glass" id="processingOverlay" aria-live="polite" data-glass-refraction="16" hidden><span class="processing-spinner" aria-hidden="true"></span><strong id="processingText">Processing audio...</strong><progress id="processingProgress" max="100" value="0"></progress></div>
 
     <input class="file-input-native" type="file" id="fileInput" accept="audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/ogg,audio/x-m4a,audio/m4a,audio/mp4,audio/aac,audio/flac,audio/x-flac,audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1">
     <label class="upload-section glass-card" id="uploadSection" for="fileInput" role="button" tabindex="0">
@@ -103,10 +104,10 @@
         <div class="progress-wrap"><button class="progress-bar" id="progressBar" type="button" aria-label="Seek through audio"><span class="progress-fill" id="progressFill"></span><span class="progress-thumb" id="progressThumb"></span></button></div>
         <div class="time-display"><span id="currentTime">0:00</span><span>/</span><span id="totalTime">0:00</span></div>
         <div class="playback-controls playback-controls-v3">
-          <button class="control-icon-btn glass-btn" id="backBtn" type="button" aria-label="Go back 10 seconds"><i data-lucide="rotate-ccw"></i><small>10</small></button>
-          <button class="control-icon-btn glass-btn" id="stopBtn" type="button" aria-label="Stop"><i data-lucide="square"></i></button>
-          <button class="play-btn glass-btn" id="playBtn" type="button" aria-label="Play"><i data-lucide="play" id="playIcon"></i><i data-lucide="pause" id="pauseIcon" hidden></i></button>
-          <button class="control-icon-btn glass-btn" id="forwardBtn" type="button" aria-label="Go forward 10 seconds"><i data-lucide="rotate-cw"></i><small>10</small></button>
+          <button class="control-icon-btn glass lg-button lg-icon" data-glass-interactive id="backBtn" type="button" aria-label="Go back 10 seconds"><i data-lucide="rotate-ccw"></i><small>10</small></button>
+          <button class="control-icon-btn glass lg-button lg-icon" data-glass-interactive id="stopBtn" type="button" aria-label="Stop"><i data-lucide="square"></i></button>
+          <button class="play-btn glass lg-button lg-icon" data-glass-interactive data-glass-tint="#8b5cf6" id="playBtn" type="button" aria-label="Play"><i data-lucide="play" id="playIcon"></i><i data-lucide="pause" id="pauseIcon" hidden></i></button>
+          <button class="control-icon-btn glass lg-button lg-icon" data-glass-interactive id="forwardBtn" type="button" aria-label="Go forward 10 seconds"><i data-lucide="rotate-cw"></i><small>10</small></button>
           <div class="compare-toggle" role="group" aria-label="Compare original and modified audio"><button id="compareOriginalBtn" type="button" aria-pressed="false">Original</button><button id="compareModifiedBtn" type="button" class="active" aria-pressed="true">Modified</button></div>
         </div>
         <div class="meter-row" aria-label="Output level"><span>Peak <strong id="peakValue">-∞ dB</strong></span><span>RMS <strong id="rmsValue">-∞ dB</strong></span><span class="clip-indicator" id="clipIndicator">Clipping: No</span><button class="glass-btn auto-protect-btn" id="autoProtectBtn" type="button" aria-describedby="autoProtectHint"><i data-lucide="shield-check"></i><span>Auto prevent clipping</span></button><span class="sr-only" id="autoProtectHint">Analyzes the complete track, reduces processing gain only when needed, and enables the limiter at minus one decibel.</span></div>
@@ -124,7 +125,7 @@
         </div>
       </section>
 
-      <nav class="workspace-nav glass-card" aria-label="Editor sections">
+      <nav class="workspace-nav glass" data-glass-refraction="18" aria-label="Editor sections">
         <span class="workspace-nav-label"><i data-lucide="panel-top"></i>Workspace</span>
         <button class="active" type="button" data-panel-target="basicPanel" aria-controls="basicPanel"><i data-lucide="sliders-horizontal"></i><span>Controls</span></button>
         <button class="studio-only-nav" type="button" data-panel-target="editPanel" aria-controls="editPanel"><i data-lucide="scissors"></i><span>Edit</span></button>
@@ -196,19 +197,20 @@
     </main>
   </div>
 
-  <div class="preset-toast" id="presetToast" aria-live="polite" aria-atomic="true"><span class="preset-toast-icon"><i data-lucide="sparkles"></i></span><span><small>PRESET ACTIVATED</small><strong id="presetToastName">Normal</strong></span></div>
+  <div class="preset-toast glass" id="presetToast" data-glass-appearance="dark" data-glass-refraction="16" aria-live="polite" aria-atomic="true"><span class="preset-toast-icon"><i data-lucide="sparkles"></i></span><span><small>PRESET ACTIVATED</small><strong id="presetToastName">Normal</strong></span></div>
 
   <script>
-  (function(){const button=document.querySelector('[data-theme-toggle]');const root=document.documentElement;let theme=root.getAttribute('data-theme')||'dark';function update(){root.setAttribute('data-theme',theme);if(button)button.setAttribute('aria-label',theme==='dark'?'Switch to light mode':'Switch to dark mode')}update();if(button)button.addEventListener('click',function(){theme=theme==='dark'?'light':'dark';update()})})();
+  (function(){const button=document.querySelector('[data-theme-toggle]');const root=document.documentElement;let theme=root.getAttribute('data-theme')||'dark';function update(){root.setAttribute('data-theme',theme);root.setAttribute('data-glass-appearance',theme==='dark'?'dark':'light');if(button)button.setAttribute('aria-label',theme==='dark'?'Switch to light mode':'Switch to dark mode')}update();if(button)button.addEventListener('click',function(){theme=theme==='dark'?'light':'dark';update()})})();
   </script>
   <script src="https://unpkg.com/@wasm-audio-decoders/flac@0.2.10/dist/flac-decoder.min.js" charset="UTF-8" integrity="sha384-tciqShB7iuowinoNxgDdys4blXjmhgoOs2OuG0oXoxPlQtuAqPnaFiZy5w17NvVT" crossorigin="anonymous"></script>
   <script src="vendor/mediabunny-1.53.0/mediabunny.min.js"></script>
   <script src="vendor/mediabunny-1.53.0/mediabunny-aac-encoder.min.js"></script>
   <script src="vendor/mediabunny-1.53.0/mediabunny-flac-encoder.min.js"></script>
+  <script src="vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
   <script src="audio-editor-core.js?v=20261219-1"></script>
   <script src="audio-engine.js?v=20260812-6"></script>
   <script src="export-engine.js?v=20260812-6"></script>
-  <script src="script.js?v=20261219-1"></script>
+  <script src="script.js?v=20261219-2"></script>
 </body>
 </html>
 

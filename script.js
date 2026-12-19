@@ -612,8 +612,13 @@
     $('activePresetName').textContent = label || 'Custom';
     document.querySelectorAll('.preset-btn').forEach((button) => { const active = button.dataset.preset === presetKey; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     updateResetEffectButton();
-    if (colors) { document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); }
+    if (colors) { document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); }
     try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); resyncPlaybackUI(); } } catch (error) { setPlayIcon(false); showMessage(error.message, 'error'); }
+  }
+
+  function tintPlayButton(color) {
+    if (!window.LiquidGlass || !/^#[0-9a-f]{6}$/i.test(String(color || ''))) return;
+    try { window.LiquidGlass.apply($('playBtn'), { tint: color }); } catch (error) {}
   }
 
   function renderFactoryPresets() {
