@@ -28,6 +28,7 @@ Live site: https://delislt.github.io/audio-editor/
 - MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
 - Shareable preset links: the effect settings travel in the URL fragment and are validated before they are applied.
 - An animated lava-lamp background in the active preset's colours (static when Reduce Motion is on).
+- Clean bass (experimental, off by default): an AudioWorklet lookahead limiter (`limiter-worklet.js`) replaces the standard limiter and adds headroom when EQ boosts are high. It applies to playback and export, is remembered per browser, and falls back to the standard limiter where AudioWorklet is unavailable.
 - Real WAV 16/24-bit, MP3, FLAC and M4A/AAC output with sample-rate, channel, bitrate and filename settings.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
 

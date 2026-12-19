@@ -3423,3 +3423,19 @@ select,
   .preset-save-row { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .record-btn.recording .record-dot { animation: none; } }
+
+/* Clean bass (experimental) */
+.clean-bass-field { grid-column: 1 / -1; border-color: color-mix(in srgb, #f5b041 40%, var(--surface-border)); }
+.experimental-badge {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f5b041 18%, transparent);
+  color: #f5c66b;
+  font-size: .7rem;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+[data-theme="light"] .experimental-badge { color: #8a5a00; }
+.clean-bass-note { grid-column: 1 / -1; color: var(--text-muted); font-size: .8rem; line-height: 1.5; max-width: 70ch; }
+.clean-bass-note strong { color: var(--text); font-weight: 600; }

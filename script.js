@@ -15,6 +15,7 @@
   const $ = (id) => document.getElementById(id);
   const PRESET_STORAGE_KEY = 'audio-editor-presets-v1';
   const UI_MODE_STORAGE_KEY = 'audio-editor-ui-mode-v1';
+  const CLEAN_BASS_STORAGE_KEY = 'audio-editor-clean-bass-v1';
   const SUPPORTED_EXTENSION = /\.(mp3|wav|ogg|m4a|aac|flac)$/i;
   const DEFAULT_ADVANCED_EQ = [
     { id: 'eq-1', enabled: false, type: 'lowshelf', frequency: 100, gain: 0, q: 0.7 },
@@ -80,7 +81,7 @@
     file: null, activePreset: 'normal', userPresets: [], lastEffectKeys: [], draggingSelection: false,
     pointerStartX: 0, pointerStartTime: 0, animationFrame: 0, transportRestartTimer: 0,
     lastSection: 'basic', loading: false, exporting: false, editorMode: 'studio',
-    vibeColors: ['#8b5cf6', '#22d3ee'], loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
+    vibeColors: ['#8b5cf6', '#22d3ee'], cleanBass: false, clipHintShown: false, loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
   };
 
   let engine;
@@ -1063,7 +1064,7 @@
       const title = Core.sanitizeBaseName($('exportFilename').value).replace(/-edited$/, '') || 'Audio Editor';
       const result = await ExportApi.exportVideo({
         buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape,
-        settings: { sampleRate: 48000, channels: 2, loudness },
+        settings: { sampleRate: 48000, channels: 2, loudness, cleanLimiter: state.cleanBass },
         colors: colors[0] && colors[1] ? colors : ['#8b5cf6', '#22d3ee'],
         title, subtitle: /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
         onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)),
@@ -1078,7 +1079,31 @@
     }
   }
 
+  // ---------------- Clean bass (experimental) ----------------
+  async function setCleanBass(enabled, persist) {
+    state.cleanBass = Boolean(enabled);
+    setSwitch('cleanBassToggle', state.cleanBass);
+    if (persist) { try { localStorage.setItem(CLEAN_BASS_STORAGE_KEY, state.cleanBass ? '1' : '0'); } catch (error) {} }
+    try {
+      const active = await engine.setCleanLimiter(state.cleanBass);
+      resyncPlaybackUI();
+      if (persist) {
+        if (state.cleanBass && !active) showMessage('Clean bass is not supported in this browser, so the standard limiter is still in use.', 'error', 6000);
+        else showMessage(state.cleanBass ? 'Clean bass is on for playback and export.' : 'Clean bass is off.', 'success', 3000);
+      }
+    } catch (error) {
+      showMessage(error.message, 'error');
+    }
+  }
+
+  function suggestCleanBass() {
+    if (state.cleanBass || state.clipHintShown || !engine.playing) return;
+    state.clipHintShown = true;
+    showMessage('The audio is clipping. Turn on Clean bass (experimental) in Advanced FX if it sounds distorted.', 'error', 8000);
+  }
+
   function bindFeatures() {
+    $('cleanBassToggle').addEventListener('click', () => { if (isBusy()) return showBusyMessage(); setCleanBass(!state.cleanBass, true); });
     $('loopBtn').addEventListener('click', toggleLoop);
     $('recordBtn').addEventListener('click', toggleRecording);
     $('overlayTrackBtn').addEventListener('click', () => chooseTrack('overlay'));
@@ -1154,7 +1179,7 @@
     let successMessage = '';
     setProcessing(true, 'Analyzing full-track peak...', 2);
     try {
-      const rendered = await ExportApi.renderProcessedAudio(state.workingBuffer, analysisEffects, { sampleRate, channels }, (progress) => {
+      const rendered = await ExportApi.renderProcessedAudio(state.workingBuffer, analysisEffects, { sampleRate, channels, cleanLimiter: state.cleanBass }, (progress) => {
         setProcessing(true, 'Analyzing full-track peak...', Math.min(95, Math.round(progress / 0.55 * 95)));
       });
       const peakDb = Core.gainToDb(nativeBufferPeak(rendered));
@@ -1196,6 +1221,7 @@
     try {
       settings = Core.validateExportSettings({ format, sampleRate: Number($('exportSampleRate').value), channels: Number($('exportChannels').value), bitDepth: Number($('exportBitDepth').value), bitrate: Number($('exportBitrate').value), loudness: Number($('exportLoudness').value) });
     } catch (error) { return showMessage(error.message, 'error'); }
+    settings.cleanLimiter = state.cleanBass;
     state.exporting = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1);
     try {
       const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
@@ -1317,7 +1343,7 @@
 
   function initialize() {
     canvas = $('waveform'); canvasContext = canvas.getContext('2d');
-    engine = new EngineApi.AudioEngine({ onMeter: (meter) => { $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`; $('clipIndicator').textContent = meter.clipping ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', meter.clipping); } });
+    engine = new EngineApi.AudioEngine({ onMeter: (meter) => { $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`; $('clipIndicator').textContent = meter.clipping ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', meter.clipping); if (meter.clipping) suggestCleanBass(); } });
     engine.setEffectState(state.effects);
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
     try { setEditorMode(localStorage.getItem(UI_MODE_STORAGE_KEY), false); } catch (error) { setEditorMode('studio', false); }
@@ -1331,6 +1357,7 @@
     window.addEventListener('pagehide', () => { cancelAnimationFrame(state.animationFrame); if (engine) engine.stop(); });
     if (window.lucide) window.lucide.createIcons();
     loadPresetFromLink();
+    try { if (localStorage.getItem(CLEAN_BASS_STORAGE_KEY) === '1') setCleanBass(true, false); } catch (error) {}
   }
 
   document.addEventListener('DOMContentLoaded', initialize);

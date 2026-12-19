@@ -10,8 +10,44 @@
     'vocalLow', 'vocalPresence', 'vocalCompressor', 'widthSplit', 'widthMidGain', 'widthSideGain',
     'widthMerge', 'pan', 'panLfo', 'distortion', 'delay', 'reverbDry', 'reverbConvolver',
     'reverbWet', 'reverbSum', 'processingGain', 'compressor', 'limiterDry', 'limiter',
-    'limiterWet', 'output',
+    'limiterWet', 'output', 'headroom',
   ];
+
+  // ---------------- Clean bass (experimental) ----------------
+  const LIMITER_MODULE_URL = 'limiter-worklet.js?v=20261219-2';
+  const limiterModules = new WeakMap();
+
+  // Loads the lookahead limiter worklet into a Tone context (real-time or
+  // offline). Resolves to false when AudioWorklet is unavailable, so the
+  // graph falls back to the standard limiter.
+  function loadLimiterModule(toneContext) {
+    const raw = toneContext && toneContext.rawContext;
+    if (!raw || !raw.audioWorklet || typeof raw.audioWorklet.addModule !== 'function') return Promise.resolve(false);
+    if (!limiterModules.has(raw)) {
+      limiterModules.set(raw, raw.audioWorklet.addModule(LIMITER_MODULE_URL).then(() => true, () => false));
+    }
+    return limiterModules.get(raw);
+  }
+
+  // Headroom for Clean bass: half of the largest EQ boost in any region,
+  // up to 12 dB, so boosted bands hit the limiter less often.
+  function eqHeadroomDb(state) {
+    const effects = state || {};
+    const positive = (value) => Math.max(0, Number(value) || 0);
+    let low = positive(effects.bass);
+    let mid = positive(effects.mid) + positive(effects.vocalBoost) / 100 * 5;
+    let high = positive(effects.treble);
+    (Array.isArray(effects.advancedEq) ? effects.advancedEq : []).forEach((band) => {
+      if (!band || !band.enabled) return;
+      const gain = positive(band.gain);
+      if (!gain || band.type === 'lowcut' || band.type === 'highcut') return;
+      const frequency = Number(band.frequency) || 1000;
+      if (band.type === 'lowshelf' || frequency < 250) low += gain;
+      else if (band.type === 'highshelf' || frequency > 2500) high += gain;
+      else mid += gain;
+    });
+    return -clamp(Math.max(low, mid, high) * 0.5, 0, 12);
+  }
 
   function getTone() {
     if (!root || !root.Tone) throw new Error('The audio engine could not be loaded. Reload the page and try again.');
@@ -176,6 +212,11 @@
       graph.advancedFilters.push(filter);
     });
 
+    graph.cleanLimiter = Boolean(options && options.cleanLimiter);
+    graph.headroom = new Tone.Gain(graph.cleanLimiter ? dbToGain(eqHeadroomDb(state)) : 1);
+    previous.connect(graph.headroom);
+    previous = graph.headroom;
+
     graph.highPass = new Tone.Filter({
       type: 'highpass',
       frequency: state.highPassEnabled ? clamp(state.highPassFrequency, 20, 4000) : 20,
@@ -261,13 +302,25 @@
     previous.chain(graph.processingGain, graph.compressor);
 
     graph.limiterDry = new Tone.Gain(state.limiterEnabled ? 0 : 1);
-    graph.limiter = new Tone.Limiter(clamp(state.limiterThreshold, -12, -0.1));
     graph.limiterWet = new Tone.Gain(state.limiterEnabled ? 1 : 0);
     graph.output = new Tone.Gain(1);
     graph.compressor.connect(graph.limiterDry);
     graph.limiterDry.connect(graph.output);
-    graph.compressor.connect(graph.limiter);
-    graph.limiter.connect(graph.limiterWet);
+    if (graph.cleanLimiter) {
+      graph.limiter = Tone.getContext().createAudioWorkletNode('editor-limiter', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        parameterData: { ceiling: dbToGain(clamp(state.limiterThreshold, -12, -0.1)), enabled: 1 },
+      });
+      graph.limiterIsWorklet = true;
+      graph.compressor.connect(graph.limiter);
+      graph.limiter.connect(graph.limiterWet.input);
+    } else {
+      graph.limiter = new Tone.Limiter(clamp(state.limiterThreshold, -12, -0.1));
+      graph.compressor.connect(graph.limiter);
+      graph.limiter.connect(graph.limiterWet);
+    }
     graph.limiterWet.connect(graph.output);
     graph.bypassInput.connect(graph.output);
 
@@ -283,6 +336,8 @@
         value.forEach((node) => { try { node.dispose(); } catch (error) {} });
       } else if (value && typeof value.dispose === 'function') {
         try { value.dispose(); } catch (error) {}
+      } else if (value && typeof value.disconnect === 'function') {
+        try { value.disconnect(); } catch (error) {}
       }
     });
   }
@@ -323,7 +378,13 @@
     graph.processingGain.gain.value = dbToGain(clamp(state.gainDb, -12, 12));
     graph.compressor.threshold.value = state.compressorEnabled ? clamp(state.compressorThreshold, -48, -3) : 0;
     graph.compressor.ratio.value = state.compressorEnabled ? clamp(state.compressorRatio, 1, 20) : 1;
-    graph.limiter.threshold.value = clamp(state.limiterThreshold, -12, -0.1);
+    if (graph.headroom) graph.headroom.gain.value = graph.cleanLimiter ? dbToGain(eqHeadroomDb(state)) : 1;
+    if (graph.limiterIsWorklet) {
+      const ceiling = graph.limiter.parameters && graph.limiter.parameters.get('ceiling');
+      if (ceiling) ceiling.value = dbToGain(clamp(state.limiterThreshold, -12, -0.1));
+    } else {
+      graph.limiter.threshold.value = clamp(state.limiterThreshold, -12, -0.1);
+    }
     graph.limiterDry.gain.value = state.limiterEnabled ? 0 : 1;
     graph.limiterWet.gain.value = state.limiterEnabled ? 1 : 0;
   }
@@ -350,6 +411,14 @@
       this.startedOffset = 0;
       this.speedAtStart = 1;
       this.loopRegion = null;
+      this.cleanLimiter = false;
+      this.cleanLimiterActive = false;
+    }
+
+    async setCleanLimiter(enabled) {
+      this.cleanLimiter = Boolean(enabled);
+      await this.rebuildGraph();
+      return this.cleanLimiterActive;
     }
 
     loopBounds() {
@@ -497,8 +566,11 @@
 
     async ensureGraph() {
       if (this.graph) return;
+      const ready = this.cleanLimiter ? await loadLimiterModule(this.context) : false;
+      if (this.graph) return;
       const rawContext = this.context.rawContext;
-      this.graph = createToneEffectGraph(this.effectState || {}, { toDestination: false });
+      this.cleanLimiterActive = Boolean(this.cleanLimiter && ready);
+      this.graph = createToneEffectGraph(this.effectState || {}, { toDestination: false, cleanLimiter: this.cleanLimiterActive });
       this.analyser = rawContext.createAnalyser();
       this.analyser.fftSize = 2048;
       this.analyser.smoothingTimeConstant = 0.75;
@@ -638,6 +710,8 @@
     AudioEngine,
     createToneEffectGraph,
     disposeToneGraph,
+    eqHeadroomDb,
+    loadLimiterModule,
     playbackRateForState,
     pitchShiftOptions,
     isIOSDevice,

@@ -200,3 +200,12 @@ test('new tools are present and wired', () => {
   assert.match(styles, /@keyframes lavaDrift/);
   assert.match(styles, /prefers-reduced-motion: reduce\) \{\s*\.lava-blob \{ animation: none; \}/);
 });
+
+test('clean bass is an opt-in experimental switch with a visible hint', () => {
+  assert.match(html, /id="cleanBassToggle"[^>]+aria-checked="false"/);
+  assert.match(html, /Turn this on if the audio sounds distorted or clipped/);
+  assert.match(script, /CLEAN_BASS_STORAGE_KEY/);
+  assert.match(script, /cleanLimiter: state\.cleanBass/);
+  assert.match(audioEngine, /createAudioWorkletNode\('editor-limiter'/);
+  assert.match(exportEngine, /exportSettings\.cleanLimiter/);
+});

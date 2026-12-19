@@ -40,7 +40,8 @@
     const duration = Math.max(0.02, buffer.duration / playbackRate + effectTailSeconds(state));
     report(onProgress, 0.03, 'Rendering effects...');
     const rendered = await Tone.Offline(async () => {
-      const graph = engineApi.createToneEffectGraph(state, { toDestination: true });
+      const cleanLimiter = exportSettings.cleanLimiter ? await engineApi.loadLimiterModule(Tone.getContext()) : false;
+      const graph = engineApi.createToneEffectGraph(state, { toDestination: true, cleanLimiter });
       const source = new Tone.Player(buffer);
       source.playbackRate = playbackRate;
       source.connect(graph.input);
