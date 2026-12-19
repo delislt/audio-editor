@@ -2818,3 +2818,75 @@ select:focus-visible,
   .tempo-shortcuts button { transition: none; }
 }
 
+
+/* ------------------------------------------------------------------ *
+ * Liquid Glass (vendor/liquid-glass-2.0.0) — functional layer only:
+ * workspace navigation, transport buttons, preset toast and the
+ * processing HUD. Content cards keep their regular surfaces.
+ * The material draws its own background, so `.glass` elements must not
+ * get a background, backdrop-filter or opacity transition, and their
+ * ancestors must not have backdrop-filter/filter/opacity < 1.
+ * ------------------------------------------------------------------ */
+.player-section {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.035), transparent 44%),
+    color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.workspace-nav.glass {
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 14px 40px rgba(2, 4, 18, .26);
+}
+
+.control-icon-btn.glass,
+.play-btn.glass {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-family: inherit;
+}
+.control-icon-btn.glass { width: 48px; height: 48px; color: var(--text); }
+.play-btn.glass { width: 72px; height: 72px; color: #fff; }
+.control-icon-btn.glass:hover,
+.play-btn.glass:hover { transform: none; box-shadow: none; }
+.play-btn.glass > .lg-layers { box-shadow: 0 15px 44px color-mix(in srgb, var(--vibe-primary) 34%, transparent); }
+.control-icon-btn.glass svg { width: 18px; height: 18px; }
+.play-btn.glass svg { width: 24px; height: 24px; }
+
+.processing-overlay.glass {
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--text);
+}
+
+.preset-toast.glass {
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 22px;
+  opacity: 1;
+  visibility: hidden;
+  transform: translate(-50%, 24px) scale(.9);
+  transition: transform .4s cubic-bezier(.2,.9,.2,1), visibility 0s linear .4s;
+}
+.preset-toast.glass.show,
+.preset-toast.glass.visible {
+  visibility: visible;
+  transform: translate(-50%, 0) scale(1);
+  transition: transform .4s cubic-bezier(.2,.9,.2,1), visibility 0s;
+}
+.preset-toast:not(.glass).show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .preset-toast.glass,
+  .preset-toast.glass.show { transition: none; }
+}
