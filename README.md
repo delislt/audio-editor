@@ -21,6 +21,13 @@ Live site: https://delislt.github.io/audio-editor/
 - Full-track automatic clipping protection that adjusts processing gain only when necessary and enables a -1 dB limiter.
 - Persistent Simple and Studio layouts plus a compact workspace menu for navigating the editor panels.
 - Offline export that uses the same effect graph as playback.
+- Loop playback of the selection (or the whole track), a live frequency spectrum, and automatic tempo (BPM) and key detection.
+- Make mono, plus mixing or inserting another audio file at the playhead with an adjustable level.
+- Microphone recording straight into a new session.
+- Optional loudness matching on export (-14, -16 or -9 LUFS, BS.1770 integrated loudness) with a lookahead limiter at -1 dBFS.
+- MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
+- Shareable preset links: the effect settings travel in the URL fragment and are validated before they are applied.
+- An animated lava-lamp background in the active preset's colours (static when Reduce Motion is on).
 - Real WAV 16/24-bit, MP3, FLAC and M4A/AAC output with sample-rate, channel, bitrate and filename settings.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
 

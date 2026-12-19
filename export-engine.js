@@ -174,11 +174,36 @@
     return ({ wav: 'audio/wav', mp3: 'audio/mpeg', flac: 'audio/flac', m4a: 'audio/mp4' })[format] || 'application/octet-stream';
   }
 
+  function audioBufferFromData(data) {
+    const AudioBufferClass = root.AudioBuffer;
+    const output = new AudioBufferClass({ length: data.channels[0].length, numberOfChannels: data.channels.length, sampleRate: data.sampleRate });
+    data.channels.forEach((channel, index) => output.copyToChannel(channel, index));
+    return output;
+  }
+
+  // Optional loudness normalisation (BS.1770 integrated loudness) followed by a
+  // lookahead limiter at -1 dBFS, so the louder targets never clip.
+  function applyLoudnessTarget(rendered, target, onProgress) {
+    const lufs = Number(target);
+    if (![-9, -14, -16].includes(lufs)) return { buffer: rendered, info: null };
+    const core = requireBrowserDependency('The editor core', root.AudioEditorCore);
+    report(onProgress, 0.57, 'Matching loudness...');
+    const data = { sampleRate: rendered.sampleRate, channels: Array.from({ length: rendered.numberOfChannels }, (_, index) => rendered.getChannelData(index)) };
+    const result = core.loudnessNormalize(data, lufs, -1);
+    return { buffer: audioBufferFromData(result.buffer), info: { target: lufs, measured: result.measured, gainDb: result.gainDb } };
+  }
+
+  async function renderForExport(options) {
+    const settings = options.settings || {};
+    const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress);
+    return applyLoudnessTarget(rendered, settings.loudness, options.onProgress);
+  }
+
   async function exportAudio(options) {
     const settings = options.settings || {};
     const format = String(settings.format || 'wav').toLowerCase();
     if (!['wav', 'mp3', 'flac', 'm4a'].includes(format)) throw new Error('Choose a supported export format.');
-    const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress);
+    const { buffer: rendered, info: loudness } = await renderForExport(options);
     let blob;
     if (format === 'wav') blob = encodeWav(rendered, settings.bitDepth);
     else if (format === 'mp3') blob = encodeMp3(rendered, Number(settings.bitrate), options.onProgress);
@@ -187,13 +212,162 @@
     return {
       blob,
       renderedBuffer: rendered,
+      loudness,
       format,
       extension: extensionFor(format),
       mimeType: mimeFor(format),
     };
   }
 
+  // ------------------------------------------------------------------
+  // Video export: the rendered audio plus an animated spectrum, as MP4
+  // ------------------------------------------------------------------
+
+  const VIDEO_SIZES = { vertical: [720, 1280], square: [1080, 1080], landscape: [1280, 720] };
+
+  function videoSize(shape) { return VIDEO_SIZES[shape] || VIDEO_SIZES.vertical; }
+
+  function spectrumBands(samples, sampleRate, center, bandCount, fft, window) {
+    const size = window.length;
+    const re = new Float64Array(size);
+    const im = new Float64Array(size);
+    const start = Math.max(0, Math.round(center - size / 2));
+    for (let i = 0; i < size; i++) re[i] = (samples[start + i] || 0) * window[i];
+    fft(re, im);
+    const bands = new Float32Array(bandCount);
+    const minF = 35; const maxF = 16000;
+    for (let b = 0; b < bandCount; b++) {
+      const f0 = minF * Math.pow(maxF / minF, b / bandCount);
+      const f1 = minF * Math.pow(maxF / minF, (b + 1) / bandCount);
+      const i0 = Math.max(1, Math.floor(f0 * size / sampleRate));
+      const i1 = Math.max(i0 + 1, Math.ceil(f1 * size / sampleRate));
+      let peak = 0;
+      for (let i = i0; i < i1 && i < size / 2; i++) peak = Math.max(peak, Math.hypot(re[i], im[i]));
+      const db = 20 * Math.log10(peak / (size / 4) + 1e-9);
+      bands[b] = Math.max(0, Math.min(1, (db + 62) / 58));
+    }
+    return bands;
+  }
+
+  function drawVideoFrame(context, width, height, state) {
+    const { bands, progress, colors, title, subtitle, time } = state;
+    const [primary, secondary] = colors;
+    context.fillStyle = '#121318';
+    context.fillRect(0, 0, width, height);
+    // slow lava-lamp light in the preset colours
+    const blobs = [
+      [primary, 0.3 + 0.12 * Math.sin(time * 0.21), 0.28 + 0.1 * Math.cos(time * 0.17), 0.62],
+      [secondary, 0.72 + 0.1 * Math.cos(time * 0.19), 0.55 + 0.12 * Math.sin(time * 0.23), 0.58],
+      [primary, 0.45 + 0.15 * Math.sin(time * 0.13 + 2), 0.85 + 0.06 * Math.cos(time * 0.29), 0.5],
+    ];
+    const reach = Math.max(width, height);
+    context.globalCompositeOperation = 'lighter';
+    blobs.forEach(([color, x, y, r]) => {
+      const gradient = context.createRadialGradient(x * width, y * height, 0, x * width, y * height, r * reach);
+      gradient.addColorStop(0, color + '55');
+      gradient.addColorStop(1, color + '00');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+    });
+    context.globalCompositeOperation = 'source-over';
+    const margin = Math.round(Math.min(width, height) * 0.08);
+    const barArea = { x: margin, y: height * 0.36, w: width - margin * 2, h: height * 0.3 };
+    const count = bands.length;
+    const gap = Math.max(2, barArea.w / count * 0.28);
+    const barWidth = (barArea.w - gap * (count - 1)) / count;
+    const gradient = context.createLinearGradient(barArea.x, 0, barArea.x + barArea.w, 0);
+    gradient.addColorStop(0, primary);
+    gradient.addColorStop(1, secondary);
+    context.fillStyle = gradient;
+    for (let i = 0; i < count; i++) {
+      const h = Math.max(barWidth, bands[i] * barArea.h);
+      const x = barArea.x + i * (barWidth + gap);
+      const y = barArea.y + (barArea.h - h) / 2;
+      const r = Math.min(barWidth / 2, h / 2);
+      context.beginPath();
+      if (context.roundRect) context.roundRect(x, y, barWidth, h, r); else context.rect(x, y, barWidth, h);
+      context.fill();
+    }
+    const fontSize = Math.round(Math.min(width, height) * 0.058);
+    context.fillStyle = '#ece8e1';
+    context.font = `700 ${fontSize}px "Bricolage Grotesque", "Geist", system-ui, sans-serif`;
+    context.textBaseline = 'alphabetic';
+    let text = title;
+    while (context.measureText(text).width > width - margin * 2 && text.length > 4) text = text.slice(0, -2);
+    if (text !== title) text = text.slice(0, -1) + '…';
+    context.fillText(text, margin, height * 0.78);
+    context.fillStyle = 'rgba(236,232,225,.62)';
+    context.font = `500 ${Math.round(fontSize * 0.48)}px "Geist", system-ui, sans-serif`;
+    context.fillText(subtitle, margin, height * 0.78 + fontSize * 0.9);
+    const lineY = height * 0.86;
+    context.fillStyle = 'rgba(236,232,225,.16)';
+    context.fillRect(margin, lineY, width - margin * 2, 4);
+    context.fillStyle = primary;
+    context.fillRect(margin, lineY, (width - margin * 2) * progress, 4);
+  }
+
+  async function exportVideo(options) {
+    const media = ensureMediabunnyEncoder('m4a');
+    const core = requireBrowserDependency('The editor core', root.AudioEditorCore);
+    if (typeof root.VideoEncoder !== 'function') throw new Error('This browser cannot encode video. Use a recent Chrome, Edge or Safari.');
+    const fps = 30;
+    const [width, height] = videoSize(options.shape);
+    const videoCodec = await media.getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width, height });
+    if (!videoCodec) throw new Error('This browser has no video encoder for MP4. Use a recent Chrome, Edge or Safari.');
+    const settings = Object.assign({ sampleRate: 48000, channels: 2 }, options.settings || {});
+    const { buffer: rendered } = await renderForExport(Object.assign({}, options, { settings }));
+    const duration = rendered.duration;
+    const canvas = root.document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    const target = new media.BufferTarget();
+    const output = new media.Output({ format: new media.Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    const videoSource = new media.CanvasSource(canvas, { codec: videoCodec, bitrate: media.QUALITY_HIGH });
+    const audioSource = new media.AudioBufferSource({ codec: 'aac', bitrate: 192000 });
+    output.addVideoTrack(videoSource, { frameRate: fps });
+    output.addAudioTrack(audioSource);
+    const mono = new Float32Array(rendered.length);
+    for (let c = 0; c < rendered.numberOfChannels; c++) {
+      const data = rendered.getChannelData(c);
+      for (let i = 0; i < data.length; i++) mono[i] += data[i] / rendered.numberOfChannels;
+    }
+    const windowSize = 2048;
+    const window = new Float32Array(windowSize);
+    for (let i = 0; i < windowSize; i++) window[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (windowSize - 1));
+    const bandCount = options.shape === 'landscape' ? 64 : 40;
+    const smooth = new Float32Array(bandCount);
+    const frames = Math.max(1, Math.ceil(duration * fps));
+    try {
+      await output.start();
+      await audioSource.add(rendered);
+      audioSource.close();
+      for (let frame = 0; frame < frames; frame++) {
+        const time = frame / fps;
+        const bands = spectrumBands(mono, rendered.sampleRate, time * rendered.sampleRate, bandCount, core.fftInPlace, window);
+        for (let b = 0; b < bandCount; b++) smooth[b] = bands[b] > smooth[b] ? bands[b] : smooth[b] * 0.82 + bands[b] * 0.18;
+        drawVideoFrame(context, width, height, {
+          bands: smooth, progress: time / duration, colors: options.colors || ['#8b5cf6', '#22d3ee'],
+          title: options.title || 'Audio Editor', subtitle: options.subtitle || '', time,
+        });
+        await videoSource.add(time, 1 / fps);
+        if (frame % 15 === 0) report(options.onProgress, 0.6 + 0.36 * frame / frames, `Rendering video... ${Math.round(frame / frames * 100)}%`);
+      }
+      videoSource.close();
+      report(options.onProgress, 0.97, 'Finalizing video...');
+      await output.finalize();
+    } catch (error) {
+      try { await output.cancel(); } catch (cancelError) {}
+      throw error;
+    }
+    if (!target.buffer) throw new Error('The video encoder did not produce a file.');
+    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), extension: 'mp4', duration };
+  }
+
   return {
+    applyLoudnessTarget,
+    exportVideo,
+    videoSize,
     effectTailSeconds,
     encodeMediabunny,
     encodeMp3,

@@ -403,7 +403,8 @@
     const bitDepth = [16, 24].includes(Number(settings && settings.bitDepth)) ? Number(settings.bitDepth) : 16;
     const allowedBitrates = format === 'm4a' ? [128, 192, 256, 320] : [128, 192, 256, 320];
     const bitrate = allowedBitrates.includes(Number(settings && settings.bitrate)) ? Number(settings.bitrate) : 192;
-    return { format, sampleRate, channels, bitDepth, bitrate };
+    const loudness = [-9, -14, -16].includes(Number(settings && settings.loudness)) ? Number(settings.loudness) : 0;
+    return { format, sampleRate, channels, bitDepth, bitrate, loudness };
   }
 
   function createPresetRecord(name, effects) {
@@ -511,10 +512,487 @@
     get canRedo() { return this.redoStack.length > 0; }
   }
 
+  // ------------------------------------------------------------------
+  // Channel utilities
+  // ------------------------------------------------------------------
+
+  function matchBufferFormat(source, sampleRate, channelCount) {
+    assertBufferData(source);
+    const channels = source.channels.length === channelCount
+      ? source.channels
+      : convertClipboardChannels(source, channelCount);
+    return source.sampleRate === sampleRate
+      ? channels.map((channel) => new Float32Array(channel))
+      : channels.map((channel) => resampleChannelLinear(channel, source.sampleRate, sampleRate));
+  }
+
+  function toMono(buffer) {
+    assertBufferData(buffer);
+    const length = bufferLength(buffer);
+    const mono = new Float32Array(length);
+    const scale = 1 / buffer.channels.length;
+    buffer.channels.forEach((channel) => {
+      for (let i = 0; i < length; i++) mono[i] += channel[i] * scale;
+    });
+    return { sampleRate: buffer.sampleRate, channels: [mono] };
+  }
+
+  function mixBuffer(buffer, other, time, gainDb) {
+    assertBufferData(buffer);
+    assertBufferData(other);
+    const targetLength = bufferLength(buffer);
+    const startFrame = clamp(Math.round(clamp(time, 0, bufferDuration(buffer)) * buffer.sampleRate), 0, targetLength);
+    const converted = matchBufferFormat(other, buffer.sampleRate, buffer.channels.length);
+    const otherLength = converted[0].length;
+    const outputLength = Math.max(targetLength, startFrame + otherLength);
+    const gain = dbToGain(Number.isFinite(Number(gainDb)) ? Number(gainDb) : 0);
+    const channels = buffer.channels.map((channel, index) => {
+      const output = new Float32Array(outputLength);
+      output.set(channel, 0);
+      const source = converted[index];
+      for (let i = 0; i < otherLength; i++) output[startFrame + i] += source[i] * gain;
+      return output;
+    });
+    return {
+      buffer: { sampleRate: buffer.sampleRate, channels },
+      mixedSelection: { start: startFrame / buffer.sampleRate, end: (startFrame + otherLength) / buffer.sampleRate },
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // Lookahead peak limiter (offline). Gain is computed with lookahead,
+  // ramps down before each peak, releases smoothly, and a final clamp
+  // guarantees that no sample exceeds the ceiling.
+  // ------------------------------------------------------------------
+
+  function limitBuffer(buffer, options) {
+    assertBufferData(buffer);
+    const opts = options || {};
+    const ceiling = dbToGain(clamp(opts.ceilingDb == null ? -1 : opts.ceilingDb, -24, 0));
+    const sampleRate = buffer.sampleRate;
+    const length = bufferLength(buffer);
+    const lookahead = Math.max(1, Math.round(clamp(opts.lookaheadMs == null ? 5 : opts.lookaheadMs, 0.5, 50) / 1000 * sampleRate));
+    const releaseSeconds = clamp(opts.releaseMs == null ? 120 : opts.releaseMs, 5, 2000) / 1000;
+    const releaseCoef = 1 - Math.exp(-1 / (releaseSeconds * sampleRate));
+    const channels = buffer.channels;
+
+    const target = new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+      let peak = 0;
+      for (let c = 0; c < channels.length; c++) {
+        const value = Math.abs(channels[c][i]);
+        if (value > peak) peak = value;
+      }
+      target[i] = peak > ceiling ? ceiling / peak : 1;
+    }
+
+    // forward-looking minimum over [i, i + lookahead]
+    const windowMin = new Float32Array(length);
+    const deque = new Int32Array(length);
+    let head = 0;
+    let tail = 0;
+    let next = 0;
+    for (let i = 0; i < length; i++) {
+      const limit = Math.min(length - 1, i + lookahead);
+      while (next <= limit) {
+        while (tail > head && target[deque[tail - 1]] >= target[next]) tail--;
+        deque[tail++] = next++;
+      }
+      while (deque[head] < i) head++;
+      windowMin[i] = target[deque[head]];
+    }
+
+    // average the minimum over the preceding lookahead window: a smooth
+    // attack ramp that still reaches the required gain at every peak
+    const output = channels.map(() => new Float32Array(length));
+    let running = 0;
+    let envelope = 1;
+    let reduced = 0;
+    for (let i = 0; i < length; i++) {
+      running += windowMin[i];
+      if (i > lookahead) running -= windowMin[i - lookahead - 1];
+      const count = Math.min(i + 1, lookahead + 1);
+      const smoothed = Math.min(running / count, windowMin[i]);
+      envelope = smoothed < envelope ? smoothed : envelope + (Math.min(1, smoothed) - envelope) * releaseCoef;
+      if (envelope > smoothed) envelope = smoothed;
+      if (envelope < 0.999) reduced++;
+      for (let c = 0; c < channels.length; c++) {
+        let value = channels[c][i] * envelope;
+        if (value > ceiling) value = ceiling;
+        else if (value < -ceiling) value = -ceiling;
+        output[c][i] = value;
+      }
+    }
+    return { sampleRate, channels: output, reducedFrames: reduced };
+  }
+
+  function applyGain(buffer, gainDb) {
+    assertBufferData(buffer);
+    const gain = dbToGain(gainDb);
+    return {
+      sampleRate: buffer.sampleRate,
+      channels: buffer.channels.map((channel) => {
+        const output = new Float32Array(channel.length);
+        for (let i = 0; i < channel.length; i++) output[i] = channel[i] * gain;
+        return output;
+      }),
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // Loudness (ITU-R BS.1770-4 / EBU R128 integrated loudness)
+  // ------------------------------------------------------------------
+
+  function biquadFilter(input, b0, b1, b2, a1, a2) {
+    const output = new Float32Array(input.length);
+    let x1 = 0; let x2 = 0; let y1 = 0; let y2 = 0;
+    for (let i = 0; i < input.length; i++) {
+      const x = input[i];
+      const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      output[i] = y;
+    }
+    return output;
+  }
+
+  function kWeightingCoefficients(sampleRate) {
+    // pre-filter (high shelf)
+    const f0 = 1681.974450955533;
+    const G = 3.999843853973347;
+    const Q = 0.7071752369554196;
+    const K = Math.tan(Math.PI * f0 / sampleRate);
+    const Vh = Math.pow(10, G / 20);
+    const Vb = Math.pow(Vh, 0.4996667741545416);
+    const a0 = 1 + K / Q + K * K;
+    const shelf = {
+      b0: (Vh + Vb * K / Q + K * K) / a0,
+      b1: 2 * (K * K - Vh) / a0,
+      b2: (Vh - Vb * K / Q + K * K) / a0,
+      a1: 2 * (K * K - 1) / a0,
+      a2: (1 - K / Q + K * K) / a0,
+    };
+    // RLB high-pass
+    const f1 = 38.13547087602444;
+    const Q1 = 0.5003270373238773;
+    const K1 = Math.tan(Math.PI * f1 / sampleRate);
+    const a01 = 1 + K1 / Q1 + K1 * K1;
+    const highPass = {
+      b0: 1, b1: -2, b2: 1,
+      a1: 2 * (K1 * K1 - 1) / a01,
+      a2: (1 - K1 / Q1 + K1 * K1) / a01,
+    };
+    return { shelf, highPass };
+  }
+
+  function measureLoudness(buffer) {
+    assertBufferData(buffer);
+    const sampleRate = buffer.sampleRate;
+    const { shelf, highPass } = kWeightingCoefficients(sampleRate);
+    const weighted = buffer.channels.slice(0, 2).map((channel) => {
+      const stage = biquadFilter(channel, shelf.b0, shelf.b1, shelf.b2, shelf.a1, shelf.a2);
+      return biquadFilter(stage, highPass.b0, highPass.b1, highPass.b2, highPass.a1, highPass.a2);
+    });
+    const blockSize = Math.round(0.4 * sampleRate);
+    const hop = Math.round(0.1 * sampleRate);
+    const length = weighted[0].length;
+    const blocks = [];
+    if (length < blockSize) {
+      let sum = 0;
+      weighted.forEach((channel) => { let s = 0; for (let i = 0; i < length; i++) s += channel[i] * channel[i]; sum += s / Math.max(1, length); });
+      blocks.push(sum);
+    } else {
+      for (let start = 0; start + blockSize <= length; start += hop) {
+        let sum = 0;
+        weighted.forEach((channel) => {
+          let s = 0;
+          for (let i = start; i < start + blockSize; i++) s += channel[i] * channel[i];
+          sum += s / blockSize;
+        });
+        blocks.push(sum);
+      }
+    }
+    const toLufs = (power) => -0.691 + 10 * Math.log10(Math.max(power, 1e-12));
+    const absolute = blocks.filter((power) => toLufs(power) > -70);
+    if (!absolute.length) return { integrated: -Infinity, peakDb: gainToDb(getPeak(buffer)) };
+    const meanAbsolute = absolute.reduce((a, b) => a + b, 0) / absolute.length;
+    const relativeGate = toLufs(meanAbsolute) - 10;
+    const relative = absolute.filter((power) => toLufs(power) > relativeGate);
+    const meanRelative = relative.reduce((a, b) => a + b, 0) / Math.max(1, relative.length);
+    return { integrated: toLufs(meanRelative), peakDb: gainToDb(getPeak(buffer)) };
+  }
+
+  function loudnessNormalize(buffer, targetLufs, ceilingDb) {
+    const measured = measureLoudness(buffer);
+    if (!Number.isFinite(measured.integrated)) {
+      return { buffer: limitBuffer(buffer, { ceilingDb }), gainDb: 0, measured: measured.integrated };
+    }
+    const gainDb = clamp(targetLufs - measured.integrated, -30, 30);
+    const limited = limitBuffer(applyGain(buffer, gainDb), { ceilingDb });
+    return { buffer: limited, gainDb, measured: measured.integrated };
+  }
+
+  // ------------------------------------------------------------------
+  // FFT, tempo and key detection
+  // ------------------------------------------------------------------
+
+  function fftInPlace(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let t = re[i]; re[i] = re[j]; re[j] = t;
+        t = im[i]; im[i] = im[j]; im[j] = t;
+      }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1;
+      const angle = -2 * Math.PI / size;
+      const wr = Math.cos(angle);
+      const wi = Math.sin(angle);
+      for (let start = 0; start < n; start += size) {
+        let cr = 1; let ci = 0;
+        for (let k = 0; k < half; k++) {
+          const a = start + k;
+          const b = a + half;
+          const tr = re[b] * cr - im[b] * ci;
+          const ti = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - tr; im[b] = im[a] - ti;
+          re[a] += tr; im[a] += ti;
+          const ncr = cr * wr - ci * wi;
+          ci = cr * wi + ci * wr;
+          cr = ncr;
+        }
+      }
+    }
+  }
+
+  function magnitudeSpectrum(samples, offset, size, window) {
+    const re = new Float64Array(size);
+    const im = new Float64Array(size);
+    for (let i = 0; i < size; i++) {
+      const value = samples[offset + i] || 0;
+      re[i] = value * (window ? window[i] : 1);
+    }
+    fftInPlace(re, im);
+    const magnitudes = new Float32Array(size / 2);
+    for (let i = 0; i < size / 2; i++) magnitudes[i] = Math.hypot(re[i], im[i]);
+    return magnitudes;
+  }
+
+  function hannWindow(size) {
+    const window = new Float32Array(size);
+    for (let i = 0; i < size; i++) window[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (size - 1));
+    return window;
+  }
+
+  function analysisExcerpt(buffer, targetRate, maxSeconds) {
+    assertBufferData(buffer);
+    const factor = Math.max(1, Math.floor(buffer.sampleRate / targetRate));
+    const rate = buffer.sampleRate / factor;
+    const length = bufferLength(buffer);
+    const maxFrames = Math.round(maxSeconds * buffer.sampleRate);
+    const start = length > maxFrames ? Math.floor((length - maxFrames) / 2) : 0;
+    const end = Math.min(length, start + maxFrames);
+    const outLength = Math.floor((end - start) / factor);
+    const output = new Float32Array(outLength);
+    const scale = 1 / (factor * buffer.channels.length);
+    for (let i = 0; i < outLength; i++) {
+      let sum = 0;
+      const base = start + i * factor;
+      for (let c = 0; c < buffer.channels.length; c++) {
+        const channel = buffer.channels[c];
+        for (let k = 0; k < factor; k++) sum += channel[base + k];
+      }
+      output[i] = sum * scale;
+    }
+    return { samples: output, sampleRate: rate };
+  }
+
+  function detectTempo(buffer) {
+    const { samples, sampleRate } = analysisExcerpt(buffer, 11025, 60);
+    const frameSize = 1024;
+    const hop = 128;
+    const frameRate = sampleRate / hop;
+    if (samples.length < frameSize * 8) return null;
+    const window = hannWindow(frameSize);
+    const frames = Math.floor((samples.length - frameSize) / hop);
+    const flux = new Float32Array(frames);
+    let previous = null;
+    for (let f = 0; f < frames; f++) {
+      const spectrum = magnitudeSpectrum(samples, f * hop, frameSize, window);
+      for (let i = 0; i < spectrum.length; i++) spectrum[i] = Math.log1p(100 * spectrum[i]);
+      if (previous) {
+        let sum = 0;
+        for (let i = 1; i < spectrum.length; i++) {
+          const diff = spectrum[i] - previous[i];
+          if (diff > 0) sum += diff;
+        }
+        flux[f] = sum;
+      }
+      previous = spectrum;
+    }
+    // remove the local mean so steady energy does not dominate
+    const envelope = new Float32Array(frames);
+    const radius = Math.round(frameRate * 0.2);
+    let running = 0;
+    for (let i = 0; i < frames; i++) {
+      running += flux[i];
+      if (i > 2 * radius) running -= flux[i - 2 * radius - 1];
+      const centre = i - radius;
+      if (centre >= 0) envelope[centre] = Math.max(0, flux[centre] - running / Math.min(i + 1, 2 * radius + 1));
+    }
+    const minLag = Math.floor(frameRate * 60 / 200);
+    const maxLag = Math.ceil(frameRate * 60 / 60);
+    let bestLag = 0;
+    let bestScore = 0;
+    const scores = new Float32Array(maxLag + 2);
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let sum = 0;
+      for (let i = lag; i < frames; i++) sum += envelope[i] * envelope[i - lag];
+      const bpm = 60 * frameRate / lag;
+      const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2));
+      scores[lag] = sum;
+      if (sum * prior > bestScore) { bestScore = sum * prior; bestLag = lag; }
+    }
+    if (!bestLag || bestScore <= 0) return null;
+    let lag = bestLag;
+    if (bestLag > minLag && bestLag < maxLag) {
+      const a = scores[bestLag - 1]; const b = scores[bestLag]; const c = scores[bestLag + 1];
+      const denominator = a - 2 * b + c;
+      if (denominator !== 0) lag = bestLag + clamp(0.5 * (a - c) / denominator, -0.5, 0.5);
+    }
+    const bpm = 60 * frameRate / lag;
+    return Math.round(bpm * 10) / 10;
+  }
+
+  const PITCH_CLASSES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+  const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+  function correlation(a, b) {
+    const n = a.length;
+    const meanA = a.reduce((s, v) => s + v, 0) / n;
+    const meanB = b.reduce((s, v) => s + v, 0) / n;
+    let num = 0; let da = 0; let db = 0;
+    for (let i = 0; i < n; i++) {
+      num += (a[i] - meanA) * (b[i] - meanB);
+      da += (a[i] - meanA) * (a[i] - meanA);
+      db += (b[i] - meanB) * (b[i] - meanB);
+    }
+    return da && db ? num / Math.sqrt(da * db) : 0;
+  }
+
+  function detectKey(buffer) {
+    const { samples, sampleRate } = analysisExcerpt(buffer, 11025, 90);
+    const size = 8192;
+    if (samples.length < size) return null;
+    const window = hannWindow(size);
+    const chroma = new Float64Array(12);
+    const hop = size / 2;
+    const minBin = Math.ceil(55 * size / sampleRate);
+    const maxBin = Math.min(size / 2 - 1, Math.floor(2000 * size / sampleRate));
+    const binClass = new Int8Array(size / 2).fill(-1);
+    for (let bin = minBin; bin <= maxBin; bin++) {
+      const frequency = bin * sampleRate / size;
+      const midi = 69 + 12 * Math.log2(frequency / 440);
+      binClass[bin] = ((Math.round(midi) % 12) + 12) % 12;
+    }
+    for (let offset = 0; offset + size <= samples.length; offset += hop) {
+      const spectrum = magnitudeSpectrum(samples, offset, size, window);
+      for (let bin = minBin; bin <= maxBin; bin++) chroma[binClass[bin]] += spectrum[bin] * spectrum[bin];
+    }
+    const total = chroma.reduce((s, v) => s + v, 0);
+    if (!(total > 1e-9)) return null;
+    let best = { score: -Infinity };
+    for (let tonic = 0; tonic < 12; tonic++) {
+      const rotated = Array.from({ length: 12 }, (_, i) => chroma[(i + tonic) % 12]);
+      const major = correlation(rotated, MAJOR_PROFILE);
+      const minor = correlation(rotated, MINOR_PROFILE);
+      if (major > best.score) best = { score: major, tonic, mode: 'major' };
+      if (minor > best.score) best = { score: minor, tonic, mode: 'minor' };
+    }
+    return { tonic: PITCH_CLASSES[best.tonic], mode: best.mode, name: `${PITCH_CLASSES[best.tonic]} ${best.mode}`, confidence: Math.round(best.score * 100) / 100 };
+  }
+
+  // ------------------------------------------------------------------
+  // Shareable preset links
+  // ------------------------------------------------------------------
+
+  const PRESET_LINK_VERSION = 1;
+  const EQ_TYPES = ['bell', 'lowshelf', 'highshelf', 'lowcut', 'highcut'];
+
+  function sanitizeEffectValues(effects) {
+    const output = {};
+    if (!effects || typeof effects !== 'object') return output;
+    Object.keys(effects).slice(0, 64).forEach((key) => {
+      if (!/^[a-zA-Z][a-zA-Z0-9]{0,31}$/.test(key)) return;
+      const value = effects[key];
+      if (typeof value === 'number' && Number.isFinite(value)) output[key] = value;
+      else if (typeof value === 'boolean') output[key] = value;
+      else if (key === 'advancedEq' && Array.isArray(value)) {
+        output.advancedEq = value.slice(0, 5).map((band, index) => ({
+          id: `eq-${index + 1}`,
+          enabled: Boolean(band && band.enabled),
+          type: band && EQ_TYPES.includes(band.type) ? band.type : 'bell',
+          frequency: clamp(band && band.frequency, 20, 20000),
+          gain: clamp(band && band.gain, -18, 18),
+          q: clamp(band && band.q, 0.1, 18),
+        }));
+      }
+    });
+    return output;
+  }
+
+  function base64UrlEncode(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlDecode(value) {
+    const normalized = String(value).replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodePresetLink(name, effects) {
+    const payload = { v: PRESET_LINK_VERSION, n: String(name || 'Shared preset').trim().slice(0, 48) || 'Shared preset', e: sanitizeEffectValues(effects) };
+    return base64UrlEncode(JSON.stringify(payload));
+  }
+
+  function decodePresetLink(value) {
+    if (!value || typeof value !== 'string' || value.length > 6000 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+    try {
+      const payload = JSON.parse(base64UrlDecode(value));
+      if (!payload || payload.v !== PRESET_LINK_VERSION || typeof payload.e !== 'object') return null;
+      const name = String(payload.n || 'Shared preset').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 48) || 'Shared preset';
+      return { name, effects: sanitizeEffectValues(payload.e) };
+    } catch (error) {
+      return null;
+    }
+  }
+
   return {
     PRESET_SCHEMA_VERSION,
     AudioHistory,
     analyzeSilence,
+    applyGain,
+    decodePresetLink,
+    detectKey,
+    detectTempo,
+    encodePresetLink,
+    fftInPlace,
+    limitBuffer,
+    loudnessNormalize,
+    measureLoudness,
+    mixBuffer,
+    sanitizeEffectValues,
+    toMono,
     assertBufferData,
     bufferByteLength,
     bufferDuration,

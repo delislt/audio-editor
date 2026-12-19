@@ -80,6 +80,7 @@
     file: null, activePreset: 'normal', userPresets: [], lastEffectKeys: [], draggingSelection: false,
     pointerStartX: 0, pointerStartTime: 0, animationFrame: 0, transportRestartTimer: 0,
     lastSection: 'basic', loading: false, exporting: false, editorMode: 'studio',
+    vibeColors: ['#8b5cf6', '#22d3ee'], loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
   };
 
   let engine;
@@ -224,6 +225,8 @@
     updateSelectionUI();
     resizeWaveform();
     scheduleSilenceAnalysis();
+    scheduleMusicAnalysis();
+    syncLoopRegion();
   }
 
   function updateProgress(time) {
@@ -245,11 +248,12 @@
   function playbackLoop() {
     cancelAnimationFrame(state.animationFrame);
     const tick = () => {
-      if (!engine.playing) { setPlayIcon(false); return; }
+      if (!engine.playing) { setPlayIcon(false); fadeSpectrum(); return; }
       const offset = engine.currentOffset();
       updateProgress(offset);
       keepPlayheadVisible();
-      if (offset >= playbackDuration() - 0.01) {
+      drawSpectrum(true);
+      if (!state.loop && offset >= playbackDuration() - 0.01) {
         engine.stop();
         updateProgress(0);
         setPlayIcon(false);
@@ -422,6 +426,7 @@
     ['trimBtn', 'cutBtn', 'copyBtn', 'deleteBtn'].forEach((id) => { $(id).disabled = !selection; });
     $('pasteBtn').disabled = !state.clipboard;
     drawWaveform();
+    if (!state.draggingSelection) syncLoopRegion();
   }
 
   function keepPlayheadVisible() {
@@ -623,7 +628,7 @@
     $('activePresetName').textContent = label || 'Custom';
     document.querySelectorAll('.preset-btn').forEach((button) => { const active = button.dataset.preset === presetKey; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     updateResetEffectButton();
-    if (colors) { document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); waveformCacheKey = ''; drawWaveform(); }
+    if (colors) { state.vibeColors = colors.slice(0, 2); document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); waveformCacheKey = ''; drawWaveform(); clearTimeout(applyEffects.colorTimer); applyEffects.colorTimer = setTimeout(() => { waveformCacheKey = ''; drawWaveform(); }, 1300); }
     try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); resyncPlaybackUI(); } } catch (error) { setPlayIcon(false); showMessage(error.message, 'error'); }
   }
 
@@ -673,6 +678,7 @@
         row.replaceChild(input, apply);
         rename.hidden = true;
         remove.hidden = true;
+        share.hidden = true;
         let finished = false;
         const finish = (save) => {
           if (finished) return;
@@ -697,7 +703,9 @@
       });
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'icon-action danger'; remove.setAttribute('aria-label', `Delete ${preset.name}`); remove.innerHTML = '<i data-lucide="trash-2"></i>';
       remove.addEventListener('click', () => { state.userPresets = state.userPresets.filter((item) => item.id !== preset.id); saveUserPresets(); renderUserPresets(); if (window.lucide) window.lucide.createIcons(); });
-      row.append(apply, rename, remove); list.appendChild(row);
+      const share = document.createElement('button'); share.type = 'button'; share.className = 'icon-action'; share.setAttribute('aria-label', `Copy share link for ${preset.name}`); share.innerHTML = '<i data-lucide="link"></i>';
+      share.addEventListener('click', () => copyPresetLink(preset.name, preset.effects));
+      row.append(apply, share, rename, remove); list.appendChild(row);
     });
   }
 
@@ -772,7 +780,7 @@
       $('exportFilename').value = Core.defaultEditedFilename(file.name, 'wav');
       $('editorWorkspace').hidden = false;
       $('uploadSection').classList.add('has-file');
-      updateZoom(1); updateAfterBufferChange(); updateHistoryButtons(); setPlayIcon(false); compare('modified');
+      updateZoom(1); updateAfterBufferChange(); state.spectrumLevels = null; requestAnimationFrame(() => { drawSpectrumIdle(); }); updateHistoryButtons(); setPlayIcon(false); compare('modified');
       showMessage(`${file.name} is ready.`, 'success', 3000);
     } catch (error) {
       showMessage(error.message || 'This audio file could not be loaded.', 'error', 0);
@@ -792,6 +800,295 @@
         $('silenceEstimate').textContent = analysis.removedSeconds > 0.005 ? `Approximately ${formatTime(analysis.removedSeconds, true)} can be removed.` : 'No matching silence detected.';
       } catch (error) { $('silenceEstimate').textContent = 'Silence analysis is unavailable.'; }
     }, 180);
+  }
+
+  // ---------------- Loop ----------------
+  function loopRegion() {
+    const selection = Core.normalizeSelection(state.selection, currentDuration());
+    if (selection) return { start: selection.start, end: selection.end };
+    return { start: 0, end: playbackDuration() };
+  }
+
+  function syncLoopRegion() {
+    if (!engine || !state.workingBuffer) return;
+    const region = state.loop ? loopRegion() : null;
+    const key = region ? `${region.start.toFixed(4)}:${region.end.toFixed(4)}` : 'off';
+    if (key === syncLoopRegion.key) return;
+    syncLoopRegion.key = key;
+    engine.setLoop(region).then((restarted) => { if (restarted) resyncPlaybackUI(); }).catch((error) => showMessage(error.message, 'error'));
+  }
+
+  function toggleLoop() {
+    if (!state.workingBuffer) return showMessage('Load an audio file first.', 'error');
+    state.loop = !state.loop;
+    $('loopBtn').setAttribute('aria-pressed', String(state.loop));
+    $('loopBtn').classList.toggle('active', state.loop);
+    syncLoopRegion();
+    const selection = Core.normalizeSelection(state.selection, currentDuration());
+    showMessage(state.loop ? (selection ? `Looping ${formatTime(selection.start, true)} to ${formatTime(selection.end, true)}.` : 'Looping the whole track.') : 'Loop off.', 'info', 2200);
+  }
+
+  // ---------------- Spectrum ----------------
+  function spectrumCanvasSize() {
+    const spectrum = $('spectrumCanvas');
+    const width = Math.max(1, spectrum.clientWidth);
+    const height = Math.max(1, spectrum.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (spectrum.width !== Math.round(width * dpr) || spectrum.height !== Math.round(height * dpr)) {
+      spectrum.width = Math.round(width * dpr);
+      spectrum.height = Math.round(height * dpr);
+    }
+    const context = spectrum.getContext('2d');
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { context, width, height };
+  }
+
+  function renderSpectrum(levels) {
+    const { context, width, height } = spectrumCanvasSize();
+    context.clearRect(0, 0, width, height);
+    const count = levels.length;
+    const gap = 3;
+    const barWidth = Math.max(2, (width - gap * (count - 1)) / count);
+    const rootStyle = getComputedStyle(document.documentElement);
+    const gradient = context.createLinearGradient(0, 0, width, 0);
+    gradient.addColorStop(0, rootStyle.getPropertyValue('--vibe-primary').trim() || '#8b5cf6');
+    gradient.addColorStop(1, rootStyle.getPropertyValue('--vibe-secondary').trim() || '#22d3ee');
+    context.fillStyle = gradient;
+    for (let i = 0; i < count; i++) {
+      const h = Math.max(2, levels[i] * height);
+      const x = i * (barWidth + gap);
+      context.beginPath();
+      if (context.roundRect) context.roundRect(x, height - h, barWidth, h, Math.min(3, barWidth / 2)); else context.rect(x, height - h, barWidth, h);
+      context.fill();
+    }
+  }
+
+  function drawSpectrum() {
+    const analyser = engine && engine.analyser;
+    if (!analyser) return;
+    const count = Math.max(24, Math.min(72, Math.floor($('spectrumCanvas').clientWidth / 14)));
+    if (!state.spectrumLevels || state.spectrumLevels.length !== count) state.spectrumLevels = new Float32Array(count);
+    const bins = new Float32Array(analyser.frequencyBinCount);
+    analyser.getFloatFrequencyData(bins);
+    const sampleRate = analyser.context.sampleRate;
+    const levels = state.spectrumLevels;
+    for (let b = 0; b < count; b++) {
+      const f0 = 30 * Math.pow(16000 / 30, b / count);
+      const f1 = 30 * Math.pow(16000 / 30, (b + 1) / count);
+      const i0 = Math.max(1, Math.floor(f0 / sampleRate * analyser.fftSize));
+      const i1 = Math.max(i0 + 1, Math.ceil(f1 / sampleRate * analyser.fftSize));
+      let peak = -140;
+      for (let i = i0; i < i1 && i < bins.length; i++) peak = Math.max(peak, bins[i]);
+      const level = Math.max(0, Math.min(1, (peak + 90) / 80));
+      levels[b] = level > levels[b] ? level : levels[b] * 0.85 + level * 0.15;
+    }
+    renderSpectrum(levels);
+  }
+
+  function drawSpectrumIdle() {
+    const count = Math.max(24, Math.min(72, Math.floor($('spectrumCanvas').clientWidth / 14)));
+    state.spectrumLevels = new Float32Array(count);
+    renderSpectrum(state.spectrumLevels);
+  }
+
+  function fadeSpectrum() {
+    cancelAnimationFrame(state.spectrumFrame);
+    const step = () => {
+      const levels = state.spectrumLevels;
+      if (!levels || engine.playing) return;
+      let active = false;
+      for (let i = 0; i < levels.length; i++) { levels[i] *= 0.82; if (levels[i] > 0.01) active = true; }
+      renderSpectrum(levels);
+      if (active) state.spectrumFrame = requestAnimationFrame(step);
+    };
+    state.spectrumFrame = requestAnimationFrame(step);
+  }
+
+  // ---------------- Tempo and key ----------------
+  let musicAnalysisTimer;
+  function scheduleMusicAnalysis() {
+    clearTimeout(musicAnalysisTimer);
+    if (!state.workingData) return;
+    $('fileTempo').textContent = '...';
+    $('fileKey').textContent = '...';
+    const data = state.workingData;
+    musicAnalysisTimer = setTimeout(() => {
+      if (data !== state.workingData) return;
+      try {
+        const tempo = Core.detectTempo(data);
+        $('fileTempo').textContent = tempo ? `${Math.round(tempo)} BPM` : 'Unclear';
+      } catch (error) { $('fileTempo').textContent = 'Unclear'; }
+      setTimeout(() => {
+        if (data !== state.workingData) return;
+        try {
+          const key = Core.detectKey(data);
+          $('fileKey').textContent = key ? key.name : 'Unclear';
+        } catch (error) { $('fileKey').textContent = 'Unclear'; }
+      }, 30);
+    }, 700);
+  }
+
+  // ---------------- Microphone recording ----------------
+  function pickRecordingType() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+    return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
+  }
+
+  function stopRecordingStream() {
+    if (state.recordStream) state.recordStream.getTracks().forEach((track) => track.stop());
+    state.recordStream = null;
+    clearInterval(state.recordTimer);
+  }
+
+  function setRecordingUI(active) {
+    $('recordBtn').setAttribute('aria-pressed', String(active));
+    $('recordBtn').classList.toggle('recording', active);
+    $('recordLabel').textContent = active ? 'Stop recording' : 'Record from microphone';
+    if (!active) $('recordStatus').textContent = '';
+  }
+
+  async function toggleRecording() {
+    if (state.recorder && state.recorder.state === 'recording') { state.recorder.stop(); return; }
+    if (isBusy()) return showBusyMessage();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      return showMessage('This browser cannot record audio. Use a recent Chrome, Edge, Firefox or Safari.', 'error', 0);
+    }
+    try {
+      state.recordStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (error) {
+      stopRecordingStream();
+      return showMessage('Microphone access was blocked. Allow the microphone for this site and try again.', 'error', 0);
+    }
+    const type = pickRecordingType();
+    const recorder = type ? new MediaRecorder(state.recordStream, { mimeType: type }) : new MediaRecorder(state.recordStream);
+    state.recorder = recorder;
+    state.recordChunks = [];
+    recorder.addEventListener('dataavailable', (event) => { if (event.data && event.data.size) state.recordChunks.push(event.data); });
+    recorder.addEventListener('stop', () => {
+      stopRecordingStream();
+      setRecordingUI(false);
+      const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0];
+      const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+      const blob = new Blob(state.recordChunks, { type: mime });
+      state.recorder = null;
+      state.recordChunks = [];
+      if (!blob.size) return showMessage('Nothing was recorded.', 'error');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      loadAudioFile(new File([blob], `recording-${stamp}.${extension}`, { type: mime }));
+    });
+    recorder.start(250);
+    state.recordStartedAt = Date.now();
+    setRecordingUI(true);
+    state.recordTimer = setInterval(() => { $('recordStatus').textContent = `Recording ${formatTime((Date.now() - state.recordStartedAt) / 1000)}`; }, 250);
+    $('recordStatus').textContent = 'Recording 0:00';
+  }
+
+  // ---------------- Add another track ----------------
+  function chooseTrack(mode) {
+    if (isBusy()) return showBusyMessage();
+    if (!state.workingData) return showMessage('Load an audio file first.', 'error');
+    state.pendingTrackMode = mode;
+    $('trackFileInput').click();
+  }
+
+  async function addTrackFile(file) {
+    if (!file) return;
+    if (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || '')) return showMessage('Choose an MP3, WAV, FLAC, M4A/AAC or OGG audio file.', 'error');
+    const mode = state.pendingTrackMode;
+    setProcessing(true, `Reading ${file.name}...`, 15);
+    let decoded;
+    try {
+      const bytes = await withTimeout(file.arrayBuffer(), 120000, 'Reading this file took too long.');
+      setProcessing(true, `Decoding ${file.name}...`, 45);
+      decoded = await decodeFile(file, bytes);
+    } catch (error) {
+      setProcessing(false);
+      return showMessage(error.message || 'This audio file could not be loaded.', 'error', 0);
+    }
+    setProcessing(false);
+    const other = nativeToData(decoded);
+    const gainDb = Number($('trackGain').value);
+    if (mode === 'insert') {
+      performEdit(`Insert ${file.name}`, () => {
+        const level = Core.applyGain(other, gainDb);
+        const pasted = Core.pasteBuffer(state.workingData, level, state.playhead);
+        return { buffer: pasted.buffer, selection: pasted.insertedSelection, playhead: pasted.insertedSelection.start };
+      });
+    } else {
+      performEdit(`Mix ${file.name}`, () => {
+        const mixed = Core.mixBuffer(state.workingData, other, state.playhead, gainDb);
+        return { buffer: mixed.buffer, selection: mixed.mixedSelection, playhead: mixed.mixedSelection.start };
+      });
+    }
+  }
+
+  // ---------------- Shareable preset links ----------------
+  function presetLinkFor(name, effects) {
+    const url = new URL(window.location.href);
+    url.hash = `preset=${Core.encodePresetLink(name, effects)}`;
+    return url.toString();
+  }
+
+  async function copyPresetLink(name, effects) {
+    const link = presetLinkFor(name, effects);
+    try {
+      await navigator.clipboard.writeText(link);
+      showMessage(`Share link for ${name} copied.`, 'success', 3500);
+    } catch (error) {
+      showMessage(`Copy this link to share ${name}: ${link}`, 'info', 0);
+    }
+  }
+
+  function loadPresetFromLink() {
+    const match = /(?:^|[#&])preset=([A-Za-z0-9_-]+)/.exec(window.location.hash || '');
+    if (!match) return;
+    const shared = Core.decodePresetLink(match[1]);
+    if (!shared) return showMessage('This preset link is not valid.', 'error');
+    applyEffects(Object.assign(defaultEffects(), shared.effects), 'shared', shared.name, null, { allowWhileProcessing: true });
+    showMessage(`Shared preset "${shared.name}" is active. Save it to keep it on this device.`, 'success', 6000);
+    $('presetNameInput').value = shared.name;
+    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (error) {}
+  }
+
+  // ---------------- Video export ----------------
+  async function exportCurrentVideo() {
+    if (!state.workingBuffer) return showMessage('Load an audio file first.', 'error');
+    if (isBusy()) return showBusyMessage();
+    const shape = $('videoFormat').value;
+    const loudness = Number($('exportLoudness').value);
+    state.exporting = true; $('videoExportBtn').disabled = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1);
+    try {
+      const colors = state.vibeColors.map((color) => (/^#[0-9a-f]{6}$/i.test(color) ? color : null));
+      const preset = $('activePresetName').textContent || 'Custom';
+      const title = Core.sanitizeBaseName($('exportFilename').value).replace(/-edited$/, '') || 'Audio Editor';
+      const result = await ExportApi.exportVideo({
+        buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape,
+        settings: { sampleRate: 48000, channels: 2, loudness },
+        colors: colors[0] && colors[1] ? colors : ['#8b5cf6', '#22d3ee'],
+        title, subtitle: /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
+        onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)),
+      });
+      const filename = Core.buildExportFilename($('exportFilename').value, 'mp4');
+      triggerDownload(result.blob, filename);
+      showMessage(`${filename} exported.`, 'success', 5000);
+    } catch (error) {
+      showMessage(`Video export failed: ${error.message || 'Unknown encoder error.'}`, 'error', 0);
+    } finally {
+      state.exporting = false; $('videoExportBtn').disabled = false; $('downloadBtn').disabled = false; setProcessing(false);
+    }
+  }
+
+  function bindFeatures() {
+    $('loopBtn').addEventListener('click', toggleLoop);
+    $('recordBtn').addEventListener('click', toggleRecording);
+    $('overlayTrackBtn').addEventListener('click', () => chooseTrack('overlay'));
+    $('insertTrackBtn').addEventListener('click', () => chooseTrack('insert'));
+    $('trackFileInput').addEventListener('change', (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ''; addTrackFile(file); });
+    $('trackGain').addEventListener('input', (event) => { if (!event.isTrusted) return; const value = Number($('trackGain').value); $('trackGainValue').textContent = `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`; });
+    $('monoBtn').addEventListener('click', () => performHeavyEdit('Make mono', () => ({ buffer: Core.toMono(state.workingData), selection: state.selection, playhead: state.playhead })));
+    $('sharePresetBtn').addEventListener('click', () => copyPresetLink($('presetNameInput').value.trim() || ($('activePresetName').textContent || 'My sound'), state.effects));
+    $('videoExportBtn').addEventListener('click', exportCurrentVideo);
+    window.addEventListener('resize', () => { if (state.spectrumLevels) renderSpectrum(state.spectrumLevels); });
   }
 
   function bindEditing() {
@@ -897,7 +1194,7 @@
     const format = document.querySelector('input[name="exportFormat"]:checked').value;
     let settings;
     try {
-      settings = Core.validateExportSettings({ format, sampleRate: Number($('exportSampleRate').value), channels: Number($('exportChannels').value), bitDepth: Number($('exportBitDepth').value), bitrate: Number($('exportBitrate').value) });
+      settings = Core.validateExportSettings({ format, sampleRate: Number($('exportSampleRate').value), channels: Number($('exportChannels').value), bitDepth: Number($('exportBitDepth').value), bitrate: Number($('exportBitrate').value), loudness: Number($('exportLoudness').value) });
     } catch (error) { return showMessage(error.message, 'error'); }
     state.exporting = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1);
     try {
@@ -907,7 +1204,8 @@
       triggerDownload(result.blob, filename);
       const peak = nativeBufferPeak(result.renderedBuffer); const peakDb = Core.gainToDb(peak);
       $('peakValue').textContent = `${peakDb.toFixed(1)} dB`; $('clipIndicator').textContent = peak >= .999 ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', peak >= .999);
-      showMessage(`${filename} exported successfully.`, 'success', 5000);
+      const loudnessNote = result.loudness ? ` Loudness ${result.loudness.target} LUFS (was ${result.loudness.measured.toFixed(1)}).` : '';
+      showMessage(`${filename} exported successfully.${loudnessNote}`, 'success', 6000);
     } catch (error) { showMessage(`Export failed: ${error.message || 'Unknown encoder error.'}`, 'error', 0); }
     finally { state.exporting = false; $('downloadBtn').disabled = false; setProcessing(false); }
   }
@@ -1024,7 +1322,7 @@
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
     try { setEditorMode(localStorage.getItem(UI_MODE_STORAGE_KEY), false); } catch (error) { setEditorMode('studio', false); }
     renderFactoryPresets(); renderUserPresets(); renderAdvancedEq(); syncEffectsToUI();
-    bindUpload(); bindPlayer(); bindWaveform(); bindEditing(); bindEffectControls(); bindAdvanced(); bindPresets(); bindEditorMode(); bindWorkspaceNavigation(); bindKeyboard();
+    bindUpload(); bindPlayer(); bindWaveform(); bindEditing(); bindEffectControls(); bindAdvanced(); bindPresets(); bindEditorMode(); bindWorkspaceNavigation(); bindKeyboard(); bindFeatures();
     document.querySelectorAll('input[type="range"]').forEach(updateRangeFill);
     document.querySelectorAll('input[name="exportFormat"]').forEach((input) => input.addEventListener('change', updateExportUI));
     $('downloadBtn').addEventListener('click', exportCurrentAudio); $('autoProtectBtn').addEventListener('click', autoProtectFromClipping); updateExportUI(); updateSelectionUI(); updateHistoryButtons();
@@ -1032,6 +1330,7 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && engine.playing) engine.ensureRunning().catch(() => {}); });
     window.addEventListener('pagehide', () => { cancelAnimationFrame(state.animationFrame); if (engine) engine.stop(); });
     if (window.lucide) window.lucide.createIcons();
+    loadPresetFromLink();
   }
 
   document.addEventListener('DOMContentLoaded', initialize);

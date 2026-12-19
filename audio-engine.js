@@ -321,6 +321,25 @@
       this.startedAt = 0;
       this.startedOffset = 0;
       this.speedAtStart = 1;
+      this.loopRegion = null;
+    }
+
+    loopBounds() {
+      const buffer = this.sourceBuffer();
+      if (!this.loopRegion || !buffer) return null;
+      const start = clamp(this.loopRegion.start, 0, buffer.duration);
+      const end = clamp(this.loopRegion.end, 0, buffer.duration);
+      return end - start > 0.02 ? { start, end } : null;
+    }
+
+    setLoop(region) {
+      const wasPlaying = this.playing;
+      const offset = this.currentOffset();
+      this.loopRegion = region && Number.isFinite(region.start) && Number.isFinite(region.end)
+        ? { start: Math.min(region.start, region.end), end: Math.max(region.start, region.end) }
+        : null;
+      if (wasPlaying) return this.play(offset);
+      return Promise.resolve(false);
     }
 
     get context() {
@@ -440,7 +459,12 @@
       const Tone = getTone();
       const elapsed = Math.max(0, Tone.now() - this.startedAt) * this.speedAtStart;
       const buffer = this.sourceBuffer();
-      return Math.min(this.startedOffset + elapsed, buffer ? buffer.duration : 0);
+      const position = this.startedOffset + elapsed;
+      const loop = this.loopBounds();
+      if (loop && this.startedOffset < loop.end && position >= loop.end) {
+        return loop.start + ((position - loop.end) % (loop.end - loop.start));
+      }
+      return Math.min(position, buffer ? buffer.duration : 0);
     }
 
     async ensureGraph() {
@@ -473,6 +497,12 @@
       this.disposeSource();
       this.source = new Tone.Player(buffer);
       this.source.playbackRate = this.sourceSpeed();
+      const loop = this.loopBounds();
+      if (loop) {
+        this.source.loop = true;
+        this.source.loopStart = loop.start;
+        this.source.loopEnd = loop.end;
+      }
       this.sourceKind = 'single';
       this.source.connect(this.compareMode === 'original' ? this.graph.bypassInput : this.graph.input);
     }
@@ -486,7 +516,9 @@
       const buffer = this.sourceBuffer();
       if (!buffer) throw new Error('Load an audio file first.');
       const maxOffset = Math.max(0, buffer.duration - 1 / buffer.sampleRate);
-      const safeOffset = clamp(offset, 0, maxOffset);
+      let safeOffset = clamp(offset, 0, maxOffset);
+      const loop = this.loopBounds();
+      if (loop && (safeOffset < loop.start || safeOffset >= loop.end - 0.005)) safeOffset = loop.start;
       this.createSource();
       const Tone = getTone();
       this.startedAt = Tone.now() + 0.01;

@@ -182,3 +182,16 @@ test('preset toast visibility class matches the script', () => {
   assert.match(script, /presetToast'\)\.classList\.add\('show'\)/);
   assert.match(styles, /\.preset-toast\.glass\.show/);
 });
+
+test('new tools are present and wired', () => {
+  ['loopBtn', 'spectrumCanvas', 'recordBtn', 'monoBtn', 'overlayTrackBtn', 'insertTrackBtn', 'trackFileInput', 'sharePresetBtn', 'exportLoudness', 'videoExportBtn', 'fileTempo', 'fileKey']
+    .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
+  assert.match(script, /function bindFeatures\(/);
+  assert.match(script, /Core\.detectTempo\(/);
+  assert.match(script, /Core\.decodePresetLink\(/);
+  assert.match(script, /ExportApi\.exportVideo\(/);
+  assert.match(exportEngine, /loudnessNormalize/);
+  assert.match(audioEngine, /setLoop\(region\)/);
+  assert.match(styles, /@keyframes lavaDrift/);
+  assert.match(styles, /prefers-reduced-motion: reduce\) \{\s*\.lava-blob \{ animation: none; \}/);
+});

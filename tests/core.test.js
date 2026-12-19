@@ -157,10 +157,12 @@ test('dB conversions and export settings validation stay finite', () => {
   assert.equal(core.protectiveGainDb(4, 30, -1), -12);
   assert.equal(core.protectiveGainDb(-2, Number.NaN, -1), -2);
   assert.deepEqual(core.validateExportSettings({ format: 'flac', sampleRate: 48000, channels: 1, bitDepth: 24, bitrate: 256 }), {
-    format: 'flac', sampleRate: 48000, channels: 1, bitDepth: 24, bitrate: 256,
+    format: 'flac', sampleRate: 48000, channels: 1, bitDepth: 24, bitrate: 256, loudness: 0,
   });
+  assert.equal(core.validateExportSettings({ loudness: -14 }).loudness, -14);
+  assert.equal(core.validateExportSettings({ loudness: -3 }).loudness, 0);
   assert.deepEqual(core.validateExportSettings({ format: 'fake' }), {
-    format: 'wav', sampleRate: 44100, channels: 2, bitDepth: 16, bitrate: 192,
+    format: 'wav', sampleRate: 44100, channels: 2, bitDepth: 16, bitrate: 192, loudness: 0,
   });
   assert.equal(core.validateExportSettings({ sampleRate: 96000 }).sampleRate, 44100);
 });
