@@ -62,10 +62,15 @@ test('factory presets and accessible effect switches remain available', () => {
     .forEach((property) => assert.ok(factoryBlock[1].includes(property), `${property} is not used by the factory presets`));
   const clubBathroom = factoryBlock[1].match(/^    clubbathroom: (.*)$/m);
   assert.ok(clubBathroom, 'Club Bathroom preset is missing');
-  assert.match(clubBathroom[1], /\bbass:\s*6\b/);
-  assert.match(clubBathroom[1], /\breverb:\s*46\b/);
+  // through-the-door model: strong low-pass, boosted kick/sub, near-mono source,
+  // a long tiled-room tail, and no compressor (it smeared the bass into the highs)
   assert.match(clubBathroom[1], /\blowPassEnabled:\s*true\b/);
-  assert.match(clubBathroom[1], /\blowPassFrequency:\s*4800\b/);
+  assert.match(clubBathroom[1], /\blowPassFrequency:\s*800\b/);
+  assert.match(clubBathroom[1], /\breverbDecay:\s*1\.6\b/);
+  assert.match(clubBathroom[1], /\bstereoWidth:\s*25\b/);
+  assert.doesNotMatch(clubBathroom[1], /\bcompressorEnabled:\s*true\b/);
+  assert.match(audioEngine, /function createRoomImpulse\(/);
+  assert.match(audioEngine, /clamp\(state\.lowPassFrequency, 200, 20000\)/);
   assert.doesNotMatch(clubBathroom[1], /\b(?:speed|pitch|fineTune)\s*:/);
   ['eightDToggle', 'highPassToggle', 'lowPassToggle', 'compressorToggle', 'limiterToggle']
     .forEach((id) => assert.match(html, new RegExp(`id="${id}"[^>]+aria-label="[^"]+"`)));

@@ -77,8 +77,36 @@
     return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
   }
 
-  function createImpulseBuffer(Tone, seconds, amount) {
+  // Optional room model for presets that set reverbDecay (RT60 in seconds):
+  // dense early reflections from nearby hard surfaces, then an exponential
+  // tail that falls 60 dB over the decay time.
+  function createRoomImpulse(rawContext, decaySeconds) {
+    const sampleRate = rawContext.sampleRate;
+    const decay = clamp(decaySeconds, 0.2, 6);
+    const length = Math.max(1, Math.round(sampleRate * Math.min(6, decay * 1.2 + 0.05)));
+    const impulse = rawContext.createBuffer(2, length, sampleRate);
+    let seed = 0x5eed1234;
+    const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0xffffffff; };
+    const taps = Array.from({ length: 10 }, () => ({ time: 0.003 + random() * 0.03, gain: 0.35 + random() * 0.45, sign: random() > 0.5 ? 1 : -1 }));
+    for (let channelIndex = 0; channelIndex < 2; channelIndex++) {
+      const data = impulse.getChannelData(channelIndex);
+      for (let index = 0; index < length; index++) {
+        const time = index / sampleRate;
+        const noise = random() * 2 - 1;
+        const onset = Math.min(1, time / 0.008);
+        data[index] = noise * onset * Math.exp(-6.9078 * time / decay) * 0.55;
+      }
+      taps.forEach((tap) => {
+        const index = Math.round((tap.time + channelIndex * 0.0007) * sampleRate);
+        if (index < length) data[index] += tap.sign * tap.gain;
+      });
+    }
+    return impulse;
+  }
+
+  function createImpulseBuffer(Tone, seconds, amount, decaySeconds) {
     const rawContext = Tone.getContext().rawContext;
+    if (Number(decaySeconds) > 0) return createRoomImpulse(rawContext, Number(decaySeconds));
     const sampleRate = rawContext.sampleRate;
     const length = Math.max(1, Math.round(sampleRate * seconds));
     const impulse = rawContext.createBuffer(2, length, sampleRate);
@@ -155,7 +183,7 @@
     });
     graph.lowPass = new Tone.Filter({
       type: 'lowpass',
-      frequency: state.lowPassEnabled ? clamp(state.lowPassFrequency, 1000, 20000) : 20000,
+      frequency: state.lowPassEnabled ? clamp(state.lowPassFrequency, 200, 20000) : 20000,
       rolloff: state.lowPassEnabled ? -24 : -12,
     });
     previous.chain(graph.highPass, graph.lowPass);
@@ -210,7 +238,7 @@
     const reverbAmount = clamp(state.reverb, 0, 100) / 100;
     graph.reverbDry = new Tone.Gain(Math.cos(reverbAmount * Math.PI / 2));
     graph.reverbConvolver = new Tone.Convolver({
-      url: createImpulseBuffer(Tone, 2, reverbAmount),
+      url: createImpulseBuffer(Tone, 2, reverbAmount, state.reverbDecay),
       normalize: true,
     });
     graph.reverbWet = new Tone.Gain(Math.sin(reverbAmount * Math.PI / 2) * 0.72);
@@ -276,7 +304,7 @@
       if ('gain' in filter) filter.gain.value = clamp(band.gain, -18, 18);
     });
     graph.highPass.frequency.value = state.highPassEnabled ? clamp(state.highPassFrequency, 20, 4000) : 20;
-    graph.lowPass.frequency.value = state.lowPassEnabled ? clamp(state.lowPassFrequency, 1000, 20000) : 20000;
+    graph.lowPass.frequency.value = state.lowPassEnabled ? clamp(state.lowPassFrequency, 200, 20000) : 20000;
     const vocal = clamp(state.vocalBoost, 0, 100) / 100;
     graph.vocalLow.gain.value = -2.5 * vocal;
     graph.vocalPresence.gain.value = 5 * vocal;
