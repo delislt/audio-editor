@@ -378,7 +378,7 @@
 
   function sanitizeBaseName(value) {
     const cleaned = String(value || '')
-      .replace(/\.[a-z0-9]{1,5}$/i, '')
+      .replace(/\.(?:mp3|wav|wave|flac|m4a|mp4|aac|ogg|oga)$/i, '')
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
       .replace(/\s+/g, ' ')
       .replace(/[. ]+$/g, '')

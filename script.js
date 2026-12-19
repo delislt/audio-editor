@@ -270,8 +270,7 @@
       } else {
         if (state.playhead >= playbackDuration() - 0.01) state.playhead = 0;
         await engine.play(state.playhead);
-        setPlayIcon(true);
-        playbackLoop();
+        resyncPlaybackUI();
       }
     } catch (error) {
       setPlayIcon(false);
@@ -284,7 +283,7 @@
     engine.stop(false);
     updateProgress(Core.clamp(time, 0, playbackDuration()));
     engine.startedOffset = state.playhead;
-    if (resume || wasPlaying) engine.play(state.playhead).then(() => { setPlayIcon(true); playbackLoop(); }).catch((error) => showMessage(error.message, 'error'));
+    if (resume || wasPlaying) engine.play(state.playhead).then(resyncPlaybackUI).catch((error) => { setPlayIcon(false); showMessage(error.message, 'error'); });
   }
 
   function compare(mode) {
@@ -300,7 +299,7 @@
     $('compareModifiedBtn').setAttribute('aria-pressed', String(state.compareMode === 'modified'));
     $('totalTime').textContent = formatTime(playbackDuration());
     updateProgress(Math.min(position, playbackDuration()));
-    if (wasPlaying) engine.play(state.playhead).then(playbackLoop).catch((error) => showMessage(error.message, 'error'));
+    if (wasPlaying) engine.play(state.playhead).then(resyncPlaybackUI).catch((error) => { setPlayIcon(false); showMessage(error.message, 'error'); });
   }
 
   function resizeWaveform() {
@@ -493,6 +492,15 @@
     updateResetEffectButton();
   }
 
+  function resyncPlaybackUI() {
+    if (engine.playing) { setPlayIcon(true); playbackLoop(); } else { setPlayIcon(false); }
+  }
+
+  async function rebuildGraphKeepingUI() {
+    await engine.rebuildGraph();
+    resyncPlaybackUI();
+  }
+
   function scheduleTransportRestart() {
     clearTimeout(state.transportRestartTimer);
     engine.updateTransportEffectState(state.effects);
@@ -542,7 +550,7 @@
       markCustom(options && options.section || 'advanced', [key]);
       engine.setEffectState(state.effects);
       if (options && options.rebuild) {
-        try { await engine.rebuildGraph(); } catch (error) { showMessage(error.message, 'error'); }
+        try { await rebuildGraphKeepingUI(); } catch (error) { showMessage(error.message, 'error'); }
       }
     });
   }
@@ -566,7 +574,7 @@
         row.classList.toggle('enabled', band.enabled);
         markCustom('advanced', ['advancedEq']);
         engine.setEffectState(state.effects);
-        if (rebuild) await engine.rebuildGraph();
+        if (rebuild) await rebuildGraphKeepingUI();
       };
       row.querySelector('.eq-enable input').addEventListener('change', () => commit(true).catch((error) => showMessage(error.message, 'error')));
       row.querySelector('[data-field="type"]').addEventListener('change', () => commit(true).catch((error) => showMessage(error.message, 'error')));
@@ -605,7 +613,7 @@
     document.querySelectorAll('.preset-btn').forEach((button) => { const active = button.dataset.preset === presetKey; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     updateResetEffectButton();
     if (colors) { document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); }
-    try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); playbackLoop(); } } catch (error) { showMessage(error.message, 'error'); }
+    try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); resyncPlaybackUI(); } } catch (error) { setPlayIcon(false); showMessage(error.message, 'error'); }
   }
 
   function renderFactoryPresets() {
@@ -803,10 +811,11 @@
 
   function resetAll() {
     if (!state.originalData) return;
-    engine.stop(); state.history.clear(); state.clipboard = null; state.selection = null; state.playhead = 0; state.zoom = 1; state.lastEffectKeys = [];
+    if (isBusy()) return showBusyMessage();
+    engine.stop(); setPlayIcon(false); state.history.clear(); state.clipboard = null; state.selection = null; state.playhead = 0; state.zoom = 1; state.lastEffectKeys = [];
     state.workingBuffer = dataToNative(state.originalData); state.workingData = nativeToData(state.workingBuffer);
     engine.setWorkingBuffer(state.workingBuffer); applyEffects(defaultEffects(), 'normal', 'Normal', FACTORY_PRESETS.normal.colors);
-    updateAfterBufferChange(); updateHistoryButtons(); updateSelectionUI(); showMessage('The original audio and all controls were restored.', 'success');
+    updateZoom(1); updateAfterBufferChange(); updateHistoryButtons(); updateSelectionUI(); showMessage('The original audio and all controls were restored.', 'success');
   }
 
   function setEditorMode(mode, persist) {
@@ -922,7 +931,7 @@
     $('playBtn').addEventListener('click', togglePlayback);
     $('stopBtn').addEventListener('click', () => { engine.stop(); setPlayIcon(false); updateProgress(0); });
     $('backBtn').addEventListener('click', () => seekTo(state.playhead - 10)); $('forwardBtn').addEventListener('click', () => seekTo(state.playhead + 10));
-    $('progressBar').addEventListener('click', (event) => { const rect = $('progressBar').getBoundingClientRect(); seekTo((event.clientX - rect.left) / rect.width * playbackDuration()); });
+    $('progressBar').addEventListener('click', (event) => { if (event.detail === 0) return; const rect = $('progressBar').getBoundingClientRect(); seekTo((event.clientX - rect.left) / rect.width * playbackDuration()); });
     $('progressBar').addEventListener('keydown', (event) => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); seekTo(state.playhead + (event.key === 'ArrowLeft' ? -5 : 5)); }
       else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); seekTo(event.key === 'Home' ? 0 : playbackDuration()); }
@@ -959,27 +968,34 @@
     bindSwitch('eightDToggle', 'eightD', { control: 'eightDSpeed', section: 'basic', rebuild: true });
     bindSwitch('highPassToggle', 'highPassEnabled', { section: 'advanced' }); bindSwitch('lowPassToggle', 'lowPassEnabled', { section: 'advanced' });
     bindSwitch('compressorToggle', 'compressorEnabled', { section: 'advanced' }); bindSwitch('limiterToggle', 'limiterEnabled', { section: 'advanced' });
-    $('resetEqBtn').addEventListener('click', () => { if (isBusy()) return showBusyMessage(); state.effects.advancedEq = JSON.parse(JSON.stringify(DEFAULT_ADVANCED_EQ)); renderAdvancedEq(); markCustom('advanced', []); engine.rebuildGraph().catch((error) => showMessage(error.message, 'error')); });
+    $('resetEqBtn').addEventListener('click', () => { if (isBusy()) return showBusyMessage(); state.effects.advancedEq = JSON.parse(JSON.stringify(DEFAULT_ADVANCED_EQ)); renderAdvancedEq(); markCustom('advanced', []); rebuildGraphKeepingUI().catch((error) => showMessage(error.message, 'error')); });
     $('resetBasicBtn').addEventListener('click', () => resetSection('basic')); $('resetAdvancedBtn').addEventListener('click', () => resetSection('advanced'));
     $('resetEffectBtn').addEventListener('click', resetLastEffect); $('resetBtn').addEventListener('click', resetAll);
     $('silenceThreshold').addEventListener('input', () => { $('silenceThresholdValue').textContent = `${$('silenceThreshold').value} dB`; updateRangeFill($('silenceThreshold')); scheduleSilenceAnalysis(); });
     $('silenceDuration').addEventListener('input', () => { $('silenceDurationValue').textContent = `${Number($('silenceDuration').value).toFixed(2)} s`; updateRangeFill($('silenceDuration')); scheduleSilenceAnalysis(); });
   }
 
-  function isEditableTarget(target) { return target && (target.matches('input, textarea, select') || target.isContentEditable); }
+  function isEditableTarget(target) { return target && target.matches && (target.matches('input, textarea, select') || target.isContentEditable); }
+  function isActivatableTarget(target) { return Boolean(target && target.closest && target.closest('button, a[href], summary, [role="button"], [role="switch"], label')); }
+  function hasPageTextSelection() { const selection = window.getSelection && window.getSelection(); return Boolean(selection && !selection.isCollapsed && String(selection).trim()); }
   function bindKeyboard() {
     window.addEventListener('keydown', (event) => {
       if (isEditableTarget(event.target)) return;
+      if (event.defaultPrevented || event.isComposing || !event.key) return;
       const modifier = event.ctrlKey || event.metaKey;
-      if (event.code === 'Space') { event.preventDefault(); togglePlayback(); }
-      else if (event.key.toLowerCase() === 'j') { event.preventDefault(); seekTo(state.playhead - 10); }
-      else if (event.key.toLowerCase() === 'l') { event.preventDefault(); seekTo(state.playhead + 10); }
+      const plain = !modifier && !event.altKey;
+      if (event.code === 'Space') {
+        if (!plain || isActivatableTarget(event.target)) return;
+        event.preventDefault(); if (!event.repeat) togglePlayback();
+      }
+      else if (plain && event.key.toLowerCase() === 'j') { event.preventDefault(); seekTo(state.playhead - 10); }
+      else if (plain && event.key.toLowerCase() === 'l') { event.preventDefault(); seekTo(state.playhead + 10); }
       else if (modifier && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); $('undoBtn').click(); }
       else if ((modifier && event.key.toLowerCase() === 'z' && event.shiftKey) || (modifier && event.key.toLowerCase() === 'y')) { event.preventDefault(); $('redoBtn').click(); }
-      else if (modifier && event.key.toLowerCase() === 'c') { event.preventDefault(); $('copyBtn').click(); }
-      else if (modifier && event.key.toLowerCase() === 'x') { event.preventDefault(); $('cutBtn').click(); }
-      else if (modifier && event.key.toLowerCase() === 'v') { event.preventDefault(); $('pasteBtn').click(); }
-      else if (event.key === 'Delete' || event.key === 'Backspace') { if (state.selection) { event.preventDefault(); $('deleteBtn').click(); } }
+      else if (modifier && event.key.toLowerCase() === 'c') { if (!state.selection || hasPageTextSelection()) return; event.preventDefault(); $('copyBtn').click(); }
+      else if (modifier && event.key.toLowerCase() === 'x') { if (!state.selection || hasPageTextSelection()) return; event.preventDefault(); $('cutBtn').click(); }
+      else if (modifier && event.key.toLowerCase() === 'v') { if (!state.clipboard) return; event.preventDefault(); $('pasteBtn').click(); }
+      else if (plain && (event.key === 'Delete' || event.key === 'Backspace')) { if (state.selection) { event.preventDefault(); $('deleteBtn').click(); } }
     });
   }
 

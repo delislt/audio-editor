@@ -138,3 +138,13 @@ test('pitch and export never construct layered grain players', () => {
   assert.match(exportEngine, /playbackRateForState\(state, 'modified'\)/);
 });
 
+
+test('playback UI survives graph rebuilds and keyboard input stays safe', () => {
+  assert.match(script, /async function rebuildGraphKeepingUI\(/);
+  assert.doesNotMatch(script, /engine\.rebuildGraph\(\)\.catch/);
+  assert.doesNotMatch(script, /if \(rebuild\) await engine\.rebuildGraph\(\)/);
+  assert.match(script, /progressBar'\)\.addEventListener\('click', \(event\) => \{ if \(event\.detail === 0\) return;/);
+  assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'j'/);
+  assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'l'/);
+  assert.match(script, /isActivatableTarget\(event\.target\)/);
+});
