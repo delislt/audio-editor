@@ -358,7 +358,10 @@
     const peakKey = `${totalWidth}:${state.workingData.channels[0].length}:${state.workingData.sampleRate}`;
     if (!waveformPeaks || waveformPeakCacheKey !== peakKey) buildWaveformPeaks(totalWidth);
     const gradient = context.createLinearGradient(-scrollLeft, 0, totalWidth - scrollLeft, 0);
-    gradient.addColorStop(0, '#8b5cf6'); gradient.addColorStop(.5, '#22d3ee'); gradient.addColorStop(1, '#ec4899');
+    const rootStyle = getComputedStyle(document.documentElement);
+    const primary = rootStyle.getPropertyValue('--vibe-primary').trim() || '#8b5cf6';
+    const secondary = rootStyle.getPropertyValue('--vibe-secondary').trim() || '#22d3ee';
+    gradient.addColorStop(0, primary); gradient.addColorStop(1, secondary);
     context.strokeStyle = gradient;
     context.lineWidth = Math.max(1, 1.15 / Math.sqrt(state.zoom));
     context.beginPath();
@@ -444,6 +447,13 @@
     input.style.setProperty('--range-progress', `${max === min ? 0 : (value - min) / (max - min) * 100}%`);
   }
 
+  // Liquid Glass sliders follow the native input through 'input' events; programmatic
+  // value changes dispatch an untrusted one, which the editor's own handlers ignore.
+  function syncRangeVisual(input) {
+    updateRangeFill(input);
+    if (input && input.closest && input.closest('.lg-slider')) input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   function syncSpeedShortcuts() {
     const speed = Number(state.effects.speed);
     document.querySelectorAll('[data-speed-value]').forEach((button) => {
@@ -456,7 +466,7 @@
   function formatPan(value) { return value === 0 ? 'Center' : `${Math.abs(value)}% ${value < 0 ? 'Left' : 'Right'}`; }
 
   const EFFECT_BINDINGS = [
-    ['speedSlider', 'speed', 'speedValue', (v) => `${v.toFixed(2)}x · ${Math.round(v * 100)}%`, 'transport'],
+    ['speedSlider', 'speed', 'speedValue', (v) => `${v.toFixed(2)}x`, 'transport'],
     ['pitchSlider', 'pitch', 'pitchValue', (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} st`, 'transport'],
     ['fineTuneSlider', 'fineTune', 'fineTuneValue', (v) => `${v > 0 ? '+' : ''}${Math.round(v)} cents`, 'transport'],
     ['volumeSlider', 'volume', 'volumeValue', (v) => `${Math.round(v)}%`, 'basic'],
@@ -509,7 +519,8 @@
   function bindEffectControls() {
     EFFECT_BINDINGS.forEach(([inputId, key, outputId, formatter, section]) => {
       const input = $(inputId);
-      input.addEventListener('input', () => {
+      input.addEventListener('input', (event) => {
+        if (!event.isTrusted) return;
         if (isBusy()) { syncEffectsToUI(); return showBusyMessage(); }
         state.effects[key] = Number(input.value);
         $(outputId).textContent = formatter(state.effects[key]);
@@ -525,8 +536,8 @@
       const speed = Number(button.dataset.speedValue);
       $('speedSlider').value = String(speed);
       state.effects.speed = speed;
-      $('speedValue').textContent = `${speed.toFixed(2)}x · ${Math.round(speed * 100)}%`;
-      updateRangeFill($('speedSlider'));
+      $('speedValue').textContent = `${speed.toFixed(2)}x`;
+      syncRangeVisual($('speedSlider'));
       syncSpeedShortcuts();
       markCustom('basic', ['speed']);
       scheduleTransportRestart();
@@ -586,7 +597,7 @@
 
   function syncEffectsToUI() {
     EFFECT_BINDINGS.forEach(([inputId, key, outputId, formatter]) => {
-      const input = $(inputId); input.value = state.effects[key]; $(outputId).textContent = formatter(Number(state.effects[key])); updateRangeFill(input);
+      const input = $(inputId); input.value = state.effects[key]; $(outputId).textContent = formatter(Number(state.effects[key])); syncRangeVisual(input);
     });
     $('limiterThresholdSlider').value = String(state.effects.limiterThreshold);
     $('limiterThresholdValue').textContent = `${state.effects.limiterThreshold} dB`;
@@ -612,13 +623,15 @@
     $('activePresetName').textContent = label || 'Custom';
     document.querySelectorAll('.preset-btn').forEach((button) => { const active = button.dataset.preset === presetKey; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     updateResetEffectButton();
-    if (colors) { document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); }
+    if (colors) { document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); waveformCacheKey = ''; drawWaveform(); }
     try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); resyncPlaybackUI(); } } catch (error) { setPlayIcon(false); showMessage(error.message, 'error'); }
   }
 
   function tintPlayButton(color) {
     if (!window.LiquidGlass || !/^#[0-9a-f]{6}$/i.test(String(color || ''))) return;
-    try { window.LiquidGlass.apply($('playBtn'), { tint: color }); } catch (error) {}
+    ['playBtn', 'downloadBtn'].forEach((id) => {
+      try { window.LiquidGlass.apply($(id), { tint: color }); } catch (error) {}
+    });
   }
 
   function renderFactoryPresets() {
@@ -627,7 +640,7 @@
     Object.entries(FACTORY_PRESETS).forEach(([key, preset], index) => {
       const button = document.createElement('button');
       button.type = 'button'; button.className = `preset-btn${key === state.activePreset ? ' active' : ''}`;
-      button.dataset.preset = key; button.dataset.category = preset.category; button.dataset.code = String(index + 1).padStart(2, '0'); button.setAttribute('aria-pressed', String(key === state.activePreset));
+      button.dataset.preset = key; button.dataset.category = preset.category; button.style.setProperty('--preset-color', preset.colors[0]); button.setAttribute('aria-pressed', String(key === state.activePreset));
       button.innerHTML = `<i data-lucide="${preset.icon}"></i><span>${preset.label}</span><small>${preset.description}</small>`;
       button.addEventListener('click', () => { applyEffects(preset, key, preset.label, preset.colors); showPresetToast(preset.label); });
       grid.appendChild(button);
@@ -976,8 +989,8 @@
     $('resetEqBtn').addEventListener('click', () => { if (isBusy()) return showBusyMessage(); state.effects.advancedEq = JSON.parse(JSON.stringify(DEFAULT_ADVANCED_EQ)); renderAdvancedEq(); markCustom('advanced', []); rebuildGraphKeepingUI().catch((error) => showMessage(error.message, 'error')); });
     $('resetBasicBtn').addEventListener('click', () => resetSection('basic')); $('resetAdvancedBtn').addEventListener('click', () => resetSection('advanced'));
     $('resetEffectBtn').addEventListener('click', resetLastEffect); $('resetBtn').addEventListener('click', resetAll);
-    $('silenceThreshold').addEventListener('input', () => { $('silenceThresholdValue').textContent = `${$('silenceThreshold').value} dB`; updateRangeFill($('silenceThreshold')); scheduleSilenceAnalysis(); });
-    $('silenceDuration').addEventListener('input', () => { $('silenceDurationValue').textContent = `${Number($('silenceDuration').value).toFixed(2)} s`; updateRangeFill($('silenceDuration')); scheduleSilenceAnalysis(); });
+    $('silenceThreshold').addEventListener('input', (event) => { if (!event.isTrusted) return; $('silenceThresholdValue').textContent = `${$('silenceThreshold').value} dB`; updateRangeFill($('silenceThreshold')); scheduleSilenceAnalysis(); });
+    $('silenceDuration').addEventListener('input', (event) => { if (!event.isTrusted) return; $('silenceDurationValue').textContent = `${Number($('silenceDuration').value).toFixed(2)} s`; updateRangeFill($('silenceDuration')); scheduleSilenceAnalysis(); });
   }
 
   function isEditableTarget(target) { return target && target.matches && (target.matches('input, textarea, select') || target.isContentEditable); }

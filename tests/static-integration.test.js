@@ -86,7 +86,7 @@ test('simple mode and automatic clipping protection are wired accessibly', () =>
 
 test('hero and preset summaries retain unclipped stacked layouts', () => {
   assert.match(html, /section-header section-header-rich/);
-  assert.match(html, /class="preset-status" aria-live="polite"><span>ACTIVE PRESET<\/span>/);
+  assert.match(html, /class="preset-status" aria-live="polite"><span>Active<\/span>/);
   assert.match(styles, /\.hero h1 \{[\s\S]*?line-height: \.96;/);
   assert.match(styles, /\.preset-toolbar \.section-header-rich > div \{[\s\S]*?display: grid;/);
 });
@@ -149,7 +149,7 @@ test('playback UI survives graph rebuilds and keyboard input stays safe', () => 
   assert.match(script, /isActivatableTarget\(event\.target\)/);
 });
 
-test('liquid glass is vendored, loaded before the app and limited to the functional layer', () => {
+test('liquid glass is vendored, loaded before the app and used for buttons and sliders', () => {
   ['liquid-glass.js', 'liquid-glass.css', 'LICENSE'].forEach((name) => {
     assert.ok(fs.existsSync(path.join(root, 'vendor', 'liquid-glass-2.0.0', name)), `${name} is missing`);
   });
@@ -162,7 +162,19 @@ test('liquid glass is vendored, loaded before the app and limited to the functio
     assert.match(tag, /class="(?:[^"]*\s)?glass(?:\s[^"]*)?"/, `${id} should be a glass element`);
   });
   assert.match(html, /class="workspace-nav glass"/);
-  assert.equal([...html.matchAll(/class="(?:[^"]*\s)?glass(?:\s[^"]*)?"/g)].length, 7, 'keep glass to the functional layer');
+  const buttons = [...html.matchAll(/<button[^>]*>/g)].map((match) => match[0]);
+  buttons.filter((tag) => /glass-btn/.test(tag)).forEach((tag) => {
+    assert.match(tag, /class="[^"]*glass-btn glass\b/, `${tag} should use liquid glass`);
+    assert.match(tag, /data-glass-interactive/);
+  });
+  ['trimBtn', 'cutBtn', 'copyBtn', 'pasteBtn', 'deleteBtn', 'fadeInBtn', 'fadeOutBtn', 'reverseBtn', 'normalizeBtn'].forEach((id) => {
+    assert.match(html, new RegExp(`class="glass" data-glass-interactive id="${id}"`));
+  });
+  const ranges = [...html.matchAll(/<input[^>]*type="range"[^>]*>/g)].length;
+  assert.equal([...html.matchAll(/<span class="lg-slider"><input[^>]*type="range"[^>]*><\/span>/g)].length, ranges, 'every range uses the glass slider');
+  assert.match(script, /function syncRangeVisual\(/);
+  assert.match(script, /if \(!event\.isTrusted\) return;/);
+  assert.doesNotMatch(html, /fonts\.googleapis|fontshare/);
   assert.match(html, /data-glass-appearance="dark"/);
 });
 

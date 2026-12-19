@@ -49,9 +49,10 @@ Player volume is monitor-only and is intentionally excluded from exports. Proces
 | Mediabunny | 1.53.0 | MPL-2.0 | FLAC and MP4 container output |
 | @mediabunny/flac-encoder | 1.53.0 | MPL-2.0 | Real libFLAC WebAssembly encoding |
 | @mediabunny/aac-encoder | 1.53.0 | MPL-2.0 | AAC-LC WebAssembly encoding for M4A output, including Safari fallback |
-| Liquid Glass for the web | 2.0.0 (commit 65cd87d) | MIT | Refracting glass material for the workspace navigation, transport buttons, preset toast and processing HUD |
+| Liquid Glass for the web | 2.0.0 (commit 65cd87d) | MIT | Refracting glass material for buttons, sliders, the workspace navigation, preset toast and processing HUD |
+| Geist / Bricolage Grotesque (Fontsource) | 5.3.1 / 5.3.2 | OFL-1.1 | Self-hosted interface and display typefaces under `vendor/fonts/` |
 
-Liquid Glass (`liquid-glass.js` and `liquid-glass.css` from asimov-academy/liquid-glass-skill) is vendored under `vendor/liquid-glass-2.0.0/` with its MIT license. It is used only for floating, functional controls; content panels keep regular surfaces. Chromium browsers get live refraction, Safari and Firefox get the library's frosted fallback, and Reduce Transparency/Increase Contrast switch to an opaque material.
+Liquid Glass (`liquid-glass.js` and `liquid-glass.css` from asimov-academy/liquid-glass-skill) is vendored under `vendor/liquid-glass-2.0.0/` with its MIT license. It is used for buttons, sliders and floating controls; content panels keep quiet, solid surfaces so nothing behind the glass creates a backdrop root. Chromium browsers get live refraction, Safari and Firefox get the library's frosted fallback, and Reduce Transparency/Increase Contrast switch to an opaque material.
 
 Mediabunny and its codec extensions are version-pinned under `vendor/mediabunny-1.53.0/` so FLAC and M4A/AAC export does not depend on a runtime package CDN. The bundled MPL-2.0 license is included beside those files.
 
