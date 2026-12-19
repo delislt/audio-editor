@@ -136,6 +136,8 @@ test('file size and format metadata are deterministic', () => {
 test('filename handling sanitizes invalid characters and avoids duplicate extensions', () => {
   assert.equal(core.defaultEditedFilename('my.song.mp3', 'flac'), 'my.song-edited.flac');
   assert.equal(core.buildExportFilename('bad:name.wav', 'mp3'), 'bad-name.mp3');
+  assert.equal(core.buildExportFilename('Mix v1.2', 'wav'), 'Mix v1.2.wav');
+  assert.equal(core.buildExportFilename('take.final.m4a', 'flac'), 'take.final.flac');
 });
 
 test('preset serialization is versioned and rejects incompatible data', () => {
