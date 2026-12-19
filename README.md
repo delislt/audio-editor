@@ -26,6 +26,7 @@ Live site: https://delislt.github.io/audio-editor/
 - Microphone recording straight into a new session.
 - Optional loudness matching on export (-14, -16 or -9 LUFS, BS.1770 integrated loudness) with a lookahead limiter at -1 dBFS.
 - MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
+- Metadata editor: title, artist, album, album artist, genre, year, track, comment and cover art, read from the imported file and written to MP3 (ID3v2.3), WAV (LIST/INFO and id3 chunks), FLAC, M4A and MP4 video exports.
 - Shareable preset links: the effect settings travel in the URL fragment and are validated before they are applied.
 - An animated lava-lamp background in the active preset's colours (static when Reduce Motion is on).
 - Clean bass (experimental, off by default): an AudioWorklet lookahead limiter (`limiter-worklet.js`) replaces the standard limiter and adds headroom when EQ boosts are high. It applies to playback and export, is remembered per browser, and falls back to the standard limiter where AudioWorklet is unavailable.

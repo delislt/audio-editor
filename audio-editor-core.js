@@ -977,10 +977,154 @@
     }
   }
 
+  // ------------------------------------------------------------------
+  // Metadata tags (title, artist, album, cover…) for exported files
+  // ------------------------------------------------------------------
+
+  const METADATA_TEXT_FIELDS = ['title', 'artist', 'album', 'albumArtist', 'genre', 'comment'];
+  const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+  function normalizeMetadata(input) {
+    const source = input && typeof input === 'object' ? input : {};
+    const output = {};
+    METADATA_TEXT_FIELDS.forEach((key) => {
+      const limit = key === 'comment' ? 1000 : 200;
+      const value = String(source[key] == null ? '' : source[key]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, limit);
+      if (value) output[key] = value;
+    });
+    const year = String(source.year == null ? '' : source.year).trim();
+    if (/^\d{4}$/.test(year)) output.year = year;
+    const track = Number.parseInt(source.trackNumber, 10);
+    if (Number.isInteger(track) && track > 0 && track < 1000) output.trackNumber = track;
+    const cover = source.cover;
+    if (cover && cover.data instanceof Uint8Array && cover.data.length && cover.data.length <= 5 * 1024 * 1024 && COVER_TYPES.includes(cover.mimeType)) {
+      output.cover = { data: cover.data, mimeType: cover.mimeType };
+    }
+    return output;
+  }
+
+  function hasMetadata(metadata) {
+    return Object.keys(normalizeMetadata(metadata)).length > 0;
+  }
+
+  function concatBytes(parts) {
+    const length = parts.reduce((total, part) => total + part.length, 0);
+    const output = new Uint8Array(length);
+    let offset = 0;
+    parts.forEach((part) => { output.set(part, offset); offset += part.length; });
+    return output;
+  }
+
+  function utf16WithBom(text) {
+    const bytes = new Uint8Array(2 + text.length * 2);
+    bytes[0] = 0xff; bytes[1] = 0xfe;
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      bytes[2 + i * 2] = code & 0xff;
+      bytes[3 + i * 2] = code >> 8;
+    }
+    return bytes;
+  }
+
+  function latin1(text) {
+    return Uint8Array.from(String(text), (char) => char.charCodeAt(0) & 0xff);
+  }
+
+  function id3Frame(id, body) {
+    const header = new Uint8Array(10);
+    for (let i = 0; i < 4; i++) header[i] = id.charCodeAt(i);
+    const size = body.length;
+    header[4] = (size >>> 24) & 0xff; header[5] = (size >>> 16) & 0xff; header[6] = (size >>> 8) & 0xff; header[7] = size & 0xff;
+    return concatBytes([header, body]);
+  }
+
+  function id3TextFrame(id, text) {
+    return id3Frame(id, concatBytes([Uint8Array.of(1), utf16WithBom(text)]));
+  }
+
+  // ID3v2.3 with UTF-16 text, so accents and other scripts survive.
+  function buildId3v2Tag(input) {
+    const meta = normalizeMetadata(input);
+    const frames = [];
+    if (meta.title) frames.push(id3TextFrame('TIT2', meta.title));
+    if (meta.artist) frames.push(id3TextFrame('TPE1', meta.artist));
+    if (meta.album) frames.push(id3TextFrame('TALB', meta.album));
+    if (meta.albumArtist) frames.push(id3TextFrame('TPE2', meta.albumArtist));
+    if (meta.year) frames.push(id3TextFrame('TYER', meta.year));
+    if (meta.genre) frames.push(id3TextFrame('TCON', meta.genre));
+    if (meta.trackNumber) frames.push(id3TextFrame('TRCK', String(meta.trackNumber)));
+    if (meta.comment) frames.push(id3Frame('COMM', concatBytes([Uint8Array.of(1), latin1('eng'), utf16WithBom(''), Uint8Array.of(0, 0), utf16WithBom(meta.comment)])));
+    if (meta.cover) frames.push(id3Frame('APIC', concatBytes([Uint8Array.of(0), latin1(meta.cover.mimeType), Uint8Array.of(0, 3, 0), meta.cover.data])));
+    if (!frames.length) return new Uint8Array(0);
+    const body = concatBytes(frames);
+    const size = body.length;
+    const header = Uint8Array.of(0x49, 0x44, 0x33, 3, 0, 0, (size >>> 21) & 0x7f, (size >>> 14) & 0x7f, (size >>> 7) & 0x7f, size & 0x7f);
+    return concatBytes([header, body]);
+  }
+
+  function riffChunk(id, body) {
+    const header = new Uint8Array(8);
+    for (let i = 0; i < 4; i++) header[i] = id.charCodeAt(i);
+    new DataView(header.buffer).setUint32(4, body.length, true);
+    return concatBytes(body.length % 2 ? [header, body, new Uint8Array(1)] : [header, body]);
+  }
+
+  function buildWavInfoChunk(input) {
+    const meta = normalizeMetadata(input);
+    const encoder = new TextEncoder();
+    const entries = [['INAM', meta.title], ['IART', meta.artist], ['IPRD', meta.album], ['ICRD', meta.year], ['IGNR', meta.genre], ['ITRK', meta.trackNumber && String(meta.trackNumber)], ['ICMT', meta.comment]]
+      .filter(([, value]) => value);
+    if (!entries.length) return new Uint8Array(0);
+    const subchunks = entries.map(([id, value]) => riffChunk(id, concatBytes([encoder.encode(value), Uint8Array.of(0)])));
+    return riffChunk('LIST', concatBytes([latin1('INFO'), ...subchunks]));
+  }
+
+  // Appends a LIST/INFO chunk and an "id3 " chunk (which also carries the
+  // cover) to a WAV file and updates the RIFF size.
+  function addWavMetadata(wavBytes, input) {
+    const bytes = wavBytes instanceof Uint8Array ? wavBytes : new Uint8Array(wavBytes);
+    if (!hasMetadata(input)) return bytes;
+    const info = buildWavInfoChunk(input);
+    const id3 = buildId3v2Tag(input);
+    const output = concatBytes([bytes, info, id3.length ? riffChunk('id3 ', id3) : new Uint8Array(0)]);
+    new DataView(output.buffer).setUint32(4, output.length - 8, true);
+    return output;
+  }
+
+  // Shape expected by Mediabunny's Output.setMetadataTags (FLAC, M4A, MP4).
+  function toMediabunnyTags(input) {
+    const meta = normalizeMetadata(input);
+    const tags = {};
+    METADATA_TEXT_FIELDS.forEach((key) => { if (meta[key]) tags[key] = meta[key]; });
+    if (meta.year) tags.date = new Date(Date.UTC(Number(meta.year), 0, 1));
+    if (meta.trackNumber) tags.trackNumber = meta.trackNumber;
+    if (meta.cover) tags.images = [{ data: meta.cover.data, mimeType: meta.cover.mimeType, kind: 'coverFront' }];
+    return tags;
+  }
+
+  // Normalises tags read by Mediabunny's Input.getMetadataTags.
+  function fromMediabunnyTags(tags) {
+    if (!tags || typeof tags !== 'object') return {};
+    const date = tags.date instanceof Date && !Number.isNaN(tags.date.getTime()) ? String(tags.date.getUTCFullYear()) : '';
+    const image = Array.isArray(tags.images) ? (tags.images.find((item) => item && item.kind === 'coverFront') || tags.images[0]) : null;
+    return normalizeMetadata({
+      title: tags.title, artist: tags.artist, album: tags.album, albumArtist: tags.albumArtist,
+      genre: tags.genre, comment: tags.comment || tags.description, year: date, trackNumber: tags.trackNumber,
+      cover: image && image.data ? { data: image.data, mimeType: image.mimeType } : null,
+    });
+  }
+
   return {
     PRESET_SCHEMA_VERSION,
     AudioHistory,
+    addWavMetadata,
     analyzeSilence,
+    buildId3v2Tag,
+    buildWavInfoChunk,
+    fromMediabunnyTags,
+    hasMetadata,
+    normalizeMetadata,
+    toMediabunnyTags,
     applyGain,
     decodePresetLink,
     detectKey,

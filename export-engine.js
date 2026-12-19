@@ -57,7 +57,12 @@
     for (let index = 0; index < text.length; index++) view.setUint8(offset + index, text.charCodeAt(index));
   }
 
-  function encodeWav(audioBuffer, bitDepth) {
+  function metadataCore(metadata) {
+    const core = root.AudioEditorCore;
+    return core && metadata && core.hasMetadata(metadata) ? core : null;
+  }
+
+  function encodeWav(audioBuffer, bitDepth, metadata) {
     const bits = Number(bitDepth) === 24 ? 24 : 16;
     const bytesPerSample = bits / 8;
     const channels = audioBuffer.numberOfChannels;
@@ -96,10 +101,12 @@
         }
       }
     }
+    const core = metadataCore(metadata);
+    if (core) return new Blob([core.addWavMetadata(new Uint8Array(output), metadata)], { type: 'audio/wav' });
     return new Blob([output], { type: 'audio/wav' });
   }
 
-  function encodeMp3(audioBuffer, bitrate, onProgress) {
+  function encodeMp3(audioBuffer, bitrate, onProgress, metadata) {
     const lamejs = requireBrowserDependency('The MP3 encoder', root.lamejs);
     const channels = Math.min(2, audioBuffer.numberOfChannels);
     const encoder = new lamejs.Mp3Encoder(channels, audioBuffer.sampleRate, clamp(bitrate, 128, 320));
@@ -107,6 +114,8 @@
     const right = channels === 2 ? audioBuffer.getChannelData(1) : null;
     const sampleBlockSize = 1152;
     const encoded = [];
+    const tagCore = metadataCore(metadata);
+    if (tagCore) encoded.push(tagCore.buildId3v2Tag(metadata));
     const convert = (source, start, end) => {
       const target = new Int16Array(end - start);
       for (let index = start; index < end; index++) {
@@ -141,7 +150,7 @@
     return media;
   }
 
-  async function encodeMediabunny(audioBuffer, format, bitrate, onProgress) {
+  async function encodeMediabunny(audioBuffer, format, bitrate, onProgress, metadata) {
     const media = ensureMediabunnyEncoder(format);
     const target = new media.BufferTarget();
     const outputFormat = format === 'flac'
@@ -152,6 +161,8 @@
     if (format !== 'flac') encoding.bitrate = clamp(bitrate, 128, 320) * 1000;
     const source = new media.AudioBufferSource(encoding);
     output.addAudioTrack(source);
+    const tagCore = metadataCore(metadata);
+    if (tagCore) output.setMetadataTags(tagCore.toMediabunnyTags(metadata));
     try {
       await output.start();
       report(onProgress, 0.64, format === 'flac' ? 'Encoding FLAC...' : 'Encoding M4A/AAC...');
@@ -206,9 +217,9 @@
     if (!['wav', 'mp3', 'flac', 'm4a'].includes(format)) throw new Error('Choose a supported export format.');
     const { buffer: rendered, info: loudness } = await renderForExport(options);
     let blob;
-    if (format === 'wav') blob = encodeWav(rendered, settings.bitDepth);
-    else if (format === 'mp3') blob = encodeMp3(rendered, Number(settings.bitrate), options.onProgress);
-    else blob = await encodeMediabunny(rendered, format, Number(settings.bitrate), options.onProgress);
+    if (format === 'wav') blob = encodeWav(rendered, settings.bitDepth, options.metadata);
+    else if (format === 'mp3') blob = encodeMp3(rendered, Number(settings.bitrate), options.onProgress, options.metadata);
+    else blob = await encodeMediabunny(rendered, format, Number(settings.bitrate), options.onProgress, options.metadata);
     report(options.onProgress, 1, 'Export complete.');
     return {
       blob,
@@ -328,6 +339,8 @@
     const audioSource = new media.AudioBufferSource({ codec: 'aac', bitrate: 192000 });
     output.addVideoTrack(videoSource, { frameRate: fps });
     output.addAudioTrack(audioSource);
+    const tagCore = metadataCore(options.metadata);
+    if (tagCore) output.setMetadataTags(tagCore.toMediabunnyTags(options.metadata));
     const mono = new Float32Array(rendered.length);
     for (let c = 0; c < rendered.numberOfChannels; c++) {
       const data = rendered.getChannelData(c);
@@ -365,8 +378,27 @@
     return { blob: new Blob([target.buffer], { type: 'video/mp4' }), extension: 'mp4', duration };
   }
 
+  // Reads title/artist/cover… from an imported file. Resolves to {} when the
+  // format has no tags or the library cannot read it.
+  async function readMetadata(file) {
+    const media = root.Mediabunny;
+    const core = root.AudioEditorCore;
+    if (!media || !core || !file || typeof media.Input !== 'function') return {};
+    let input;
+    try {
+      input = new media.Input({ formats: media.ALL_FORMATS, source: new media.BlobSource(file) });
+      const tags = await Promise.race([input.getMetadataTags(), new Promise((resolve) => setTimeout(() => resolve(null), 8000))]);
+      return core.fromMediabunnyTags(tags);
+    } catch (error) {
+      return {};
+    } finally {
+      try { if (input && input.dispose) input.dispose(); } catch (error) {}
+    }
+  }
+
   return {
     applyLoudnessTarget,
+    readMetadata,
     exportVideo,
     videoSize,
     effectTailSeconds,

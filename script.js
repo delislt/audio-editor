@@ -81,7 +81,7 @@
     file: null, activePreset: 'normal', userPresets: [], lastEffectKeys: [], draggingSelection: false,
     pointerStartX: 0, pointerStartTime: 0, animationFrame: 0, transportRestartTimer: 0,
     lastSection: 'basic', loading: false, exporting: false, editorMode: 'studio',
-    vibeColors: ['#8b5cf6', '#22d3ee'], seeking: false, previewPlayhead: 0, cleanBass: false, clipHintShown: false, loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
+    vibeColors: ['#8b5cf6', '#22d3ee'], cover: null, coverUrl: '', fileMetadata: {}, metadataToken: 0, seeking: false, previewPlayhead: 0, cleanBass: false, clipHintShown: false, loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
   };
 
   let engine;
@@ -799,6 +799,7 @@
       $('fileSize').textContent = Core.formatFileSize(file.size);
       $('fileFormat').textContent = Core.detectAudioFormat(file);
       $('exportFilename').value = Core.defaultEditedFilename(file.name, 'wav');
+      loadFileMetadata(file);
       $('editorWorkspace').hidden = false;
       $('uploadSection').classList.add('has-file');
       updateZoom(1); updateAfterBufferChange(); state.spectrumLevels = null; requestAnimationFrame(() => { drawSpectrumIdle(); }); updateHistoryButtons(); setPlayIcon(false); compare('modified');
@@ -1081,12 +1082,13 @@
     try {
       const colors = state.vibeColors.map((color) => (/^#[0-9a-f]{6}$/i.test(color) ? color : null));
       const preset = $('activePresetName').textContent || 'Custom';
-      const title = Core.sanitizeBaseName($('exportFilename').value).replace(/-edited$/, '') || 'Audio Editor';
+      const metadata = collectMetadata();
+      const title = metadata.title || Core.sanitizeBaseName($('exportFilename').value).replace(/-edited$/, '') || 'Audio Editor';
       const result = await ExportApi.exportVideo({
-        buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape,
+        buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape, metadata,
         settings: { sampleRate: 48000, channels: 2, loudness, cleanLimiter: state.cleanBass },
         colors: colors[0] && colors[1] ? colors : ['#8b5cf6', '#22d3ee'],
-        title, subtitle: /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
+        title, subtitle: metadata.artist ? metadata.artist : /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
         onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)),
       });
       const filename = Core.buildExportFilename($('exportFilename').value, 'mp4');
@@ -1122,7 +1124,69 @@
     showMessage('The audio is clipping. Turn on Clean bass (experimental) in Advanced FX if it sounds distorted.', 'error', 8000);
   }
 
+  // ---------------- Metadata ----------------
+  const METADATA_FIELDS = { title: 'metaTitle', artist: 'metaArtist', album: 'metaAlbum', albumArtist: 'metaAlbumArtist', genre: 'metaGenre', year: 'metaYear', trackNumber: 'metaTrack', comment: 'metaComment' };
+
+  function collectMetadata() {
+    const values = {};
+    Object.entries(METADATA_FIELDS).forEach(([key, id]) => { values[key] = $(id).value; });
+    if (state.cover) values.cover = { data: state.cover.data, mimeType: state.cover.mimeType };
+    return Core.normalizeMetadata(values);
+  }
+
+  function setCover(cover) {
+    if (state.coverUrl) URL.revokeObjectURL(state.coverUrl);
+    state.cover = cover && cover.data ? cover : null;
+    state.coverUrl = state.cover ? URL.createObjectURL(new Blob([state.cover.data], { type: state.cover.mimeType })) : '';
+    $('coverImage').hidden = !state.cover;
+    $('coverImage').src = state.coverUrl;
+    $('coverPlaceholder').hidden = Boolean(state.cover);
+    $('coverRemoveBtn').disabled = !state.cover;
+  }
+
+  function fillMetadata(meta) {
+    const values = meta || {};
+    Object.entries(METADATA_FIELDS).forEach(([key, id]) => { $(id).value = values[key] == null ? '' : String(values[key]); });
+    setCover(values.cover || null);
+  }
+
+  function titleFromFileName(name) {
+    return Core.sanitizeBaseName(name).replace(/[_]+/g, ' ').trim();
+  }
+
+  async function loadFileMetadata(file) {
+    const token = ++state.metadataToken;
+    state.fileMetadata = { title: titleFromFileName(file.name) };
+    fillMetadata(state.fileMetadata);
+    const tags = await ExportApi.readMetadata(file);
+    if (token !== state.metadataToken) return;
+    state.fileMetadata = Object.assign({ title: titleFromFileName(file.name) }, tags);
+    fillMetadata(state.fileMetadata);
+  }
+
+  async function chooseCover(file) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return showMessage('Choose a JPEG, PNG or WebP image for the cover.', 'error');
+    if (file.size > 5 * 1024 * 1024) return showMessage('The cover image must be 5 MB or smaller.', 'error');
+    const data = new Uint8Array(await file.arrayBuffer());
+    setCover({ data, mimeType: file.type });
+    showMessage('Cover added. It will be saved in the exported file.', 'success', 3000);
+  }
+
+  function bindMetadata() {
+    $('coverChooseBtn').addEventListener('click', () => $('coverFileInput').click());
+    $('coverFileInput').addEventListener('change', (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ''; chooseCover(file).catch((error) => showMessage(error.message, 'error')); });
+    $('coverRemoveBtn').addEventListener('click', () => setCover(null));
+    $('metaRestoreBtn').addEventListener('click', () => { fillMetadata(state.fileMetadata); showMessage('Tags restored from the original file.', 'success', 2500); });
+    $('metaYear').addEventListener('input', () => { $('metaYear').value = $('metaYear').value.replace(/\D/g, '').slice(0, 4); });
+    const preview = $('coverPreview');
+    ['dragenter', 'dragover'].forEach((name) => preview.addEventListener(name, (event) => { event.preventDefault(); preview.classList.add('drag-over'); }));
+    ['dragleave', 'drop'].forEach((name) => preview.addEventListener(name, (event) => { event.preventDefault(); preview.classList.remove('drag-over'); }));
+    preview.addEventListener('drop', (event) => { const file = event.dataTransfer.files && event.dataTransfer.files[0]; chooseCover(file).catch((error) => showMessage(error.message, 'error')); });
+  }
+
   function bindFeatures() {
+    bindMetadata();
     $('cleanBassToggle').addEventListener('change', () => {
       if (syncingSwitch) return;
       if (isBusy()) { setSwitch('cleanBassToggle', state.cleanBass); return showBusyMessage(); }
@@ -1248,7 +1312,7 @@
     settings.cleanLimiter = state.cleanBass;
     state.exporting = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1);
     try {
-      const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
+      const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, metadata: collectMetadata(), onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
       const filename = Core.buildExportFilename($('exportFilename').value, result.extension);
       $('exportFilename').value = filename;
       triggerDownload(result.blob, filename);

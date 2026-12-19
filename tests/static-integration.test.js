@@ -113,9 +113,9 @@ test('audio storage and zoomed waveform avoid full-size duplicate allocations', 
 });
 
 test('polished workspace navigation and tempo shortcuts remain connected', () => {
-  ['basicPanel', 'editPanel', 'advancedPanel', 'historyPanel', 'exportPanel']
+  ['basicPanel', 'editPanel', 'advancedPanel', 'historyPanel', 'metadataPanel', 'exportPanel']
     .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
-  assert.equal([...html.matchAll(/data-panel-target=/g)].length, 5);
+  assert.equal([...html.matchAll(/data-panel-target=/g)].length, 6);
   assert.equal([...html.matchAll(/data-speed-value=/g)].length, 4);
   assert.match(script, /function bindWorkspaceNavigation\(/);
   assert.match(script, /function syncSpeedShortcuts\(/);
@@ -219,4 +219,14 @@ test('effect switches are Liquid Glass switches backed by native checkboxes', ()
   assert.match(html, /id="limiterToggle"[^>]* checked>/);
   assert.doesNotMatch(html, /class="switch"/);
   assert.match(script, /addEventListener\('change', async \(\) => \{\s*if \(syncingSwitch\) return;/);
+});
+
+test('metadata editor is wired into every export', () => {
+  ['metadataPanel', 'metaTitle', 'metaArtist', 'metaAlbum', 'metaAlbumArtist', 'metaGenre', 'metaYear', 'metaTrack', 'metaComment', 'coverChooseBtn', 'coverRemoveBtn', 'coverFileInput', 'metaRestoreBtn']
+    .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
+  assert.match(script, /metadata: collectMetadata\(\)/);
+  assert.match(script, /ExportApi\.readMetadata\(file\)/);
+  assert.match(exportEngine, /addWavMetadata/);
+  assert.match(exportEngine, /buildId3v2Tag/);
+  assert.match(exportEngine, /setMetadataTags\(tagCore\.toMediabunnyTags/);
 });
