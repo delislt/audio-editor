@@ -367,6 +367,12 @@
     graph.vocalCompressor.ratio.value = vocal > 0 ? 1 + 2 * vocal : 1;
     graph.widthSideGain.gain.value = clamp(state.stereoWidth, 0, 200) / 100;
     if (!state.eightD) graph.pan.pan.value = clamp(state.pan, -100, 100) / 100;
+    if (graph.panLfo) {
+      // 8D rotation speed: ramp so the orbit speeds up or slows down smoothly
+      const frequency = clamp(state.eightDSpeed, 0.5, 5) / (Math.PI * 2);
+      if (typeof graph.panLfo.frequency.rampTo === 'function') graph.panLfo.frequency.rampTo(frequency, 0.15);
+      else graph.panLfo.frequency.value = frequency;
+    }
     graph.distortion.distortion = clamp(state.distortionDrive, 0, 100) / 100;
     graph.distortion.wet.value = clamp(state.distortionMix, 0, 100) / 100;
     const echo = clamp(state.echo, 0, 100) / 100;

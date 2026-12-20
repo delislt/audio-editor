@@ -230,3 +230,8 @@ test('metadata editor is wired into every export', () => {
   assert.match(exportEngine, /buildId3v2Tag/);
   assert.match(exportEngine, /setMetadataTags\(tagCore\.toMediabunnyTags/);
 });
+
+test('8D rotation speed updates live while the effect is on', () => {
+  const update = audioEngine.slice(audioEngine.indexOf('function updateGraphValues'));
+  assert.match(update, /if \(graph\.panLfo\) \{[\s\S]*?clamp\(state\.eightDSpeed, 0\.5, 5\) \/ \(Math\.PI \* 2\)[\s\S]*?graph\.panLfo\.frequency/);
+});
