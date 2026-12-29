@@ -1072,6 +1072,15 @@
   }
 
   function loadPresetFromLink() {
+    // Links from the landing page: #use=clubbathroom applies a factory preset
+    const factory = /(?:^|[#&])use=([a-z0-9]+)/.exec(window.location.hash || '');
+    if (factory && Object.prototype.hasOwnProperty.call(FACTORY_PRESETS, factory[1])) {
+      const preset = FACTORY_PRESETS[factory[1]];
+      applyEffects(preset, factory[1], preset.label, preset.colors, { allowWhileProcessing: true });
+      showPresetToast(preset.label);
+      try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (error) {}
+      return;
+    }
     const match = /(?:^|[#&])preset=([A-Za-z0-9_-]+)/.exec(window.location.hash || '');
     if (!match) return;
     const shared = Core.decodePresetLink(match[1]);

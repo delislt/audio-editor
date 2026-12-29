@@ -14,7 +14,9 @@
   ];
 
   // ---------------- Clean bass (experimental) ----------------
-  const LIMITER_MODULE_URL = 'limiter-worklet.js?v=20261219-2';
+  // Resolved next to this file, because the editor page lives in /painel/.
+  const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+  const LIMITER_MODULE_URL = SCRIPT_URL ? new URL('limiter-worklet.js?v=20261219-2', SCRIPT_URL).href : 'limiter-worklet.js?v=20261219-2';
   const limiterModules = new WeakMap();
 
   // Loads the lookahead limiter worklet into a Tone context (real-time or

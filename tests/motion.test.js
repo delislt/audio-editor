@@ -38,7 +38,7 @@ test('genie funnel is the full image at the top and the button at the bottom', (
 });
 
 test('the ten transitions are wired and respect Reduce Motion', () => {
-  const html = read('index.html');
+  const html = read('painel/index.html');
   const script = read('script.js');
   const styles = read('styles.css');
   assert.ok(html.indexOf('motion.js') < html.indexOf('script.js?'), 'motion.js must load before script.js');
