@@ -3503,3 +3503,198 @@ select,
   .cover-field { justify-items: center; }
   .metadata-grid { grid-template-columns: 1fr; }
 }
+
+/* ==================================================================== *
+ * Motion: ten transitions, each tied to something the person just did.
+ * Helpers live in motion.js. Everything here only animates transform,
+ * opacity or small blurs, and Reduce Motion turns it all off.
+ * ==================================================================== */
+
+/* 1. Edge glow: the screen edge lights up in the preset colours while working.
+   The falloff is a mask (no blur) and only a transform animates, so it keeps
+   moving on the compositor while the encoder is busy. */
+.edge-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .5s ease, visibility 0s linear .5s;
+  --edge: clamp(26px, 5vmin, 54px);
+  -webkit-mask:
+    linear-gradient(to right, #000, rgb(0 0 0 / .28) 30%, transparent) left / var(--edge) 100% no-repeat,
+    linear-gradient(to left, #000, rgb(0 0 0 / .28) 30%, transparent) right / var(--edge) 100% no-repeat,
+    linear-gradient(to bottom, #000, rgb(0 0 0 / .28) 30%, transparent) top / 100% var(--edge) no-repeat,
+    linear-gradient(to top, #000, rgb(0 0 0 / .28) 30%, transparent) bottom / 100% var(--edge) no-repeat;
+  mask:
+    linear-gradient(to right, #000, rgb(0 0 0 / .28) 30%, transparent) left / var(--edge) 100% no-repeat,
+    linear-gradient(to left, #000, rgb(0 0 0 / .28) 30%, transparent) right / var(--edge) 100% no-repeat,
+    linear-gradient(to bottom, #000, rgb(0 0 0 / .28) 30%, transparent) top / 100% var(--edge) no-repeat,
+    linear-gradient(to top, #000, rgb(0 0 0 / .28) 30%, transparent) bottom / 100% var(--edge) no-repeat;
+}
+.edge-glow::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax 0 0 -75vmax;
+  background: conic-gradient(var(--vibe-primary), var(--vibe-secondary) 22%, color-mix(in oklab, var(--vibe-primary) 35%, transparent) 40%, var(--vibe-primary) 58%, var(--vibe-secondary) 78%, var(--vibe-primary));
+  animation: edgeGlowTurn 5s linear infinite;
+  animation-play-state: paused;
+}
+.is-processing .edge-glow { opacity: 1; visibility: visible; transition: opacity .3s ease, visibility 0s; }
+.is-processing .edge-glow::before { animation-play-state: running; }
+@keyframes edgeGlowTurn { to { transform: rotate(1turn); } }
+
+/* 2. Arc paths: what was copied or saved flies to where it went */
+.motion-chip {
+  position: fixed;
+  z-index: 220;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 200px;
+  min-height: 32px;
+  padding: 7px 13px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--vibe-primary);
+  box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  color: #fff;
+  font: 600 .8rem/1.2 var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.motion-chip i { width: 3px; height: 8px; border-radius: 2px; background: #fff; }
+.motion-chip i:nth-child(2) { height: 16px; }
+.motion-chip i:nth-child(3) { height: 11px; }
+.motion-chip i:nth-child(4) { height: 18px; }
+
+/* 4. Text morph: shared letters slide, the rest cross-fade */
+.morph-label { position: relative; display: inline-block; white-space: pre; }
+.motion-morphing { color: transparent !important; overflow: visible; }
+.motion-morph-layer { position: absolute; inset: 0; }
+.glass .motion-morph-layer, .motion-morph-layer { color: var(--text); }
+.download-btn .motion-morph-layer { color: #fff; }
+.motion-morph-layer > span { position: absolute; top: 0; white-space: pre; }
+
+/* 6. Genie: the cover is drawn through a funnel into its button */
+.motion-genie { position: fixed; z-index: 210; pointer-events: none; }
+
+/* 7. Icon swap: stacked icons cross-fade with scale and blur */
+.icon-swap { display: inline-grid; place-items: center; }
+.icon-swap > svg {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: scale(.4);
+  filter: blur(5px);
+  transition: opacity .22s ease, transform .32s cubic-bezier(.2,.9,.25,1.2), filter .22s ease;
+}
+.icon-swap[data-show="play"] > .lucide-play,
+.icon-swap[data-show="pause"] > .lucide-pause,
+.icon-swap[data-show="idle"] > svg:first-child,
+.icon-swap[data-show="busy"] > svg:nth-child(2),
+.icon-swap[data-show="done"] > svg:nth-child(3),
+[data-theme="dark"] .theme-icons > .lucide-moon,
+[data-theme="light"] .theme-icons > .lucide-sun { opacity: 1; transform: none; filter: none; }
+.icon-swap[data-show="busy"] > svg:nth-child(2) { animation: iconBusy .9s linear infinite; }
+@keyframes iconBusy { from { rotate: 0turn; } to { rotate: 1turn; } }
+
+/* 8. Odometer: changed digits roll in and blur, one after the other */
+.motion-digit { position: relative; display: inline-block; }
+.motion-digit > span { display: inline-block; animation: digitIn .26s cubic-bezier(.2,.8,.25,1) backwards; animation-delay: calc(var(--digit) * 16ms); }
+.motion-digit::before {
+  content: attr(data-previous);
+  content: attr(data-previous) / '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: digitOut .2s ease-out backwards;
+  animation-delay: calc(var(--digit) * 16ms);
+}
+@keyframes digitIn { from { opacity: 0; transform: translateY(calc(var(--roll) * .75em)); filter: blur(3px); } }
+@keyframes digitOut { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: translateY(calc(var(--roll) * -.75em)); filter: blur(3px); } }
+
+/* 9. Icon to search bar */
+.preset-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 15px; }
+.preset-tools .preset-filters { flex: 0 1 auto; min-width: 0; margin: 0; }
+.preset-search {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  transition: width .42s cubic-bezier(.2,.9,.25,1.08), border-color .2s ease;
+}
+.preset-search.open { width: 260px; }
+.preset-search:focus-within { border-color: var(--vibe-primary); }
+.preset-search button {
+  position: absolute;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.preset-search button:hover { color: var(--text); }
+.preset-search button:focus-visible { outline: 2px solid var(--vibe-primary); outline-offset: -4px; border-radius: 50%; }
+.preset-search svg { width: 17px; height: 17px; }
+.preset-search-open { left: 0; }
+.preset-search-close { right: 0; }
+.preset-search input {
+  position: absolute;
+  left: 40px;
+  top: 0;
+  width: 178px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 500 1rem var(--font-body);
+}
+.preset-search input,
+.preset-search-close { opacity: 0; visibility: hidden; transition: opacity .16s ease, visibility 0s linear .16s; }
+.preset-search.open input,
+.preset-search.open .preset-search-close { opacity: 1; visibility: visible; transition: opacity .24s ease .12s, visibility 0s; }
+.preset-empty { padding: 18px 4px; color: var(--text-muted); font-size: .9rem; }
+
+/* 10. Ring to checkbox: progress closes the ring, it fills, then draws a check */
+.progress-ring { width: 34px; height: 34px; overflow: visible; }
+.progress-ring circle, .progress-ring path { fill: none; stroke-linecap: round; transform-origin: 50% 50%; }
+.ring-track { stroke: color-mix(in srgb, var(--text) 16%, transparent); stroke-width: 3.5; }
+.ring-value {
+  stroke: var(--vibe-primary);
+  stroke-width: 3.5;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--ring, 0));
+  transform: rotate(-90deg);
+  transition: stroke-dashoffset .28s ease-out;
+}
+.progress-ring .ring-disc { fill: var(--vibe-primary); transform: scale(0); }
+.ring-check { stroke: #fff; stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.done .ring-disc { transform: scale(1); transition: transform .34s cubic-bezier(.3,1.5,.5,1) .24s; }
+.done .ring-check { stroke-dashoffset: 0; transition: stroke-dashoffset .3s ease-out .5s; }
+
+@media (max-width: 640px) {
+  .preset-search.open { width: 208px; }
+  .preset-search input { width: 126px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge-glow::before, .motion-digit > span, .motion-digit::before { animation: none; }
+  .icon-swap[data-show="busy"] > svg:nth-child(2) { animation-duration: 3s; }
+  .icon-swap > svg, .preset-search, .preset-search *, .ring-value, .done .ring-disc, .done .ring-check { transition: none; }
+}

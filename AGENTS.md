@@ -17,6 +17,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `script.js`: DOM coordination, editor state, waveform UI, presets, and user operations.
 - `audio-editor-core.js`: browser-independent editing, selection, history, filename, preset, and validation logic.
 - `audio-engine.js`: the shared real-time Tone.js/Web Audio processing graph and audio-session startup.
+- `motion.js`: interface transitions; helpers apply the final state first and only decorate it.
 - `export-engine.js`: offline rendering and WAV/MP3/FLAC/M4A encoding.
 - `tests/`: Node tests for core logic, export helpers, DOM references, and static dependency order.
 - `vendor/mediabunny-1.53.0/`: pinned third-party generated/minified files plus their MPL-2.0 license.
@@ -58,7 +59,7 @@ There are currently no repository commands for build, lint, formatting, type che
 - Keep real-time playback and offline export on the shared processing graph. A new effect is incomplete until both paths behave consistently.
 - Preserve the single shared audio-context/session startup path, especially for iOS user-gesture requirements.
 - Keep pure, browser-independent behavior in `audio-editor-core.js` so it remains testable under Node.
-- Preserve the static dependency order in `index.html`: codec libraries, core module, audio engine, export engine, then `script.js`.
+- Preserve the static dependency order in `index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Keep user-facing interface copy in English unless a task explicitly introduces localization.
 - Preserve local-only processing: do not add uploads, telemetry, or backend calls without explicit product direction.

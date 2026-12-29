@@ -17,7 +17,7 @@
   <link rel="preload" href="vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="styles.css?v=20261219-6">
+  <link rel="stylesheet" href="styles.css?v=20261229-1">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -39,7 +39,7 @@
             <button id="simpleModeBtn" type="button" aria-label="Simple mode" title="Simple mode" aria-pressed="false"><i data-lucide="layout-template"></i><span>Simple</span></button>
             <button id="studioModeBtn" type="button" aria-label="Studio mode" title="Studio mode" aria-pressed="true"><i data-lucide="sliders-horizontal"></i><span>Studio</span></button>
           </div>
-          <button data-glass-interactive class="theme-toggle glass-btn glass icon-btn" data-theme-toggle type="button" aria-label="Switch color theme"><i data-lucide="moon"></i></button>
+          <button data-glass-interactive class="theme-toggle glass-btn glass icon-btn" data-theme-toggle type="button" aria-label="Switch color theme"><span class="icon-swap theme-icons"><i data-lucide="moon"></i><i data-lucide="sun"></i></span></button>
         </div>
       </div>
       <details class="shortcuts-panel">
@@ -68,7 +68,8 @@
     </section>
 
     <div class="app-message" id="appMessage" role="status" aria-live="polite" hidden></div>
-    <div class="processing-overlay glass" id="processingOverlay" aria-live="polite" data-glass-refraction="16" hidden><span class="processing-spinner" aria-hidden="true"></span><strong id="processingText">Processing audio...</strong><progress id="processingProgress" max="100" value="0"></progress></div>
+    <div class="edge-glow" id="edgeGlow" aria-hidden="true"></div>
+    <div class="processing-overlay glass" id="processingOverlay" aria-live="polite" data-glass-refraction="16" hidden><svg class="progress-ring" id="progressRing" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="14"/><circle class="ring-value" cx="18" cy="18" r="14" pathLength="100"/><circle class="ring-disc" cx="18" cy="18" r="15.5"/><path class="ring-check" d="M11.5 18.6l4.4 4.3 8.8-9.2" pathLength="1"/></svg><strong id="processingText">Processing audio...</strong><progress class="sr-only" id="processingProgress" max="100" value="0"></progress></div>
 
     <input class="file-input-native" type="file" id="fileInput" accept="audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/ogg,audio/x-m4a,audio/m4a,audio/mp4,audio/aac,audio/flac,audio/x-flac,audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1">
     <label class="upload-section glass-card" id="uploadSection" for="fileInput" role="button" tabindex="0">
@@ -77,7 +78,7 @@
       <span class="upload-btn glass-btn glass" aria-hidden="true"><span>Choose audio</span><i data-lucide="arrow-up-right"></i></span>
     </label>
     <div class="record-row" id="recordRow">
-      <button data-glass-interactive class="glass-btn glass record-btn" id="recordBtn" type="button" aria-pressed="false"><span class="record-dot" aria-hidden="true"></span><span id="recordLabel">Record from microphone</span></button>
+      <button data-glass-interactive class="glass-btn glass record-btn" id="recordBtn" type="button" aria-pressed="false"><span class="record-dot" aria-hidden="true"></span><span class="morph-label" id="recordLabel">Record from microphone</span></button>
       <span class="record-status" id="recordStatus" aria-live="polite"></span>
     </div>
 
@@ -110,7 +111,7 @@
         <div class="playback-controls playback-controls-v3">
           <button class="control-icon-btn glass lg-button lg-icon" data-glass-interactive id="backBtn" type="button" aria-label="Go back 10 seconds"><i data-lucide="rotate-ccw"></i><small>10</small></button>
           <button class="control-icon-btn glass lg-button lg-icon" data-glass-interactive id="stopBtn" type="button" aria-label="Stop"><i data-lucide="square"></i></button>
-          <button class="play-btn glass lg-button lg-icon" data-glass-interactive data-glass-tint="#8b5cf6" id="playBtn" type="button" aria-label="Play"><i data-lucide="play" id="playIcon"></i><i data-lucide="pause" id="pauseIcon" hidden></i></button>
+          <button class="play-btn glass lg-button lg-icon" data-glass-interactive data-glass-tint="#8b5cf6" id="playBtn" type="button" aria-label="Play"><span class="icon-swap" id="playIcons" data-show="play"><i data-lucide="play"></i><i data-lucide="pause"></i></span></button>
           <button class="control-icon-btn glass lg-button lg-icon" data-glass-interactive id="forwardBtn" type="button" aria-label="Go forward 10 seconds"><i data-lucide="rotate-cw"></i><small>10</small></button>
           <button class="control-icon-btn glass lg-button lg-icon loop-btn" data-glass-interactive id="loopBtn" type="button" aria-pressed="false" aria-label="Loop the selection, or the whole track when nothing is selected" title="Loop"><i data-lucide="repeat"></i></button>
           <div class="compare-toggle" role="group" aria-label="Compare original and modified audio"><button id="compareOriginalBtn" type="button" aria-pressed="false">Original</button><button id="compareModifiedBtn" type="button" class="active" aria-pressed="true">Modified</button></div>
@@ -122,10 +123,10 @@
       <section class="presets-section glass-card">
         <div class="preset-toolbar">
           <div class="section-header section-header-rich"><div><strong>Presets</strong><span class="section-note">25 starting points, plus your own</span></div><i data-lucide="sparkles"></i></div>
-          <div class="preset-toolbar-actions"><span class="preset-status" aria-live="polite"><span>Active</span><strong id="activePresetName">Normal</strong><i aria-hidden="true"></i></span><button data-glass-interactive class="preset-toggle glass-btn glass" id="presetToggle" type="button" aria-expanded="false" aria-controls="presetPanel"><span id="presetToggleLabel">Show presets</span><i data-lucide="chevron-down"></i></button></div>
+          <div class="preset-toolbar-actions"><span class="preset-status" aria-live="polite"><span>Active</span><strong id="activePresetName">Normal</strong><i aria-hidden="true"></i></span><button data-glass-interactive class="preset-toggle glass-btn glass" id="presetToggle" type="button" aria-expanded="false" aria-controls="presetPanel"><span class="morph-label" id="presetToggleLabel">Show presets</span><i data-lucide="chevron-down"></i></button></div>
         </div>
         <div class="preset-panel" id="presetPanel" aria-hidden="true" inert>
-          <div class="preset-panel-inner"><div class="preset-filters" role="group" aria-label="Filter presets"><button class="preset-filter active" data-filter="all" type="button">All</button><button class="preset-filter" data-filter="character" type="button">Character</button><button class="preset-filter" data-filter="space" type="button">Spatial</button><button class="preset-filter" data-filter="extreme" type="button">Extreme</button><button class="preset-filter" data-filter="slowed" type="button">Slowed</button><button class="preset-filter" data-filter="voice" type="button">Voice</button></div><div class="presets-grid" id="presetsGrid"></div>
+          <div class="preset-panel-inner"><div class="preset-tools"><div class="preset-filters" role="group" aria-label="Filter presets"><button class="preset-filter active" data-filter="all" type="button">All</button><button class="preset-filter" data-filter="character" type="button">Character</button><button class="preset-filter" data-filter="space" type="button">Spatial</button><button class="preset-filter" data-filter="extreme" type="button">Extreme</button><button class="preset-filter" data-filter="slowed" type="button">Slowed</button><button class="preset-filter" data-filter="voice" type="button">Voice</button></div><div class="preset-search" id="presetSearch" role="search"><button class="preset-search-open" id="presetSearchOpen" type="button" aria-label="Search presets" aria-expanded="false" aria-controls="presetSearchInput"><i data-lucide="search"></i></button><input id="presetSearchInput" type="text" inputmode="search" enterkeyhint="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="40" tabindex="-1"><button class="preset-search-close" id="presetSearchClose" type="button" aria-label="Close search" tabindex="-1"><i data-lucide="x"></i></button></div></div><p class="preset-empty" id="presetEmpty" role="status" hidden></p><div class="presets-grid" id="presetsGrid"></div>
             <div class="my-presets"><div><h3>My Presets</h3><p>Save the current effect settings on this device.</p></div><div class="preset-save-row"><label for="presetNameInput">Preset name</label><input id="presetNameInput" type="text" maxlength="50" placeholder="My sound"><button data-glass-interactive class="glass-btn glass compact-btn" id="savePresetBtn" type="button">Save preset</button><button data-glass-interactive class="glass-btn glass compact-btn" id="sharePresetBtn" type="button"><i data-lucide="link"></i>Copy share link</button></div><div id="myPresetsList" class="my-presets-list"></div></div>
           </div>
         </div>
@@ -231,8 +232,8 @@
           <div class="panel-content export-panel">
             <fieldset class="format-options-v3"><legend>Format</legend><label><input type="radio" name="exportFormat" value="wav" checked><span><strong>WAV</strong><small>Maximum quality</small></span></label><label><input type="radio" name="exportFormat" value="mp3"><span><strong>MP3</strong><small>Compatible and smaller</small></span></label><label><input type="radio" name="exportFormat" value="flac"><span><strong>FLAC</strong><small>Lossless compression</small></span></label><label><input type="radio" name="exportFormat" value="m4a"><span><strong>M4A/AAC</strong><small>Efficient quality</small></span></label></fieldset>
             <div class="export-settings-grid"><label for="exportSampleRate">Sample Rate<select id="exportSampleRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label><label for="exportChannels">Channels<select id="exportChannels"><option value="2">Stereo</option><option value="1">Mono</option></select></label><label id="bitDepthField" for="exportBitDepth">Bit Depth<select id="exportBitDepth"><option value="16">16-bit</option><option value="24">24-bit</option></select></label><label id="bitrateField" for="exportBitrate" hidden>Bitrate<select id="exportBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label><label for="exportLoudness">Loudness<select id="exportLoudness"><option value="0">Keep as is</option><option value="-14">-14 LUFS (Spotify, YouTube)</option><option value="-16">-16 LUFS (Apple Music, podcasts)</option><option value="-9">-9 LUFS (club, loud)</option></select></label><label class="filename-field" for="exportFilename">Filename<input id="exportFilename" type="text" value="audio-edited.wav" maxlength="120" autocomplete="off"></label></div>
-            <button data-glass-interactive data-glass-tint="#8b5cf6" class="download-btn glass-btn glass" id="downloadBtn" type="button"><i data-lucide="download"></i><span>Export audio</span></button>
-            <div class="video-export"><div><strong>Video</strong><small>An MP4 with the animated spectrum in the preset colours, ready for Reels, TikTok or YouTube.</small></div><div class="video-export-controls"><label for="videoFormat">Shape<select id="videoFormat"><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><button data-glass-interactive class="glass-btn glass" id="videoExportBtn" type="button"><i data-lucide="clapperboard"></i><span>Export video</span></button></div></div>
+            <button data-glass-interactive data-glass-tint="#8b5cf6" class="download-btn glass-btn glass" id="downloadBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="download"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export audio</span></button>
+            <div class="video-export"><div><strong>Video</strong><small>An MP4 with the animated spectrum in the preset colours, ready for Reels, TikTok or YouTube.</small></div><div class="video-export-controls"><label for="videoFormat">Shape<select id="videoFormat"><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><button data-glass-interactive class="glass-btn glass" id="videoExportBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="clapperboard"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export video</span></button></div></div>
           </div>
         </details>
       </div>
@@ -252,7 +253,8 @@
   <script src="audio-editor-core.js?v=20261219-3"></script>
   <script src="audio-engine.js?v=20261220-1"></script>
   <script src="export-engine.js?v=20261219-3"></script>
-  <script src="script.js?v=20261219-9"></script>
+  <script src="motion.js?v=20261229-1"></script>
+  <script src="script.js?v=20261229-1"></script>
 </body>
 </html>
 
