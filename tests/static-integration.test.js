@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'painel', 'index.html'), 'utf8');
 const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const editorCore = fs.readFileSync(path.join(root, 'audio-editor-core.js'), 'utf8');
@@ -89,16 +89,12 @@ test('simple mode and automatic clipping protection are wired accessibly', () =>
   assert.match(styles, /\.simple-mode \.studio-only-panel/);
 });
 
-test('hero and preset summaries retain unclipped stacked layouts', () => {
+test('preset summaries retain unclipped stacked layouts', () => {
   assert.match(html, /section-header section-header-rich/);
   assert.match(html, /class="preset-status" aria-live="polite"><span>Active<\/span>/);
-  assert.match(styles, /\.hero h1 \{[\s\S]*?line-height: \.96;/);
   assert.match(styles, /\.preset-toolbar \.section-header-rich > div \{[\s\S]*?display: grid;/);
 });
 
-test('mobile layout clips decorative hero art instead of widening the page', () => {
-  assert.match(styles, /@media \(max-width: 600px\) \{[\s\S]*?\.hero \{ overflow: hidden; \}/);
-});
 
 test('audio storage and zoomed waveform avoid full-size duplicate allocations', () => {
   assert.match(script, /cloneBuffers: false/);
@@ -113,9 +109,9 @@ test('audio storage and zoomed waveform avoid full-size duplicate allocations', 
 });
 
 test('polished workspace navigation and tempo shortcuts remain connected', () => {
-  ['basicPanel', 'editPanel', 'advancedPanel', 'historyPanel', 'metadataPanel', 'exportPanel']
+  ['basicPanel', 'editPanel', 'aiPanel', 'advancedPanel', 'historyPanel', 'metadataPanel', 'exportPanel']
     .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
-  assert.equal([...html.matchAll(/data-panel-target=/g)].length, 6);
+  assert.equal([...html.matchAll(/data-panel-target=/g)].length, 7);
   assert.equal([...html.matchAll(/data-speed-value=/g)].length, 4);
   assert.match(script, /function bindWorkspaceNavigation\(/);
   assert.match(script, /function syncSpeedShortcuts\(/);

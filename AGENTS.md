@@ -12,11 +12,17 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 
 ## Repository map
 
-- `index.html`: application markup, third-party script tags, and runtime load order.
+- `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are eight bars of "Okie Dokie" by Scandinavianz (credited in the footer; keep the credit) rendered through the export graph with factory presets.
+- `ai-tools.js`: AI panel (song splitting, voice noise removal), part mixer and its pure helpers. It only touches the editor through the host object made by `createAiTools()` in `script.js`.
+- `ai-worker.js`: runs the models off the page. The splitting model (HTDemucs, MIT, about 172 MB) comes from Hugging Face at a pinned revision, is checked by SHA-256 and kept in the Cache API. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
+- `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`: unmodified, do not edit.
+- `theme.js`: light/dark theme shared by both pages, loaded in `<head>` and saved in the browser.
+- `painel/index.html`: editor markup (served at `/painel/`, so its asset paths start with `../`), third-party script tags, and runtime load order.
 - `styles.css`: all application styling and responsive rules.
 - `script.js`: DOM coordination, editor state, waveform UI, presets, and user operations.
 - `audio-editor-core.js`: browser-independent editing, selection, history, filename, preset, and validation logic.
 - `audio-engine.js`: the shared real-time Tone.js/Web Audio processing graph and audio-session startup.
+- `motion.js`: interface transitions; helpers apply the final state first and only decorate it.
 - `export-engine.js`: offline rendering and WAV/MP3/FLAC/M4A encoding.
 - `tests/`: Node tests for core logic, export helpers, DOM references, and static dependency order.
 - `vendor/mediabunny-1.53.0/`: pinned third-party generated/minified files plus their MPL-2.0 license.
@@ -38,7 +44,7 @@ From the repository root:
     npm run check
     python3 -m http.server 4173
 
-Then open `http://localhost:4173/`.
+Then open `http://localhost:4173/` (landing page) or `http://localhost:4173/painel/` (editor).
 
 Do not open `index.html` only through a `file://` URL when validating changes; use an HTTP server so browser loading behavior matches GitHub Pages more closely.
 
@@ -58,7 +64,7 @@ There are currently no repository commands for build, lint, formatting, type che
 - Keep real-time playback and offline export on the shared processing graph. A new effect is incomplete until both paths behave consistently.
 - Preserve the single shared audio-context/session startup path, especially for iOS user-gesture requirements.
 - Keep pure, browser-independent behavior in `audio-editor-core.js` so it remains testable under Node.
-- Preserve the static dependency order in `index.html`: codec libraries, core module, audio engine, export engine, then `script.js`.
+- Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Keep user-facing interface copy in English unless a task explicitly introduces localization.
 - Preserve local-only processing: do not add uploads, telemetry, or backend calls without explicit product direction.
