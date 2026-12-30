@@ -3676,6 +3676,18 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
   .stem-buttons { grid-column: 2 / 4; grid-row: 1; }
 }
 
+/* The AI tools that open a window */
+.ai-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0 28px; border-top: 1px solid var(--control-border); }
+.ai-more button { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px 0; border: 0; border-bottom: 1px solid var(--control-border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-more svg { width: 21px; height: 21px; margin-top: 2px; color: var(--text-muted); transition: color .15s ease; }
+.ai-more strong { display: block; font-size: 1rem; } .ai-more small { display: block; margin-top: 3px; color: var(--text-muted); font-size: .88rem; line-height: 1.45; }
+@media (hover: hover) { .ai-more button:hover svg { color: var(--vibe-primary); } .ai-more button:hover strong { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; } }
+.ai-more button:focus-visible { outline: 2px solid var(--vibe-primary); outline-offset: 2px; border-radius: 8px; }
+.manager-list h3 { margin-top: 22px; font-size: 1rem; } .manager-list h3:first-child { margin-top: 18px; }
+.manager-item details { margin-top: 6px; font-size: .86rem; } .manager-item summary { width: max-content; padding: 4px 0; color: var(--text-muted); cursor: pointer; }
+.manager-item dl { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 5px 16px; margin: 4px 0 0; line-height: 1.45; } .manager-item dt { color: var(--text-muted); } .manager-item dd { margin: 0; }
+@media (max-width: 520px) { .manager-item dl { grid-template-columns: minmax(0, 1fr); gap: 1px; } .manager-item dd { margin-bottom: 6px; } }
+
 .record-row .text-btn { padding: 12px 6px; font-size: .88rem; }
 
 /* ---------------- Dialogs, saved project, status ---------------- */

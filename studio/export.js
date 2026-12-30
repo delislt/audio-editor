@@ -67,7 +67,7 @@
         const part = parts[i]; const progress = (share, text) => report((i + share) / parts.length, text);
         const rendered = await render(part.project, { assets: app.bank, signal, sampleRate, onProgress: (share) => progress(share * 0.55, 'Rendering the mix...'), ...part.options });
         const options = { rendered, settings, metadata, signal, onProgress: (share, text) => progress(Math.max(0.55, share), text) };
-        if (video) { const result = await exporter.exportVideo({ ...options, shape: values.shape, title: metadata.title || app.project.name, subtitle: metadata.artist || `${Math.round(project.bpm)} BPM`, colors: app.host.colors() }); made.push({ name: `${core.sanitizeBaseName(part.name)}.mp4`, blob: result.blob, peak: 0 }); } else { const result = await exporter.exportAudio({ ...options, settings: parts.length > 1 ? { ...settings, loudness: 0 } : settings }); made.push({ name: core.buildExportFilename(part.name, result.extension), blob: result.blob, peak: result.peak, loudness: result.loudness }); }
+        if (video) { const result = await exporter.exportVideo({ ...options, captions: values.captions, shape: values.shape, title: metadata.title || app.project.name, subtitle: metadata.artist || `${Math.round(project.bpm)} BPM`, colors: app.host.colors() }); made.push({ name: `${core.sanitizeBaseName(part.name)}.mp4`, blob: result.blob, peak: 0 }); } else { const result = await exporter.exportAudio({ ...options, settings: parts.length > 1 ? { ...settings, loudness: 0 } : settings }); made.push({ name: core.buildExportFilename(part.name, result.extension), blob: result.blob, peak: result.peak, loudness: result.loudness }); }
       }
       return made;
     });

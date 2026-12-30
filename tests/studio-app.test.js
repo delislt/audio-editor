@@ -9,6 +9,7 @@ const Fx = require('../studio/fx.js');
 const I18n = require('../i18n.js');
 require('../locales/pt-BR.js');
 require('../locales/pt-BR.studio.js');
+require('../locales/pt-BR.lab.js');
 
 const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
@@ -50,7 +51,7 @@ function texts(source) {
 }
 
 test('every text of the studio has its own translation', () => {
-  const words = new Set(['pt-BR.js', 'pt-BR.studio.js'].flatMap((name) => [...read(`locales/${name}`).matchAll(/'((?:[^'\\]|\\.)*)': '/g)].map((match) => match[1].replace(/\\'/g, "'"))));
+  const words = new Set(['pt-BR.js', 'pt-BR.studio.js', 'pt-BR.lab.js'].flatMap((name) => [...read(`locales/${name}`).matchAll(/'((?:[^'\\]|\\.)*)': '/g)].map((match) => match[1].replace(/\\'/g, "'"))));
   // Names of keys, file formats and code, not text for people.
   const code = /^(?:[A-Z]$|Shift .*|Arrow\w+|Home|Enter|Escape|Tab|Backspace|Ctrl|FX|LIM|RIFF|WAVE|Okie Dokie.*|QuotaExceededError|Left|Right|Preset|Shift|\{0\}.*|Audio Editor)$/;
   const seen = STUDIO.flatMap((name) => texts(read(`studio/${name}`))).map((text) => text.trim().replace(/\s+/g, ' ')).filter((text) => /^[A-Z][A-Za-z0-9]*[a-z]/.test(text) && !/[<>]/.test(text) && !code.test(text));
@@ -60,13 +61,13 @@ test('every text of the studio has its own translation', () => {
   I18n.useForTests('en');
 });
 
-test('the studio words keep their placeholders and are not repeated', () => {
-  const entries = [...read('locales/pt-BR.studio.js').matchAll(/'((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)'/g)];
+['studio', 'lab'].forEach((pack) => test(`the ${pack} words keep their placeholders and are not repeated`, () => {
+  const entries = [...read(`locales/pt-BR.${pack}.js`).matchAll(/'((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)'/g)];
   const slots = (text) => (text.match(/\{\d\}/g) || []).sort().join();
   entries.forEach(([, key, value]) => assert.equal(slots(key), slots(value), key));
   const keys = entries.map((entry) => entry[1]);
   assert.deepEqual(keys.filter((key, index) => keys.indexOf(key) !== index), []);
-});
+}));
 
 test('Simple Mode does not load the studio, and the loader knows every studio file', () => {
   assert.doesNotMatch(read('painel/index.html'), /studio\/[a-z-]+\.(?:js|css)/);

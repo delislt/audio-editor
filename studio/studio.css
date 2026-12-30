@@ -382,3 +382,9 @@
 @media (max-width: 480px) { .st-menus, .st-home { display: none; } .st-all-menus { display: grid; } .st-menu kbd, [data-command="stop"] { display: none; } .st-save { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .st-top .editor-mode-toggle { margin: 0; } .st-top .editor-mode-toggle button { padding: 0 9px; }  .st-task { position: absolute; top: 104px; left: 8px; right: 8px; z-index: 9; max-width: none; } }
 @media (max-height: 520px) { .st-transport-main { height: 42px; } .st-bottom { max-height: 52dvh; } }
 @media (prefers-reduced-motion: reduce) { .studio * { animation: none !important; transition: none !important; } }
+
+/* AI tools that open a window */
+.st-ai-more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.st-ai-more button { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 11px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); text-align: left; }
+.st-ai-more button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 11%, transparent); } .st-ai-more button:disabled { opacity: .45; cursor: not-allowed; }
+.st-ai-more svg { width: 18px; height: 18px; margin-top: 1px; color: var(--text-muted); } .st-ai-more small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.4; }

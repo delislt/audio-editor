@@ -13,6 +13,13 @@
   const HF = 'https://huggingface.co';
   const LEVELS = ['Lightweight', 'Balanced', 'Advanced', 'Professional'];
 
+  // Whisper's words, the same file for every size.
+  const TOKENS = { name: 'words', data: true, bytes: 2480466, sha256: '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566', url: `${HF}/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer.json` };
+  const KOKORO = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
+  const voice = (id, name, language, kind, sha256) => ({ name, language, kind, file: { name: id, bytes: 522240, sha256, url: `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/${KOKORO}/voices/${id}.bin` } });
+  // What each kind of model is for.
+  const TASKS = { split: 'Split songs into parts', denoise: 'Remove noise from a voice', transcribe: 'Transcribe speech', notes: 'Find the notes', speak: 'Read a text aloud', room: 'Remove the echo of a room', highs: 'Rebuild the highs of a voice' };
+
   const MODELS = {
     spleeter: {
       task: 'split', level: 'Lightweight', name: 'Spleeter', author: 'Deezer', licence: 'MIT',
@@ -76,6 +83,102 @@
       strengths: 'Best choice here for street, keyboard and room noise.',
       limits: 'Speech only. It damages music.',
     },
+    whisperbase: {
+      task: 'transcribe', level: 'Lightweight', name: 'Whisper Base', author: 'OpenAI', licence: 'Apache-2.0',
+      files: [
+        { name: 'encoder', bytes: 23159150, sha256: '152da96dd8ff3f28f3fadabc2e8960405a277846453ff94ed411fe935a72917f', url: `${HF}/onnx-community/whisper-base_timestamped/resolve/608c49e61301901684bc36cac8f74b95ff6b5a8e/onnx/encoder_model_int8.onnx` },
+        { name: 'decoder', bytes: 53712708, sha256: 'cf9a8d5bcddc0917a0078135b484cedcaf44f28909cd91910abd29dced9171db', url: `${HF}/onnx-community/whisper-base_timestamped/resolve/608c49e61301901684bc36cac8f74b95ff6b5a8e/onnx/decoder_model_merged_int8.onnx` },
+        TOKENS,
+      ],
+      shape: { layers: 6, heads: 8, size: 64, voice: [[3, 1], [4, 2], [4, 3], [4, 7], [5, 1], [5, 2], [5, 4], [5, 6]] },
+      parts: [], gpu: 'unused', ram: 'About 500 MB', vram: 'None', heavy: 0,
+      quality: 'Good with clear speech. More mistakes with noise, strong accents and singing.',
+      speed: 'Fast',
+      hardware: 'Any recent phone or computer',
+      strengths: 'Quick transcripts and captions, with the time of each word.',
+      limits: 'Singing over music is often misheard. Taking the vocals out first helps.',
+    },
+    whispersmall: {
+      task: 'transcribe', level: 'Balanced', name: 'Whisper Small', author: 'OpenAI', licence: 'Apache-2.0',
+      files: [
+        { name: 'encoder', bytes: 66178491, sha256: '433fc34451d145ff5cc3e80cfeef42f9d0d91886fdcba02ec6e70075f1d1d53f', url: `${HF}/onnx-community/whisper-small_timestamped/resolve/65caa70f294b46e1c33ff820aae6b16d048ab818/onnx/encoder_model_q4.onnx` },
+        { name: 'decoder', bytes: 233421212, sha256: '333bf5560a548e89b03abab5c4d33a7057129b08782707cebcbdf25b63588915', url: `${HF}/onnx-community/whisper-small_timestamped/resolve/65caa70f294b46e1c33ff820aae6b16d048ab818/onnx/decoder_model_merged_q4.onnx` },
+        TOKENS,
+      ],
+      shape: { layers: 12, heads: 12, size: 64, voice: [[5, 3], [5, 9], [8, 0], [8, 4], [8, 7], [8, 8], [9, 0], [9, 7], [9, 9], [10, 5]] },
+      parts: [], gpu: 'optional', ram: 'About 1.5 GB', vram: 'About 1 GB', heavy: 1,
+      quality: 'Better than Whisper Base, above all outside English.',
+      speed: 'Medium with a graphics card, slow without one',
+      hardware: 'Computer with 8 GB of memory',
+      strengths: 'Fewer mistakes in Portuguese and in difficult recordings.',
+      limits: 'Singing over music is still hard. Phones may run out of memory.',
+    },
+    basicpitch: {
+      task: 'notes', level: 'Lightweight', name: 'Basic Pitch', author: 'Spotify', licence: 'Apache-2.0',
+      files: [], source: 'https://github.com/spotify/basic-pitch',
+      parts: [], gpu: 'unused', ram: 'About 200 MB', vram: 'None', heavy: 0,
+      quality: 'Good with one instrument at a time. A full song gives extra and wrong notes.',
+      speed: 'Very fast',
+      hardware: 'Any phone or computer',
+      strengths: 'Nothing to download. Hears several notes at once.',
+      limits: 'Drums have no notes. It does not tell instruments apart.',
+    },
+    kokoro: {
+      task: 'speak', level: 'Balanced', name: 'Kokoro', author: 'hexgrad', licence: 'Apache-2.0',
+      files: [{ name: 'model', bytes: 92361116, sha256: 'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478', url: `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/${KOKORO}/onnx/model_quantized.onnx` }],
+      // The American dictionary comes from CMUdict (BSD), as HeadTTS (MIT) prepares it.
+      dictionary: { name: 'dictionary', bytes: 2792055, sha256: '5edf7f0e8e8c49fdf5fa1d27481980d9a83edf2c9a89de5898a1a88eb215cd2e', url: 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@2.0.0/dictionaries/en-us.txt' },
+      voices: {
+        pf_dora: voice('pf_dora', 'Dora', 'pt', 'woman', '3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee'),
+        pm_alex: voice('pm_alex', 'Alex', 'pt', 'man', '0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a'),
+        pm_santa: voice('pm_santa', 'Santa', 'pt', 'man', '8b012db3185778afe2e45a62cbad69db73021774fe68dda634bcc748a982eede'),
+        af_heart: voice('af_heart', 'Heart', 'en', 'woman', 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b'),
+        af_bella: voice('af_bella', 'Bella', 'en', 'woman', 'f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b'),
+        af_nicole: voice('af_nicole', 'Nicole', 'en', 'woman', 'cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a'),
+        am_michael: voice('am_michael', 'Michael', 'en', 'man', '1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1'),
+        am_fenrir: voice('am_fenrir', 'Fenrir', 'en', 'man', 'c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43'),
+        am_puck: voice('am_puck', 'Puck', 'en', 'man', 'fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0'),
+      },
+      parts: [], gpu: 'unused', ram: 'About 600 MB', vram: 'None', heavy: 0,
+      quality: 'Natural in English. Good in Portuguese, with a less even rhythm.',
+      speed: 'About as long as the narration itself, or a little more',
+      hardware: 'Any recent phone or computer',
+      strengths: 'Narration in Portuguese and English, with nine voices.',
+      limits: 'Uncommon names can be read wrong: write them the way they sound.',
+    },
+    wpe: {
+      task: 'room', level: 'Lightweight', name: 'WPE', author: 'Nakatani and others, by Dmitry Iv', licence: 'MIT',
+      files: [], source: 'https://github.com/audiojs/audio',
+      parts: [], gpu: 'unused', ram: 'Under 200 MB', vram: 'None', heavy: 0,
+      quality: 'Fair. Shortens the tail of the room and keeps the voice as it is.',
+      speed: 'Very fast',
+      hardware: 'Any phone or computer',
+      strengths: 'Nothing to download. It is mathematics, not a trained AI, so it never invents sound.',
+      limits: 'Leaves some of the room. Recordings that seem dry, or music, come back unchanged.',
+    },
+    roomoff: {
+      task: 'room', level: 'Advanced', name: 'BS-RoFormer Dereverb', author: 'anvuew', licence: 'GPL-3.0',
+      files: [{ name: 'model', bytes: 60241089, sha256: '99797e086a71d1cb57d50f3b5be93dcb7c89c49d1537c60487a488a24aaee9ee', url: `${HF}/audiojs/dereverb-room/resolve/b4c2d14da9f2199099656195b06fd8253fd16e1d/dereverb-room.fp16.onnx` }],
+      parts: [], gpu: 'optional', ram: 'About 2 GB', vram: '2 GB or more', heavy: 2,
+      quality: 'Very good. Takes off the echo and the sound of the room.',
+      speed: 'Medium with a graphics card, very slow without one',
+      hardware: 'Computer with 16 GB of memory and a graphics card',
+      strengths: 'For voices recorded in empty rooms, halls and bathrooms.',
+      limits: 'Voices only. It takes a little of the low end, and it damages music.',
+    },
+    flowhigh: {
+      task: 'highs', level: 'Advanced', name: 'FLowHigh', author: 'Jun-Hak Yun and others, with NVIDIA BigVGAN', licence: 'MIT',
+      files: [
+        { name: 'flow', bytes: 141891849, sha256: '6c3ebcabdfa51ef12be7f7a18dc7e12bbc06bd4535d011f7c11cfd9d1a2c909a', url: `${HF}/AudioSRonnx/flowhigh/resolve/0e9984c96ee5e61188c4506ebb4743e061c557cb/flowfield.onnx` },
+        { name: 'voice', bytes: 57256240, sha256: 'd4955bea5340dc20184fd1a73efffd04beedd212d6f762a2750782ee467e948f', url: `${HF}/AudioSRonnx/flowhigh/resolve/0e9984c96ee5e61188c4506ebb4743e061c557cb/bigvgan.onnx` },
+      ],
+      parts: [], gpu: 'optional', ram: 'About 2 GB', vram: '2 GB or more', heavy: 2,
+      quality: 'Good with speech. The new highs are plausible, not the ones that were lost.',
+      speed: 'Medium with a graphics card, very slow without one',
+      hardware: 'Computer with 16 GB of memory and a graphics card',
+      strengths: 'Makes muffled or phone-like voices clear again.',
+      limits: 'Made for speech: music can sound harsh or strange.',
+    },
   };
   Object.keys(MODELS).forEach((id) => { MODELS[id].id = id; MODELS[id].bytes = MODELS[id].files.reduce((sum, file) => sum + file.bytes, 0); });
 
@@ -84,8 +187,9 @@
   // How a model suits a device: 'recommended', 'ok', 'heavy' or 'blocked'.
   // `gpu` is null when the browser has no usable WebGPU.
   function fit(model, device) {
-    if (recommend(model.task, device).id === model.id) return 'recommended';
     if (model.gpu === 'required' && !device.gpu) return 'blocked';
+    if (model.heavy >= 2 && (device.mobile || device.tier === 'low' || !device.gpu)) return 'heavy';
+    if (recommend(model.task, device).id === model.id) return 'recommended';
     if (model.heavy === 0) return 'ok';
     if (device.mobile || device.tier === 'low') return 'heavy';
     if (model.heavy === 1) return device.gpu ? 'ok' : 'heavy';
@@ -96,6 +200,9 @@
     // Performance Mode is about how the page looks, so it does not count here.
     const weak = device.mobile || device.tier === 'low' || device.crashed;
     if (task === 'denoise') return weak ? MODELS.rnnoise : MODELS.deepfilter;
+    if (task === 'transcribe') return !weak && device.gpu ? MODELS.whispersmall : MODELS.whisperbase;
+    if (task === 'room') return !weak && device.gpu && device.tier === 'high' ? MODELS.roomoff : MODELS.wpe;
+    if (task !== 'split') return forTask(task)[0];
     return !weak && (device.gpu || device.tier === 'high') ? MODELS.htdemucs : MODELS.spleeter;
   }
 
@@ -108,5 +215,5 @@
     return lower[lower.length - 1] || null;
   }
 
-  return { LEVELS, MODELS, forTask, fit, recommend, needsWarning, lighter };
+  return { LEVELS, TASKS, MODELS, forTask, fit, recommend, needsWarning, lighter };
 });

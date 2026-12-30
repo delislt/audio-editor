@@ -4,6 +4,10 @@
 // the icons this editor uses, instead of the full library.
 (function (root) {
   const ICONS = {
+    "captions": "<rect width='18' height='14' x='3' y='5' rx='2' ry='2'/><path d='M7 15h4M15 15h2M7 11h2M13 11h4'/>",
+    "speech": "<path d='M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20'/><path d='M19.8 17.8a7.5 7.5 0 0 0 .003-10.603'/><path d='M17 15a3.5 3.5 0 0 0-.025-4.975'/>",
+    "plus": "<path d='M5 12h14'/><path d='M12 5v14'/>",
+    "house": "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/><path d='M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
     "arrow-up-from-line": "<path d='m18 9-6-6-6 6'/><path d='M12 3v14'/><path d='M5 21h14'/>",
     "arrow-up-right": "<path d='M7 7h10v10'/><path d='M7 17 17 7'/>",
     "audio-lines": "<path d='M2 10v3'/><path d='M6 6v11'/><path d='M10 3v18'/><path d='M14 8v7'/><path d='M18 5v13'/><path d='M22 10v3'/>",

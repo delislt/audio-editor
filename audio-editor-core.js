@@ -469,7 +469,7 @@
     _entry(snapshot, after) {
       const value = snapshotValue(snapshot, false);
       const patch = after ? bufferPatch(value.buffer, after) : null;
-      if (patch) return { selection: value.selection, playhead: value.playhead, label: value.label, tag: value.buffer.stemMix, patch, bytes: patch.bytes };
+      if (patch) return { selection: value.selection, playhead: value.playhead, label: value.label, tag: value.buffer.stemMix, transcript: value.buffer.transcript, patch, bytes: patch.bytes };
       const full = snapshotValue(snapshot, this.cloneBuffers);
       return { value: full, bytes: this.sizeOf(full.buffer) };
     }
@@ -478,6 +478,7 @@
       if (!entry.patch) return snapshotValue(entry.value, this.cloneBuffers);
       const buffer = applyBufferPatch(current, entry.patch);
       if (entry.tag) buffer.stemMix = entry.tag;
+      if (entry.transcript) buffer.transcript = entry.transcript;
       return { buffer, selection: entry.selection, playhead: entry.playhead, label: entry.label };
     }
 

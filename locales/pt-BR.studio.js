@@ -109,4 +109,6 @@
   'Export anyway': 'Exportar mesmo assim', 'This export needs a lot of memory': 'Esta exportação precisa de muita memória', 'Rendering needs about {0} MB for a moment. Your project is saved first, but the page may close on this device.': 'Renderizar precisa de uns {0} MB por um momento. Seu projeto é salvo antes, mas a página pode fechar neste aparelho.',
   'Exporting': 'Exportando', 'Rendering the mix...': 'Renderizando a mixagem...', 'Making the ZIP file': 'Criando o arquivo ZIP', '{0} exported.': '{0} exportado.', '{0} files exported.': '{0} arquivos exportados.', 'Export failed.': 'A exportação falhou.',
   '{0} was exported, but it clips. Lower the master or turn on its limiter, then export again.': '{0} foi exportado, mas está estourando. Abaixe o master ou ligue o limitador dele, e exporte de novo.',
+  'Remove echo with AI': 'Remover eco com IA',
+  'Rebuild the highs with AI': 'Recriar os agudos com IA',
 });

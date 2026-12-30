@@ -223,7 +223,7 @@
   // ------------------------------------------------------------------
 
   const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-20', SCRIPT_URL).href : '';
+  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-21', SCRIPT_URL).href : '';
 
   function cancelledError() { return Object.assign(new Error('Export cancelled.'), { cancelled: true }); }
 
@@ -512,6 +512,43 @@
     context.fillRect(margin, lineY, (width - margin * 2) * progress, 4);
   }
 
+  // One caption, up to three lines, with the word being said in colour.
+  // style: { size: 's'|'m'|'l', place: 'top'|'middle'|'bottom', look: 'box'|'outline'|'plain', color, highlight, upper }
+  function drawCaption(context, width, height, cue, time, style, colors) {
+    const small = Math.min(width, height);
+    const size = Math.round(small * ({ s: 0.045, m: 0.062, l: 0.085 }[style.size] || 0.062));
+    const most = width - small * 0.16;
+    context.save();
+    context.font = `700 ${size}px "Geist", "Bricolage Grotesque", system-ui, sans-serif`;
+    context.textBaseline = 'middle'; context.textAlign = 'left'; context.lineJoin = 'round';
+    const say = (word) => { const text = word.t.replace(/\s+/g, ' '); return style.upper ? text.toLocaleUpperCase() : text; };
+    const lines = [[]]; let used = 0;
+    cue.words.forEach((word) => {
+      let text = say(word); let wide = context.measureText(text).width;
+      if (used && used + wide > most) { lines.push([]); used = 0; }
+      if (!used) { text = text.trimStart(); wide = context.measureText(text).width; }
+      lines[lines.length - 1].push({ text, wide, word }); used += wide;
+    });
+    const tall = size * 1.32; const middle = height * ({ top: 0.17, middle: 0.5, bottom: 0.71 }[style.place] || 0.71);
+    const top = middle - lines.length * tall / 2;
+    if (style.look === 'box') {
+      const wide = Math.max(...lines.map((line) => line.reduce((sum, part) => sum + part.wide, 0))) + size * 1.1;
+      context.fillStyle = 'rgba(12,13,17,.82)'; context.beginPath();
+      const x = (width - wide) / 2; const y = top - size * 0.28; const h = lines.length * tall + size * 0.56;
+      if (context.roundRect) context.roundRect(x, y, wide, h, size * 0.36); else context.rect(x, y, wide, h);
+      context.fill();
+    }
+    lines.forEach((line, row) => {
+      let x = (width - line.reduce((sum, part) => sum + part.wide, 0)) / 2; const y = top + (row + 0.5) * tall;
+      line.forEach(({ text, wide, word }) => {
+        const now = style.highlight && time >= word.a && time < word.b;
+        if (style.look === 'outline') { context.strokeStyle = 'rgba(8,9,12,.92)'; context.lineWidth = size * 0.17; context.strokeText(text, x, y); }
+        context.fillStyle = now ? colors[1] : style.color || '#ffffff'; context.fillText(text, x, y); x += wide;
+      });
+    });
+    context.restore();
+  }
+
   async function exportVideo(options) {
     const media = await ensureMediabunnyEncoder('m4a', { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 });
     const core = requireBrowserDependency('The editor core', root.AudioEditorCore);
@@ -546,6 +583,8 @@
     const bandCount = options.shape === 'landscape' ? 64 : 40;
     const smooth = new Float32Array(bandCount);
     const frames = Math.max(1, Math.ceil(duration * fps));
+    const captions = options.captions && options.captions.cues.length ? options.captions : null; let cueAt = 0;
+    if (captions && root.document.fonts) await root.document.fonts.load('700 40px Geist').catch(() => {});
     try {
       await output.start();
       await addInBlocks(audioSource, rendered, options.signal, () => {});
@@ -559,6 +598,7 @@
           bands: smooth, progress: time / duration, colors: options.colors || ['#8b5cf6', '#22d3ee'],
           title: options.title || 'Audio Editor', subtitle: options.subtitle || '', time,
         });
+        if (captions) { while (cueAt < captions.cues.length && captions.cues[cueAt].end <= time) cueAt++; const cue = captions.cues[cueAt]; if (cue && cue.start <= time) drawCaption(context, width, height, cue, time, captions.style || {}, options.colors || ['#8b5cf6', '#22d3ee']); }
         await videoSource.add(time, 1 / fps);
         if (frame % 15 === 0) report(options.onProgress, 0.6 + 0.36 * frame / frames, `Rendering video... ${Math.round(frame / frames * 100)}%`);
       }
@@ -598,6 +638,8 @@
     createStream,
     readMetadata,
     exportVideo,
+    drawCaption,
+    drawVideoFrame,
     videoSize,
     effectTailSeconds,
     encodeMediabunny,

@@ -82,9 +82,19 @@ test('the worker checks what it downloads and never uploads', () => {
   const worker = read('ai-worker.js');
   assert.match(worker, /digest\(bytes\) !== file\.sha256/);
   assert.match(worker, /onnxruntime-web@\d+\.\d+\.\d+/);
-  assert.equal((worker.match(/fetch\(/g) || []).length, 1);
+  // Models, and what comes with the site.
+  [...worker.matchAll(/fetch\(([^,)]+)/g)].forEach((match) => assert.match(match[1], /^(?:file\.url|'vendor\/[^']+')$/));
   assert.doesNotMatch(worker, /method:|XMLHttpRequest|sendBeacon|WebSocket/);
   [...worker.matchAll(/import\('\.\/([^']+)'\)/g)].forEach((match) => assert.ok(fs.existsSync(path.join(root, match[1]))));
+});
+
+test('every model says who made it, its licence and what it was tested with', () => {
+  const { MODELS, TASKS } = require('../ai-models.js');
+  Object.values(MODELS).forEach((model) => {
+    assert.ok(TASKS[model.task], model.id); ['author', 'licence', 'hardware', 'limits', 'quality', 'ram'].forEach((key) => assert.ok(model[key], `${model.id}: ${key}`));
+    const files = [...model.files, ...Object.values(model.voices || {}).map((voice) => voice.file || voice)].filter((file) => file && file.url);
+    files.forEach((file) => { assert.match(file.sha256, /^[0-9a-f]{64}$/, file.url); assert.ok(file.bytes > 0); assert.doesNotMatch(file.url, /\/(?:main|master|latest)\//, 'pinned to a revision'); assert.match(file.url, /^https:\/\//); });
+  });
 });
 
 test('the panel has a row for every part', () => {

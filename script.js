@@ -217,10 +217,10 @@
   function restoreSnapshot(snapshot) {
     if (!snapshot) return;
     engine.stop();
-    const tag = snapshot.buffer.stemMix;
+    const tag = snapshot.buffer.stemMix; const { transcript } = snapshot.buffer;
     state.workingBuffer = dataToNative(snapshot.buffer);
     state.workingData = nativeToData(state.workingBuffer);
-    state.workingData.stemMix = tag;
+    state.workingData.stemMix = tag; state.workingData.transcript = transcript;
     state.selection = Core.normalizeSelection(snapshot.selection, currentDuration());
     state.playhead = Core.clamp(snapshot.playhead, 0, currentDuration());
     engine.setWorkingBuffer(state.workingBuffer);
@@ -249,12 +249,24 @@
       const result = operation();
       if (!result || !result.buffer) throw new Error('The edit did not produce audio.');
       state.history.push(previous, result.buffer);
+      const transcript = followTranscript(previous.buffer, result);
       setWorkingData(result.buffer, result.selection, result.playhead);
+      state.workingData.transcript = transcript;
       updateHistoryButtons();
       showMessage(`${label} applied.`, 'success', 2500);
     } catch (error) {
       showMessage(friendlyError(error, `Could not apply ${label}.`), 'error', 0);
     }
+  }
+
+  // The transcript goes along with edits that say what time they took out, and
+  // with those that leave every sound where it was. Others drop it.
+  function followTranscript(before, result) {
+    if (result.transcript) return result.transcript;
+    const old = before.transcript; const words = window.AudioEditorTranscript;
+    if (!old || !words) return undefined;
+    if (result.removed) return { ...old, words: result.removed.reduceRight((list, [from, to]) => words.removeTime(list, from, to), old.words) };
+    return !result.moved && result.buffer.channels[0].length === before.channels[0].length ? old : undefined;
   }
 
   async function performHeavyEdit(label, operation) {
@@ -992,7 +1004,7 @@
     return {
       name: state.file.name, type: state.file.type, edited: autosave.audio,
       effects: state.effects, preset: state.activePreset, presetName: I18n.original($('activePresetName')), colors: state.vibeColors.slice(),
-      selection: state.selection, playhead: state.playhead, zoom: state.zoom, metadata: collectMetadata(), filename: $('exportFilename').value,
+      selection: state.selection, playhead: state.playhead, zoom: state.zoom, metadata: collectMetadata(), filename: $('exportFilename').value, transcript: state.workingData.transcript || null,
     };
   }
 
@@ -1033,6 +1045,7 @@
 
   async function restoreSettings(saved) {
     fillMetadata(saved.metadata);
+    if (saved.transcript && Array.isArray(saved.transcript.words) && (saved.edited || state.workingBuffer === state.originalBuffer)) state.workingData.transcript = saved.transcript;
     state.fileMetadata = Object.assign({}, saved.metadata);
     if (saved.filename) $('exportFilename').value = saved.filename;
     await applyEffects(saved.effects, saved.preset, saved.presetName, saved.colors, { allowWhileProcessing: true });
@@ -1204,7 +1217,7 @@
     const id = ++analysisId;
     try {
       if (!analysisWorker) {
-        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-20', window.location.href));
+        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-21', window.location.href));
         analysisWorker.onerror = () => { analysisWorker = null; showAnalysis(null, null); };
         analysisWorker.onmessage = ({ data }) => {
           if (data.id !== analysisId) return;
@@ -1362,6 +1375,84 @@
     });
   }
 
+  // ---------------- Windows of the AI tools ----------------
+  async function openLab(tool) {
+    if (isBusy()) return showBusyMessage();
+    if (tool !== 'speech' && !state.workingData) return showMessage('Load an audio file first.', 'error');
+    let Lab;
+    try { Lab = await window.AudioEditorLoader.needLab(); } catch (error) { return showMessage(error.message, 'error', 0); }
+    return Lab.open(tool, aiTools.lab, createLabStage());
+  }
+
+  // What ai-lab.js may do to this editor: the whole song, or the selection.
+  function createLabStage() {
+    const words = window.AudioEditorTranscript;
+    const range = () => state.selection && Core.normalizeSelection(state.selection, currentDuration());
+    const name = () => Core.sanitizeBaseName(String(state.file && state.file.name || 'audio').replace(/\.[^.]+$/, ''));
+    // The part to work on, from sample `from`.
+    const piece = (data = state.workingData) => { const chosen = range(); const rate = data.sampleRate; const from = chosen ? Math.round(chosen.start * rate) : 0; const to = chosen ? Math.round(chosen.end * rate) : data.channels[0].length; return { channels: data.channels.map((channel) => channel.slice(from, to)), sampleRate: rate, from, offset: from / rate }; };
+    const asBuffer = ({ channels, sampleRate }) => ({ channels, sampleRate });
+    const keep = (transcript) => { const before = currentSnapshot('Transcript'); const next = Object.assign({}, state.workingData, { transcript }); state.history.push(before, next); state.workingData = next; updateHistoryButtons(); queueSave(false); };
+    return {
+      mode: 'simple', name, title: () => collectMetadata().title || name(),
+      about: () => { if (!state.workingData) return ''; const chosen = range(); return chosen ? `Works on the selection: ${formatTime(chosen.start)} to ${formatTime(chosen.end)}.` : 'Works on the whole song. To use a part of it, select it on the waveform first.'; },
+      begin() { if (isBusy()) { showBusyMessage(); return false; } if (engine.playing) togglePlayback(); state.aiRunning = true; Store.mark('ai'); return true; },
+      end() { state.aiRunning = false; Store.mark(''); },
+      save: () => (state.workingData ? Promise.race([saveNow(), new Promise((resolve) => setTimeout(resolve, 8000))]) : Promise.resolve()),
+      audio: () => [piece()],
+      transcript: () => (state.workingData && state.workingData.transcript) || null,
+      saveTranscript(source, next) {
+        const length = source.channels[0].length / source.sampleRate; const old = state.workingData.transcript;
+        const moved = next.words.map((word) => ({ ...word, a: word.a + source.offset, b: word.b + source.offset }));
+        const around = old ? old.words.filter((word) => word.b <= source.offset + 0.01 || word.a >= source.offset + length - 0.01) : [];
+        keep({ language: next.language, words: [...around, ...moved].sort((a, b) => a.a - b.a) });
+      },
+      retype(from, to, text) { const old = state.workingData.transcript; keep({ ...old, words: words.retype(old.words, from, to, text, old.language) }); },
+      cutWords(from, to) {
+        const old = state.workingData.transcript; const span = words.span(old.words, from, to, currentDuration()); if (!span) return false; const [start, end] = span;
+        const before = state.workingData; const left = old.words.filter((_, i) => i < from || i >= to);
+        performEdit('Cut by text', () => ({ buffer: Core.deleteRange(state.workingData, { start, end }), selection: null, playhead: start, transcript: { ...old, words: words.removeTime(left, start, end) } }));
+        return state.workingData !== before;
+      },
+      undo() { $('undoBtn').click(); },
+      seek: (time) => seekTo(time), play: () => { if (!engine.playing) togglePlayback(); }, pause: () => { if (engine.playing) togglePlayback(); }, playing: () => engine.playing, time: () => (engine.playing ? engine.currentOffset() : state.playhead),
+      // Speed changes when things are heard in what is exported.
+      heard: (list) => { const speed = Number(state.effects.speed) || 1; return speed === 1 ? list : list.map((word) => ({ ...word, a: word.a / speed, b: word.b / speed })); },
+      video: (captions, shape) => exportCurrentVideo(captions, shape),
+      colors: () => state.vibeColors.map((color, index) => (/^#[0-9a-f]{6}$/i.test(color) ? color : ['#8b5cf6', '#22d3ee'][index])),
+      noteSources: () => [{ id: 'song', label: range() ? 'The selection' : 'The whole song', name: name(), audio: () => piece() }, ...aiTools.lab.parts().map((part) => ({ id: part.id, label: part.label, audio: () => piece(part.audio()) }))],
+      tempo: () => parseFloat($('fileTempo').textContent) || 0, beats: () => 4,
+      places: () => (state.workingData ? [['insert', 'Insert at the playhead'], ['mix', 'Mix over the song'], ['open', 'Open as a new song']] : [['open', 'Open in the editor']]),
+      async addSpeech(sound, place, title) {
+        if (place === 'open') {
+          if (state.workingData && !(await Dialogs.confirm({ title: 'Replace the open song?', text: `${state.file.name} is open. Simple Mode keeps one song at a time.`, confirm: 'Replace' }))) return false;
+          await loadAudioFile(new File([ExportApi.encodeWav(dataToNative(asBuffer(sound)), 16, null)], `${Core.sanitizeBaseName(title)}.wav`, { type: 'audio/wav' })); return true;
+        }
+        const [channel] = await aiTools.lab.resample(sound.channels, sound.sampleRate, state.workingData.sampleRate);
+        const other = { sampleRate: state.workingData.sampleRate, channels: state.workingData.channels.map(() => channel.slice()) };
+        performEdit(place === 'insert' ? 'Insert narration' : 'Mix narration', () => {
+          if (place === 'insert') { const pasted = Core.pasteBuffer(state.workingData, other, state.playhead); return { moved: true, buffer: pasted.buffer, selection: pasted.insertedSelection, playhead: pasted.insertedSelection.start }; }
+          const mixed = Core.mixBuffer(state.workingData, other, state.playhead, 0); return { buffer: mixed.buffer, selection: mixed.mixedSelection, playhead: mixed.mixedSelection.start };
+        });
+        return true;
+      },
+      apply(label, results) {
+        const [{ piece: source, channels }] = results;
+        performEdit(label, () => {
+          const rate = state.workingData.sampleRate; const fade = Math.min(Math.round(rate * 0.01), channels[0].length >> 1); const total = state.workingData.channels[0].length; const last = source.from + channels[0].length;
+          return { selection: state.selection, playhead: state.playhead, buffer: { sampleRate: rate, channels: state.workingData.channels.map((channel, c) => {
+            const out = channel.slice(); const next = channels[c] || channels[0];
+            // Ten milliseconds into and out of the new sound, unless it goes to the edge.
+            for (let i = 0; i < next.length && source.from + i < total; i++) { const share = Math.min(source.from ? Math.min(1, i / fade) : 1, last < total ? Math.min(1, (next.length - i) / fade) : 1); const at = source.from + i; out[at] += (next[i] - out[at]) * share; }
+            return out;
+          }) } };
+        });
+      },
+      toBuffer: (sound) => dataToNative(asBuffer(sound)),
+      download: (blob, file) => triggerDownload(blob, file),
+    };
+  }
+
   async function loadDemoSong() {
     if (isBusy()) return showBusyMessage();
     try {
@@ -1409,10 +1500,11 @@
   }
 
   // ---------------- Video export ----------------
-  async function exportCurrentVideo() {
+  // captions: { cues, style }, made by ai-lab.js in the time of the exported sound.
+  async function exportCurrentVideo(captions, wantedShape) {
     if (!state.workingBuffer) return showMessage('Load an audio file first.', 'error');
     if (isBusy()) return showBusyMessage();
-    const shape = $('videoFormat').value;
+    const shape = wantedShape || $('videoFormat').value;
     const loudness = Number($('exportLoudness').value);
     state.exporting = true; $('videoExportBtn').disabled = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1); setExportButton('videoExportBtn', 'busy', 'Export video');
     let exported = false;
@@ -1422,7 +1514,7 @@
       const metadata = collectMetadata();
       const title = metadata.title || Core.sanitizeBaseName($('exportFilename').value).replace(/-edited$/, '') || 'Audio Editor';
       const result = await ExportApi.exportVideo({
-        buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape, metadata,
+        buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape, metadata, captions,
         settings: { sampleRate: 48000, channels: 2, loudness, cleanLimiter: state.cleanBass },
         colors: colors[0] && colors[1] ? colors : ['#8b5cf6', '#22d3ee'],
         signal: beginExport('video export'), title, subtitle: metadata.artist ? metadata.artist : /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
@@ -1546,17 +1638,17 @@
     $('trackGain').addEventListener('input', (event) => { if (!event.isTrusted) return; const value = Number($('trackGain').value); Motion.odometer($('trackGainValue'), `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`); });
     $('monoBtn').addEventListener('click', () => performHeavyEdit('Make mono', () => ({ buffer: Core.toMono(state.workingData), selection: state.selection, playhead: state.playhead })));
     $('sharePresetBtn').addEventListener('click', () => copyPresetLink($('presetNameInput').value.trim() || ($('activePresetName').textContent || 'My sound'), state.effects));
-    $('videoExportBtn').addEventListener('click', exportCurrentVideo);
+    $('videoExportBtn').addEventListener('click', () => exportCurrentVideo());
     window.addEventListener('resize', () => { if (state.spectrumLevels) renderSpectrum(state.spectrumLevels); });
   }
 
   function bindEditing() {
     $('copyBtn').addEventListener('click', () => { if (isBusy()) return showBusyMessage(); try { state.clipboard = Core.copyRange(state.workingData, state.selection); updateSelectionUI(); Motion.flyArc($('copyBtn'), $('pasteBtn')); showMessage('Selection copied to the editor clipboard.', 'success'); } catch (error) { showMessage(error.message, 'error'); } });
-    $('trimBtn').addEventListener('click', () => performEdit('Trim', () => ({ buffer: Core.trimBuffer(state.workingData, state.selection), selection: null, playhead: 0 })));
-    $('cutBtn').addEventListener('click', () => { const before = state.clipboard; performEdit('Cut', () => { state.clipboard = Core.copyRange(state.workingData, state.selection); const start = Core.normalizeSelection(state.selection, currentDuration()).start; return { buffer: Core.deleteRange(state.workingData, state.selection), selection: null, playhead: start }; }); if (state.clipboard !== before) Motion.flyArc($('cutBtn'), $('pasteBtn')); });
-    $('deleteBtn').addEventListener('click', () => performEdit('Delete selection', () => { const start = Core.normalizeSelection(state.selection, currentDuration()).start; return { buffer: Core.deleteRange(state.workingData, state.selection), selection: null, playhead: start }; }));
+    $('trimBtn').addEventListener('click', () => performEdit('Trim', () => { const kept = Core.normalizeSelection(state.selection, currentDuration()); return { buffer: Core.trimBuffer(state.workingData, state.selection), selection: null, playhead: 0, removed: kept ? [[0, kept.start], [kept.end, currentDuration()]] : null }; }));
+    $('cutBtn').addEventListener('click', () => { const before = state.clipboard; performEdit('Cut', () => { state.clipboard = Core.copyRange(state.workingData, state.selection); const start = Core.normalizeSelection(state.selection, currentDuration()).start; return { buffer: Core.deleteRange(state.workingData, state.selection), selection: null, playhead: start, removed: [[start, Core.normalizeSelection(state.selection, currentDuration()).end]] }; }); if (state.clipboard !== before) Motion.flyArc($('cutBtn'), $('pasteBtn')); });
+    $('deleteBtn').addEventListener('click', () => performEdit('Delete selection', () => { const start = Core.normalizeSelection(state.selection, currentDuration()).start; return { buffer: Core.deleteRange(state.workingData, state.selection), selection: null, playhead: start, removed: [[start, Core.normalizeSelection(state.selection, currentDuration()).end]] }; }));
     $('pasteBtn').addEventListener('click', () => performEdit('Paste', () => { if (!state.clipboard) throw new Error('Copy or cut audio before pasting.'); const pasted = Core.pasteBuffer(state.workingData, state.clipboard, state.playhead); return { buffer: pasted.buffer, selection: pasted.insertedSelection, playhead: pasted.insertedSelection.end }; }));
-    $('reverseBtn').addEventListener('click', () => performHeavyEdit('Reverse', () => ({ buffer: Core.reverseBuffer(state.workingData, state.selection), selection: state.selection, playhead: state.playhead })));
+    $('reverseBtn').addEventListener('click', () => performHeavyEdit('Reverse', () => ({ moved: true, buffer: Core.reverseBuffer(state.workingData, state.selection), selection: state.selection, playhead: state.playhead })));
     $('fadeInBtn').addEventListener('click', () => performHeavyEdit('Fade In', () => ({ buffer: Core.fadeBuffer(state.workingData, state.selection, 'in', 3), selection: state.selection, playhead: state.playhead })));
     $('fadeOutBtn').addEventListener('click', () => performHeavyEdit('Fade Out', () => ({ buffer: Core.fadeBuffer(state.workingData, state.selection, 'out', 3), selection: state.selection, playhead: state.playhead })));
     $('normalizeBtn').addEventListener('click', () => performHeavyEdit('Peak normalization', () => ({ buffer: Core.normalizeBuffer(state.workingData, -1), selection: state.selection, playhead: state.playhead })));
@@ -1845,6 +1937,8 @@
 
   function bindEditorMode() {
     $('demoSongBtn').addEventListener('click', loadDemoSong);
+    $('narrationBtn').addEventListener('click', () => openLab('speech'));
+    document.querySelectorAll('[data-lab]').forEach((button) => button.addEventListener('click', () => openLab(button.dataset.lab)));
     $('simpleModeBtn').addEventListener('click', () => setEditorMode('simple', true));
     $('studioModeBtn').addEventListener('click', () => setEditorMode('studio', true));
   }

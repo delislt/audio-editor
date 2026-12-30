@@ -19,7 +19,7 @@
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=7', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=8', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -162,7 +162,7 @@
       $('modelDevice').replaceChildren(...facts.map((fact) => { const item = document.createElement('li'); item.textContent = fact; return item; }));
       const card = Device.graphics();
       $('modelGpu').textContent = gpu ? 'The AI can use the graphics card.' : Device.softwareGraphics ? 'Graphics acceleration is off in this browser. Turn it on in the browser settings to make the AI faster.' : card ? 'This browser does not let the AI use the graphics card. A recent Chrome or Edge does.' : 'The AI will use the processor: this browser offers no graphics card.';
-      $('modelDialogTitle').textContent = task === 'split' ? 'AI model for splitting songs' : 'AI model for removing noise';
+      $('modelDialogTitle').textContent = { split: 'AI model for splitting songs', denoise: 'AI model for removing noise', transcribe: 'AI model for transcribing', notes: 'AI model for finding notes', speak: 'AI model for reading text aloud', room: 'AI model for removing echo', highs: 'AI model for rebuilding highs' }[task];
       const missing = Models.LEVELS.filter((level) => !Models.forTask(task).some((model) => model.level === level));
       $('modelMissing').hidden = !missing.length;
       $('modelList').replaceChildren(...Models.forTask(task).map((model) => {
@@ -186,7 +186,9 @@
         row(list, 'Limits', model.limits);
         row(list, 'Where it runs', 'On this device. Your audio is never uploaded.');
         row(list, 'Download', !model.files.length ? 'Nothing to download.' : isSaved(model) ? `${formatBytes(model.bytes)}, saved on this device` : `${formatBytes(model.bytes)}, only the first time`);
-        row(list, 'Made by', `${model.author}, ${model.licence}`);
+        row(list, 'Made by', model.author);
+        row(list, 'Licence', model.licence);
+        row(list, 'Version', version(model));
         row(list, 'Measured', lastRun(model));
         const more = document.createElement('details'); more.open = input.checked;
         const label = document.createElement('summary'); label.textContent = 'Details';
@@ -196,7 +198,7 @@
           const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'text-btn'; remove.textContent = 'Delete this download';
           remove.addEventListener('click', async (event) => {
             event.preventDefault();
-            try { const cache = await caches.open(CACHE); for (const file of model.files) await cache.delete(file.url); } catch (error) {}
+            try { const cache = await caches.open(CACHE); for (const file of filesOf(model)) await cache.delete(file.url); } catch (error) {}
             await checkSaved(); renderModels(task);
           });
           more.append(remove);
@@ -210,6 +212,11 @@
         return card;
       }));
     }
+
+    // The exact revision in use, from the pinned address.
+    function version(model) { const url = model.files[0] && model.files[0].url; const found = url && (/resolve\/([0-9a-f]{7})/.exec(url) || /@([\d.]+)\//.exec(url)); return found ? found[1] : 'Comes with the editor'; }
+    // Everything a model may have left on the device.
+    const filesOf = (model) => [...model.files.filter((file) => !file.data || !Object.values(MODELS).some((other) => other !== model && other.files.includes(file) && isSaved(other))), ...Object.values(model.voices || {}).map((item) => item.file), ...(model.dictionary ? [model.dictionary] : [])];
 
     // Resolves when the dialog is closed.
     async function chooseModel(task) {
@@ -348,12 +355,13 @@
 
     // ---------------- For the studio ----------------
     // The same models, warnings and limits, on audio that is not in this editor.
-    async function studioJob(task, source, ui, work) {
+    const studioJob = (task, source, ui, work) => job(task, source.channels[0].length / source.sampleRate, ui, work);
+    async function job(task, seconds, ui, work) {
       await checkGpu();
       const model = chosen(task);
       if (Models.fit(model, device()) === 'blocked') throw new Error('This AI model needs a graphics card that the browser can use (WebGPU).');
-      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1) : Device.budgets.aiSeconds * 6;
-      if (source.channels[0].length / source.sampleRate > limit) throw new Error(`On this device this AI model works with up to ${Math.floor(limit / 60)} minutes. Trim the track first.`);
+      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1) : Device.budgets.aiSeconds * (model.heavy >= 2 ? 1 : 6);
+      if (seconds > limit) throw new Error(`On this device this AI model works with up to ${Math.floor(limit / 60)} minutes. Trim the track first.`);
       if (cancel) throw new Error('Wait for the AI to finish, or cancel it.');
       if (!(await warn(model))) return null;
       const stop = () => { if (cancel) cancel(); };
@@ -376,6 +384,23 @@
     })) || {};
     const studioClean = (source, amount, ui) => studioJob('denoise', source, ui, (model) => cleanAudio(source, model, amount, ui.report));
 
+    // ---------------- For the tools in ai-lab.js ----------------
+    // One run of one model: warning, limits, progress in words and cancelling.
+    const WORDS = { transcribe: 'Listening to the words', notes: 'Listening to the notes', speak: 'Reading the text', room: 'Removing the echo', highs: 'Rebuilding the highs' };
+    const labJob = (task, seconds, ui, message, transfer) => job(task, seconds, ui, async (model) => {
+      let began = 0;
+      const result = await run({ ...message, type: task, modelId: model.id }, transfer || [], (progress) => {
+        const { done, count } = progress; const now = performance.now();
+        if (!done) began = now;
+        const slow = progress.backend === 'wasm' && model.gpu === 'optional' && model.heavy ? ' No graphics acceleration here, so this is slow.' : '';
+        const left = done && done < count ? `, ${formatWait((now - began) / 1000 / done * (count - done))}` : '';
+        ui.report(`${WORDS[task]}${left}.${slow}`, count ? done / count * 100 : 0, resources(progress), progress);
+      }, ui.report);
+      if (seconds) remember(model, result, seconds);
+      return { model, ...result };
+    });
+    const lab = { MODELS, chosen, check: checkSaved, choose: chooseModel, job: labJob, resample, note: (model) => (!model.files.length ? 'Nothing to download.' : isSaved(model) ? 'Saved on this device.' : `Downloads ${formatBytes(model.bytes)} the first time.`), parts: () => (live() ? split.parts.map((name) => ({ id: name, label: partLabel(name), audio: () => mixStems(split.source, split.stems, Object.fromEntries(split.parts.map((part) => [part, part === name ? 1 : 0]))) })) : []) };
+
     // Every model in one place: what is on this device, how much room it takes,
     // downloading ahead of time and deleting.
     async function manage() {
@@ -388,15 +413,21 @@
         const stored = Object.values(MODELS).filter(isSaved);
         $('managerTotal').textContent = stored.length ? `${formatBytes(stored.reduce((total, model) => total + model.bytes, 0))} of AI models on this device.` : 'No AI models on this device yet.';
         $('managerClearBtn').disabled = !stored.length || Boolean(busy);
-        list.replaceChildren(...Object.values(MODELS).map((model) => {
+        const items = [];
+        Object.entries(Models.TASKS).forEach(([task, title]) => { const head = document.createElement('h3'); head.textContent = title; items.push(head, ...Models.forTask(task).map((model) => {
           const item = document.createElement('div'); item.className = 'manager-item';
           const text = document.createElement('div');
           const name = document.createElement('strong'); name.textContent = model.name; name.translate = false;
           const level = document.createElement('small'); level.textContent = model.level;
           const what = document.createElement('p'); what.textContent = model.strengths;
           const facts = document.createElement('p'); facts.className = 'ai-note';
-          facts.textContent = !model.files.length ? '' : `${formatBytes(model.bytes)}. ${FITS[Models.fit(model, info)]}.`;
-          text.append(name, ' ', level, what, facts);
+          facts.textContent = `${model.files.length ? `${formatBytes(model.bytes)}. ` : 'Comes with the editor. '}${FITS[Models.fit(model, info)]}.`;
+          const more = document.createElement('details'); const label = document.createElement('summary'); label.textContent = 'Details';
+          const facts2 = document.createElement('dl');
+          row(facts2, 'Made by', model.author); row(facts2, 'Licence', model.licence); row(facts2, 'Version', version(model)); row(facts2, 'Recommended hardware', model.hardware); row(facts2, 'Memory (RAM)', model.ram); row(facts2, 'Runs on', RUNS[model.gpu]); row(facts2, 'Limits', model.limits); row(facts2, 'Measured', lastRun(model));
+          more.append(label, facts2);
+          if (model.heavy >= 2) { const warning = document.createElement('p'); warning.className = 'ai-note'; warning.textContent = 'Heavy: it can slow down or close the page on modest devices.'; more.append(warning); }
+          text.append(name, ' ', level, what, facts, more);
           item.append(text);
           if (model.files.length) {
             const button = document.createElement('button'); button.type = 'button'; button.className = 'compact-btn'; button.dataset.model = model.id;
@@ -405,7 +436,7 @@
             button.setAttribute('aria-label', `${button.textContent} ${model.name}`);
             button.addEventListener('click', async () => {
               if (busy === model.id) { if (cancel) cancel(); return; }
-              if (isSaved(model)) { try { const cache = await caches.open(CACHE); for (const file of model.files) await cache.delete(file.url); } catch (error) {} await checkSaved(); draw(); return; }
+              if (isSaved(model)) { try { const cache = await caches.open(CACHE); for (const file of filesOf(model)) await cache.delete(file.url); } catch (error) {} await checkSaved(); draw(); return; }
               if (cancel) { $('managerStatus').textContent = 'Wait for the AI to finish, or cancel it.'; return; }
               busy = model.id; draw();
               try { await run({ type: 'download', modelId: model.id }, [], () => {}, (words) => { $('managerStatus').textContent = words; }); $('managerStatus').textContent = 'Saved on this device.'; } catch (error) { $('managerStatus').textContent = error.cancelled ? '' : error.message; }
@@ -414,7 +445,8 @@
             item.append(button);
           }
           return item;
-        }));
+        })); });
+        list.replaceChildren(...items);
       };
       $('managerStatus').textContent = '';
       $('managerClearBtn').onclick = async () => { try { await caches.delete(CACHE); } catch (error) {} await checkSaved(); draw(); };
@@ -531,7 +563,8 @@
     return {
       refresh,
       load,
-      studio: { split: studioSplit, clean: studioClean, choose: chooseModel, manage, chosen },
+      lab,
+      studio: { split: studioSplit, clean: studioClean, choose: chooseModel, manage, chosen, lab },
       report: () => Object.values(MODELS).map((model) => ({ name: model.name, saved: isSaved(model), bytes: model.bytes })),
       // After a crash during AI work the next try starts from the recommended model.
       backToRecommended() { try { localStorage.removeItem(CHOICE_KEY); } catch (error) {} describeLines(); },

@@ -534,6 +534,8 @@
     Object.values(input.assets || {}).forEach((asset) => {
       if (!asset || !/^[\w-]{1,64}$/.test(asset.id) || !(asset.frames > 0)) return;
       project.assets[asset.id] = { ...asset, name: String(asset.name || 'Audio').slice(0, 200), frames: Math.round(asset.frames), channels: Math.round(clamp(asset.channels || 2, 1, 32)) };
+      const spoken = asset.transcript && Array.isArray(asset.transcript.words) ? asset.transcript.words.filter((word) => word && typeof word.t === 'string' && word.t && word.a >= 0 && word.b > word.a).map((word) => ({ t: word.t.slice(0, 200), a: word.a, b: word.b, ...(word.n ? { n: 1 } : {}) })) : [];
+      if (spoken.length) project.assets[asset.id].transcript = { language: /^[a-z]{2,3}$/.test(asset.transcript.language || '') ? asset.transcript.language : 'en', words: spoken }; else delete project.assets[asset.id].transcript;
     });
     const chain = (list) => (Array.isArray(list) ? list : []).filter((fx) => fx && typeof fx.type === 'string').map((fx) => ({ id: id(fx.id, 'f'), type: fx.type, enabled: fx.enabled !== false, params: fx.params && typeof fx.params === 'object' ? copy(fx.params) : {} }));
     const lanes = (value) => Object.fromEntries(Object.entries(value || {}).filter(([, lane]) => lane && Array.isArray(lane.points)).map(([key, lane]) => [key, { on: lane.on !== false, points: lane.points.filter((point) => point && Number.isFinite(point.t) && Number.isFinite(point.v)).map(({ t, v }) => ({ t: Math.max(0, Math.round(t)), v })).sort((a, b) => a.t - b.t) }]));
