@@ -193,7 +193,7 @@
   function describe(key) { note.textContent = `${translate(CLIPS[key].label)}. ${translate(CLIPS[key].note)}.`; }
 
   function play(key) {
-    start(key).then(() => describe(key)).catch(() => { note.textContent = 'The demo could not be loaded. Check your connection, or go straight to the studio.'; if (!voice) setPlaying(false); });
+    start(key).then(() => describe(key)).catch(() => { note.textContent = 'The demo could not be loaded. Check your connection, or go straight to the editor.'; if (!voice) setPlaying(false); });
   }
 
   playButton.addEventListener('click', () => { if (playing) pause(); else play(current); });
@@ -212,7 +212,7 @@
   // ---------------- Preset wall ----------------
   const wall = document.querySelector('.wall');
   const presetNote = document.getElementById('presetNote');
-  const defaultNote = 'Pick one and the studio opens with it already on.';
+  const defaultNote = 'Pick one and the editor opens with it already on.';
   const preview = (event) => {
     const link = event.target.closest && event.target.closest('a[data-colors]');
     if (!link) return;

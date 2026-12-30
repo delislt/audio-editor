@@ -314,6 +314,16 @@
   function setPlayIcon(playing) {
     Motion.swapIcon($('playIcons'), playing ? 'pause' : 'play');
     $('playBtn').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    $('navPlayBtn').setAttribute('aria-label', playing ? 'Pause' : 'Play'); Motion.swapIcon($('navPlayIcons'), playing ? 'pause' : 'play');
+  }
+
+  let playerInView = true;
+  function watchPlayer() {
+    if (!('IntersectionObserver' in window)) return;
+    new IntersectionObserver((entries) => {
+      playerInView = entries[entries.length - 1].isIntersecting || !state.workingBuffer;
+      if (playerInView && state.workingBuffer) updateProgress(engine.playing ? engine.currentOffset() : state.playhead);
+    }).observe(document.querySelector('.player-section'));
   }
 
   function playbackLoop() {
@@ -327,9 +337,8 @@
       const now = performance.now();
       if (now - lastDraw >= (Device.lite ? 80 : 32)) {
         lastDraw = now;
-        updateProgress(offset);
-        keepPlayheadVisible();
-        drawSpectrum(true);
+        // Nothing to draw while the player is scrolled out of view.
+        if (playerInView) { updateProgress(offset); keepPlayheadVisible(); drawSpectrum(true); } else state.playhead = Core.clamp(offset, 0, playbackDuration());
       }
       if (!state.loop && offset >= playbackDuration() - 0.01) {
         engine.stop();
@@ -1201,7 +1210,7 @@
     const id = ++analysisId;
     try {
       if (!analysisWorker) {
-        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-10', window.location.href));
+        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-20', window.location.href));
         analysisWorker.onerror = () => { analysisWorker = null; showAnalysis(null, null); };
         analysisWorker.onmessage = ({ data }) => {
           if (data.id !== analysisId) return;
@@ -1769,6 +1778,7 @@
 
   function bindPlayer() {
     $('playBtn').addEventListener('click', togglePlayback);
+    $('navPlayBtn').addEventListener('click', togglePlayback);
     $('stopBtn').addEventListener('click', () => { engine.stop(); setPlayIcon(false); updateProgress(0); });
     $('backBtn').addEventListener('click', () => seekTo(state.playhead - 10)); $('forwardBtn').addEventListener('click', () => seekTo(state.playhead + 10));
     const bar = $('progressBar');
@@ -1909,7 +1919,7 @@
   }
 
   function showMeter(meter) {
-    $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`;
+    if (playerInView) { $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`; }
     if (meter.clipping !== showMeter.clipping) {
       showMeter.clipping = meter.clipping;
       $('clipIndicator').textContent = meter.clipping ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', meter.clipping);
@@ -1930,6 +1940,7 @@
     canvas = $('waveform'); canvasContext = canvas.getContext('2d');
     engine = new EngineApi.AudioEngine({ onMeter: showMeter });
     engine.setEffectState(state.effects);
+    guard('Player', watchPlayer);
     guard('AI tools', () => { aiTools = createAiTools(); });
     if (!aiTools) aiTools = { refresh() {}, load() {}, backToRecommended() {} };
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
@@ -1962,13 +1973,18 @@
     reportCrash();
     offerRestore();
     guard('Tutorial', () => { Tour.init({ demo: loadDemoSong, hasSong: () => Boolean(state.workingBuffer), busy: () => isBusy() || Boolean(state.recorder && state.recorder.state === 'recording'), mode: savedMode, setMode: (mode) => setEditorMode(mode, true) }); });
-    // Back to where they were. Links with a preset always open Simple Mode.
+    // Back to where they were. Links with a preset always open Simple Mode,
+    // and links from the landing page say which one they want.
+    if (linkedMode) { history.replaceState(null, '', window.location.pathname + window.location.search); if (stored(ENVIRONMENT_KEY)) { try { localStorage.setItem(ENVIRONMENT_KEY, linkedMode); } catch (error) {} } }
     const start = () => guard('Tutorial', () => Tour.start());
-    if (savedMode() === 'studio' && !/[#&](?:use|preset)=/.test(firstHash)) setEditorMode('studio', false).then(start); else { document.documentElement.classList.remove('studio-wait'); start(); }
+    if (stored(ENVIRONMENT_KEY) === 'studio' && !/[#&](?:use|preset)=/.test(firstHash)) setEditorMode('studio', false).then(start); else { document.documentElement.classList.remove('studio-wait'); start(); }
   }
 
   const firstHash = window.location.hash || '';
-  function savedMode() { try { return localStorage.getItem(ENVIRONMENT_KEY) || ''; } catch (error) { return ''; } }
+  const linkedMode = (/[#&]mode=(simple|studio)\b/.exec(firstHash) || [])[1] || '';
+  function stored(key) { try { return localStorage.getItem(key) || ''; } catch (error) { return ''; } }
+  // On a first visit, the mode of the link is already picked in the welcome.
+  function savedMode() { return stored(ENVIRONMENT_KEY) || linkedMode; }
 
   document.addEventListener('DOMContentLoaded', initialize);
 })();

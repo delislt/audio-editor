@@ -327,7 +327,6 @@
 /* ---------------- Performance Mode ---------------- */
 .perf-lite .studio { --st-surface: var(--bg); --st-raised: var(--raised); }
 .perf-lite .studio * { transition: none; }
-.perf-lite .st-playhead { will-change: auto; }
 
 /* ---------------- Smaller screens ---------------- */
 .st-all-menus { display: none; }

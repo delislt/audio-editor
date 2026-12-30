@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
   <script src="theme.js?v=2"></script>
-  <script src="i18n.js?v=5"></script>
+  <script src="i18n.js?v=6"></script>
   <title>Audio Editor: slowed, 8D, reverb and more in your browser</title>
   <meta name="description" content="A free audio studio in your browser. Change speed and pitch, add reverb and 8D, cut, tag and export. Your files never leave your device.">
   <meta property="og:title" content="Audio Editor">
@@ -22,7 +22,7 @@
   <link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="landing.css?v=7">
+  <link rel="stylesheet" href="landing.css?v=8">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -30,10 +30,10 @@
 
   <header class="topbar glass" data-glass-refraction="18">
     <a class="brand" href="./" aria-label="Audio Editor"><svg width="34" height="34" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="13" fill="url(#logoFill)" fill-opacity=".14" stroke="url(#logoStroke)"/><path d="M11 27V17M17 32V12M23 28V16M29 34V10M35 25V19" stroke="url(#logoStroke)" stroke-width="3.25" stroke-linecap="round"/><defs><linearGradient id="logoFill" x1="6" y1="5" x2="39" y2="40"><stop stop-color="#8B5CF6"/><stop offset="1" stop-color="#22D3EE"/></linearGradient><linearGradient id="logoStroke" gradientUnits="userSpaceOnUse" x1="9" y1="10" x2="36" y2="34"><stop stop-color="#A78BFA"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs></svg><span>Audio Editor</span></a>
-    <nav aria-label="Page"><a href="#presets">Presets</a><a href="#functions">Functions</a><a href="#private">Privacy</a></nav>
+    <nav aria-label="Page"><a href="#presets">Presets</a><a href="#modes">Modes</a><a href="#functions">Functions</a><a href="#private">Privacy</a></nav>
     <button class="language" data-language-toggle type="button" translate="no"></button>
     <button class="theme" data-theme-toggle type="button" aria-label="Switch to light mode"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></svg></button>
-    <a class="enter" href="painel/">Enter the studio</a>
+    <a class="enter" href="painel/">Open the editor</a>
   </header>
 
   <main id="main">
@@ -41,7 +41,7 @@
       <h1 id="title">Hear your song in another room.</h1>
       <div class="hero-side">
         <p>A free audio studio that runs in your browser. Slow it down, drown it in reverb, cut it, export it. No account, and nothing to install.</p>
-        <a class="glass lg-button cta" data-glass-interactive data-glass-tint="#8b5cf6" href="painel/"><span>Enter the studio</span></a>
+        <a class="glass lg-button cta" data-glass-interactive data-glass-tint="#8b5cf6" href="painel/"><span>Open the editor</span></a>
       </div>
       <div class="player" role="group" aria-label="Preset demo">
         <button class="glass lg-button lg-icon play" data-glass-interactive data-glass-tint="#8b5cf6" id="play" type="button" aria-label="Play the demo" aria-pressed="false"><span class="play-icons"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.5h3v13h-3zM13.5 5.5h3v13h-3z"/></svg></span></button>
@@ -56,7 +56,7 @@
     <section class="presets" id="presets" aria-labelledby="presetsTitle">
       <div class="section-head">
         <h2 id="presetsTitle">Twenty-five ways to hear it</h2>
-        <p id="presetNote">Pick one and the studio opens with it already on.</p>
+        <p id="presetNote">Pick one and the editor opens with it already on.</p>
       </div>
       <ul class="wall">
           <li><a href="painel/#use=normal" data-colors="#8b5cf6,#22d3ee" data-note="Clean reference">Normal</a></li>
@@ -87,17 +87,38 @@
       </ul>
     </section>
 
+    <section class="modes" id="modes" aria-labelledby="modesTitle">
+      <div class="section-head">
+        <h2 id="modesTitle">One song or a whole session</h2>
+        <p>Two editors in one. Switch whenever you want: your projects stay where you left them.</p>
+      </div>
+      <div class="mode-pair">
+        <article class="mode">
+          <div class="scene" aria-hidden="true"><div class="scene-one"><div class="bars"><i style="--h:48%"></i><i style="--h:56%"></i><i style="--h:31%"></i><i style="--h:68%"></i><i style="--h:79%"></i><i style="--h:37%"></i><i style="--h:29%"></i><i style="--h:26%"></i><i style="--h:20%"></i><i style="--h:69%"></i><i style="--h:88%"></i><i style="--h:55%"></i><i style="--h:25%"></i><i style="--h:46%"></i><i style="--h:84%"></i><i style="--h:86%"></i><i style="--h:64%"></i><i style="--h:53%"></i><i style="--h:40%"></i><i style="--h:31%"></i><i style="--h:51%"></i><i style="--h:45%"></i><i style="--h:21%"></i><i style="--h:51%"></i><i style="--h:52%"></i><i style="--h:42%"></i><i style="--h:39%"></i><i style="--h:57%"></i><i style="--h:55%"></i><i style="--h:98%"></i><i style="--h:65%"></i><i style="--h:29%"></i><i style="--h:95%"></i><i style="--h:61%"></i></div><span class="one-head"></span><div class="one-knobs"><s></s><s></s><s></s></div></div></div>
+          <h3>Simple Mode</h3>
+          <p>One song and every tool close at hand. Light enough for a phone or an older computer.</p>
+          <a class="mode-link" href="painel/#mode=simple">Open Simple Mode</a>
+        </article>
+        <article class="mode">
+          <div class="scene" aria-hidden="true"><div class="scene-many"><div class="row"><b class="clip c1" style="--l:0%;--w:46%"><i style="--h:71%"></i><i style="--h:86%"></i><i style="--h:53%"></i><i style="--h:44%"></i><i style="--h:53%"></i><i style="--h:82%"></i><i style="--h:57%"></i><i style="--h:33%"></i><i style="--h:92%"></i><i style="--h:60%"></i><i style="--h:22%"></i><i style="--h:59%"></i><i style="--h:95%"></i><i style="--h:61%"></i><i style="--h:87%"></i><i style="--h:46%"></i><i style="--h:74%"></i><i style="--h:76%"></i><i style="--h:58%"></i><i style="--h:77%"></i></b><b class="clip c1" style="--l:52%;--w:48%"><i style="--h:79%"></i><i style="--h:42%"></i><i style="--h:51%"></i><i style="--h:61%"></i><i style="--h:55%"></i><i style="--h:27%"></i><i style="--h:32%"></i><i style="--h:27%"></i><i style="--h:81%"></i><i style="--h:57%"></i><i style="--h:88%"></i><i style="--h:90%"></i><i style="--h:82%"></i><i style="--h:65%"></i><i style="--h:40%"></i><i style="--h:47%"></i><i style="--h:30%"></i><i style="--h:74%"></i><i style="--h:47%"></i><i style="--h:78%"></i></b></div><div class="row"><b class="clip c2 late" style="--l:12%;--w:30%"><i style="--h:57%"></i><i style="--h:45%"></i><i style="--h:67%"></i><i style="--h:77%"></i><i style="--h:63%"></i><i style="--h:93%"></i><i style="--h:47%"></i><i style="--h:63%"></i><i style="--h:34%"></i><i style="--h:29%"></i><i style="--h:51%"></i><i style="--h:57%"></i><i style="--h:96%"></i><i style="--h:52%"></i></b><b class="clip c2" style="--l:58%;--w:26%"><i style="--h:37%"></i><i style="--h:64%"></i><i style="--h:44%"></i><i style="--h:59%"></i><i style="--h:80%"></i><i style="--h:25%"></i><i style="--h:27%"></i><i style="--h:67%"></i><i style="--h:32%"></i><i style="--h:58%"></i><i style="--h:63%"></i><i style="--h:24%"></i></b></div><div class="row"><b class="clip c3" style="--l:0%;--w:24%"><i style="--h:63%"></i><i style="--h:58%"></i><i style="--h:63%"></i><i style="--h:41%"></i><i style="--h:74%"></i><i style="--h:31%"></i><i style="--h:59%"></i><i style="--h:46%"></i><i style="--h:78%"></i><i style="--h:59%"></i><i style="--h:39%"></i></b><b class="clip c3" style="--l:30%;--w:24%"><i style="--h:54%"></i><i style="--h:70%"></i><i style="--h:42%"></i><i style="--h:64%"></i><i style="--h:95%"></i><i style="--h:23%"></i><i style="--h:68%"></i><i style="--h:27%"></i><i style="--h:80%"></i><i style="--h:43%"></i><i style="--h:68%"></i></b><b class="clip c3" style="--l:60%;--w:24%"><i style="--h:68%"></i><i style="--h:59%"></i><i style="--h:95%"></i><i style="--h:34%"></i><i style="--h:78%"></i><i style="--h:48%"></i><i style="--h:76%"></i><i style="--h:48%"></i><i style="--h:36%"></i><i style="--h:29%"></i><i style="--h:29%"></i></b></div><div class="row"><b class="clip c4" style="--l:36%;--w:64%"><i style="--h:29%"></i><i style="--h:43%"></i><i style="--h:41%"></i><i style="--h:27%"></i><i style="--h:91%"></i><i style="--h:84%"></i><i style="--h:96%"></i><i style="--h:53%"></i><i style="--h:63%"></i><i style="--h:26%"></i><i style="--h:37%"></i><i style="--h:89%"></i><i style="--h:59%"></i><i style="--h:74%"></i><i style="--h:47%"></i><i style="--h:83%"></i><i style="--h:47%"></i><i style="--h:52%"></i><i style="--h:78%"></i><i style="--h:74%"></i><i style="--h:84%"></i><i style="--h:26%"></i><i style="--h:50%"></i><i style="--h:75%"></i><i style="--h:78%"></i><i style="--h:53%"></i></b></div><span class="many-head"></span></div></div>
+          <h3>Studio Mode</h3>
+          <p>Many tracks on a timeline, with a mixer, effects for each clip, track or the whole mix, automation and recording. Made for computers.</p>
+          <a class="mode-link" href="painel/#mode=studio">Open Studio Mode</a>
+        </article>
+      </div>
+    </section>
+
     <section class="chain" id="functions" aria-labelledby="chainTitle">
       <div class="section-head">
         <h2 id="chainTitle">From file to finished</h2>
-        <p>Everything the studio does, in the order you would use it.</p>
+        <p>What the editor does to a song, in the order you would use it.</p>
       </div>
       <div class="stages">
         <span class="cable" aria-hidden="true"><i></i></span>
         <article class="stage" id="import">
           <div class="stage-copy">
             <h3>Bring it in</h3>
-            <p>Drop a file or hit record. The studio reads it on your device and tells you what it is working with.</p>
+            <p>Drop a file or hit record. The editor reads it on your device and tells you what it is working with.</p>
             <dl class="functions">
               <div><dt>Open a file</dt><dd>MP3, WAV, FLAC, M4A, AAC or OGG, with the tags and cover it already has.</dd></div>
               <div><dt>Record</dt><dd>Capture your microphone and start editing the take right away.</dd></div>
@@ -172,13 +193,13 @@
 
     <section class="last" aria-labelledby="lastTitle">
       <h2 id="lastTitle">Got a song in mind?</h2>
-      <a class="glass lg-button cta" data-glass-interactive data-glass-tint="#8b5cf6" href="painel/"><span>Enter the studio</span></a>
+      <a class="glass lg-button cta" data-glass-interactive data-glass-tint="#8b5cf6" href="painel/"><span>Open the editor</span></a>
     </section>
   </main>
 
   <footer><span>Audio Editor</span><span>Demo music: <a href="https://soundcloud.com/scandinavianz">Okie Dokie by Scandinavianz</a>, edited with the studio's presets</span><a href="https://github.com/delislt/audio-editor">Source on GitHub</a></footer>
 
   <script defer src="vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
-  <script defer src="landing.js?v=4"></script>
+  <script defer src="landing.js?v=5"></script>
 </body>
 </html>

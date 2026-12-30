@@ -4,7 +4,28 @@ Static, local-first audio editor for desktop and mobile browsers.
 
 Live site: https://delislt.github.io/audio-editor/
 
+## Two environments
+
+- **Simple Mode** edits one song at a time with every tool on one page. It is the default choice for phones and older computers and never downloads the studio's code.
+- **Studio Mode** is a multitrack editor for computers: timeline, mixer, effects rack, automation, analysis, clip editor and AI tools. It loads when it is opened.
+
+The first visit asks for the language, the environment and the look (full visuals or Performance Mode). Everything can be changed later, in any combination. Switching never closes a project: from the studio, a clip or a copy of the mix can be taken to Simple Mode, and the song of Simple Mode can be brought to the studio.
+
+### Studio Mode
+
+- Clips never change their files. Split, trim, move, copy, ripple, fades with four shapes, equal-power crossfades, gain, speed, pitch, time stretch, reverse, silence removal, normalise, lock, mute and colours, all with undo.
+- Snapping to grid, clips, markers and playhead; time or bars and beats; markers; loop region; minimap; metronome.
+- Effects on a clip, a track, a bus or the master: tone, five-band EQ with a graph, filters, vocal boost, compressor, limiter, noise gate, de-esser, echo, reverb, 8D orbit, stereo width, distortion, pitch and gain. The 25 presets work here too, and chains can be saved.
+- Mixer with peak and RMS meters, sends, buses, groups, master limiter, and LUFS, true peak and correlation (ITU-R BS.1770-4).
+- Automation of volume, pan and effect controls.
+- Recording onto tracks with latency correction, freeze, render to a new track, make one clip.
+- AI splitting puts each part on its own track, in time with the original; the parts add up to the original exactly.
+- Projects are saved on the device while you work, and as an `.aepj` file (a ZIP with `project.json` and the audio) that opens anywhere.
+- Export of the project, the selected time, the loop, a track with its group, every track, or clips, in every audio format and as video. Nothing is normalised unless asked.
+
 ## Features
+
+Both environments share the import and export formats, presets, AI models, themes and languages. The list below describes Simple Mode and the site.
 
 - Imports MP3, WAV, FLAC, M4A/AAC and OGG with drag and drop or a file picker.
 - Displays file name, duration, size and detected format.
@@ -19,7 +40,7 @@ Live site: https://delislt.github.io/audio-editor/
 - Versioned custom presets stored locally with save, apply, rename and delete actions.
 - Output metering with peak, RMS and clipping indication after the processing chain.
 - Full-track automatic clipping protection that adjusts processing gain only when necessary and enables a -1 dB limiter.
-- Persistent Simple and Studio layouts plus a compact workspace menu for navigating the editor panels.
+- A workspace menu for the editor panels; on a phone it sits at the bottom with a play button.
 - Offline export that uses the same effect graph as playback.
 - Loop playback of the selection (or the whole track), a live frequency spectrum, and automatic tempo (BPM) and key detection.
 - Make mono, plus mixing or inserting another audio file at the playhead with an adjustable level.
@@ -27,7 +48,7 @@ Live site: https://delislt.github.io/audio-editor/
 - Optional loudness matching on export (-14, -16 or -9 LUFS, BS.1770 integrated loudness) with a lookahead limiter at -1 dBFS.
 - MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
 - AI panel, on the device: split a song into parts to mute, solo, mix or save (experimental), and remove noise from voice recordings. The model is chosen by hand or recommended for the device, with a warning before heavy ones. Audio is never uploaded; each model is downloaded once.
-- Landing page at `/` with a playable preset demo; the editor lives at `/painel/`. `/painel/#use=<preset key>` opens it with a factory preset applied.
+- Landing page at `/` with a playable preset demo; the editor lives at `/painel/`. `/painel/#use=<preset key>` opens it with a factory preset applied, and `/painel/#mode=simple` or `#mode=studio` in that environment.
 - Preset search, and ten interface transitions in `motion.js` (edge glow, arc paths, squash and stretch, text morph, stagger, genie, icon swap, odometer, icon to search bar, ring to checkbox). Reduce Motion turns them off.
 - Metadata editor: title, artist, album, album artist, genre, year, track, comment and cover art, read from the imported file and written to MP3 (ID3v2.3), WAV (LIST/INFO and id3 chunks), FLAC, M4A and MP4 video exports.
 - Shareable preset links: the effect settings travel in the URL fragment and are validated before they are applied.
@@ -38,7 +59,9 @@ Live site: https://delislt.github.io/audio-editor/
 - The open project (original file, edits, settings, metadata) is saved in IndexedDB and offered again after a reload or a crash.
 - Exports are encoded in a Web Worker with real progress and a Cancel button.
 - Device detection from processor threads, memory and the graphics card name, with a Device power setting to correct it. It decides which AI models are recommended.
-- A first-visit question about Performance Mode and a short tutorial with balloons, replayable from Settings.
+- A first-visit dialog for language, environment and look, and a short tutorial with balloons, replayable from Settings.
+- An AI model manager (download, progress, delete) and a Diagnostics page with browser support, memory estimates and recent errors.
+- Works offline after the first visit (`sw.js`), and can be installed as an app. AI models work offline once downloaded.
 - English and Portuguese (Brazil), picked from the browser language. A choice in Settings or with the flag on the landing page is remembered. A new language is one file in `locales/` plus one line in `i18n.js`.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
 
@@ -53,6 +76,16 @@ Live site: https://delislt.github.io/audio-editor/
 The processing order is:
 
 `Source → Time/Pitch → Simple/Advanced EQ → Filters → Vocal processing → Stereo width/Pan → Distortion → Echo/Reverb → Gain → Compressor/Limiter → Meter → Monitor output`
+
+### Studio
+
+`Clip → fades → clip gain → clip effects → track gain → track effects → fader and its automation → pan → mute → sends and output → bus → master effects → master fader → limiter → meter → monitor`
+
+- `studio/model.js` is the project as plain data in whole frames at 48 kHz. Undo keeps text copies of it, never audio.
+- `studio/engine.js` builds one graph, `Mix`, for playback and for export, so both sound the same. Effects that answer late are measured and every other path waits for them.
+- `studio/assets.js` keeps one decoded copy of each file. Pitch, stretch and reverse are worked out in a worker (`dsp-worker.js`) and can be thrown away.
+- `studio/worklets.js` has the meters, recorder, compressor, gate, de-esser and pitch shift.
+- Rendering happens at 48 kHz and is converted to 44.1 kHz with a sinc filter in the worker.
 
 Player volume is monitor-only and is intentionally excluded from exports. Processing Gain is included.
 
@@ -114,7 +147,7 @@ npm run check
 ```
 
 - `npm test` runs `node --test tests/*.test.js`.
-- `npm run check` syntax-checks `script.js`, `audio-editor-core.js`, `audio-engine.js` and `export-engine.js`.
+- `npm run check` syntax-checks every JavaScript file of the site.
 - The test suite covers selection and waveform coordinates, buffer editing, sample-rate/channel-aware paste, fades, reverse, normalization, silence removal, bounded history, filenames, presets, dB conversions, export settings, DOM references and static dependency order.
 
 This repository does not currently define build, lint, formatting, type-check or end-to-end browser-test commands. It also has no checked-in GitHub Actions workflow.
@@ -134,6 +167,8 @@ For user-facing or audio changes, load an audio file in a desktop browser and ve
 | Ctrl/Cmd + C / X / V | Copy / Cut / Paste using the editor clipboard |
 | Delete / Backspace | Delete selection |
 
+The studio lists its own shortcuts under View, Keyboard shortcuts.
+
 Shortcuts are not intercepted while typing in an input, textarea or select.
 
 ## Browser notes
@@ -142,6 +177,16 @@ The app centralizes audio startup around the first user gesture, resumes the sha
 
 All the processing stays on the user's device. The editor reuses Web Audio channel storage for its data views, keeps history byte-bounded and renders only the visible slice of a zoomed waveform. Large files and long, high-quality exports still require browser memory proportional to decoded and rendered audio duration.
 
+
+### Limits worth knowing
+
+- Browsers may erase what a site saves, above all when space is short. Keep important projects as `.aepj` files.
+- Decoded audio takes about 23 MB of memory for each stereo minute at 48 kHz. Exporting needs about two more copies of the exported length for a moment; the studio warns first.
+- Changing the speed of a clip uses the browser's own interpolation; pitch and time stretch use a finer method.
+- A preset can sound up to about 3 dB different in the low end in the studio when it uses the compressor, because the studio's compressor behaves the same in every browser and the built-in one does not.
+- Buses feed the master, not other buses. There is no MIDI and no plug-in format such as VST.
+- Mel-Band RoFormer needs a graphics card and was only tested with a small stand-in model in automated runs.
+- The editor stays at `/painel/`: links and saved shortcuts already point there.
 
 ## Contributors
 

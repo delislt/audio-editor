@@ -41,7 +41,8 @@
       this.selection = new Set(); this.selectedTrack = 'master'; this.range = null; this.clipboard = null; this.dragged = null; this.recording = null;
       this.levels = new Map(); this.frames = []; this.recent = []; this.queue = Promise.resolve(); this.jobs = []; this.ai = { version: 0, running: null }; this.saved = new Set(); this.active = false;
       this.bank = new AssetBank({ context: () => this.engine.ctx || this.decoder(), load: (id) => Store.loadAsset(id), decode: (file) => this.decode(file), limit: () => Device.budgets.history, onChange: () => { this.timeline.redraw(); this.refreshPanel(); } });
-      this.engine = new Engine({ assets: this.bank, lite: () => Device.lite, onMeter: (id, data) => this.meter(id, data), onState: () => this.showPlaying(), onEnd: () => { this.engine.stop(0); this.engine.start = this.startedAt || 0; this.timeline.moveHead(true); } });
+      this.engine = new Engine({ assets: this.bank, lite: () => Device.lite, onMeter: (id, data) => this.meter(id, data), onState: () => { this.showPlaying(); if (this.wake) this.wake(); }, onEnd: () => { this.engine.stop(0); this.engine.start = this.startedAt || 0; this.timeline.moveHead(true); } });
+      this.touchedAt = 0; ['pointerdown', 'pointermove', 'keydown', 'wheel', 'input'].forEach((name) => root.addEventListener(name, () => { this.touchedAt = root.performance.now(); if (this.wake) this.wake(); }, { passive: true, capture: true }));
       this.build(); this.bindKeys(); this.commands();
       Device.onChange(() => { this.timeline.redraw(); });
       root.addEventListener('beforeunload', (event) => { if (this.dirty && this.active && this.hasContent) { this.saveNow(); event.preventDefault(); } });
@@ -133,7 +134,7 @@
       // closed it: then the project waits in the list.
       if (!this.entered) { this.entered = true; const last = read(LAST_KEY); if (last && !this.hasContent && !root.AudioEditorDevice.crashed && this.recent.some((item) => item.id === last && item.clips)) await this.openProject(last); }
     }
-    exit() { this.engine.stop(); this.engine.rest(); this.active = false; root.cancelAnimationFrame(this.loopFrame); this.node.hidden = true; document.body.classList.remove('studio-mode'); if (this.dirty) this.saveNow(); }
+    exit() { this.engine.stop(); this.engine.rest(); this.active = false; root.cancelAnimationFrame(this.loopFrame); root.clearTimeout(this.resting); this.resting = 0; this.node.hidden = true; document.body.classList.remove('studio-mode'); if (this.dirty) this.saveNow(); }
 
     async leave() {
       if (this.engine.recording) return;
@@ -151,15 +152,21 @@
     loop() {
       let last = 0;
       const step = (now) => {
-        this.loopFrame = root.requestAnimationFrame(step);
-        const gap = now - last; if (gap < (this.lite ? 60 : 15)) return; last = now;
+        const gap = now - last; if (gap < (this.lite ? 60 : 15)) { this.loopFrame = root.requestAnimationFrame(step); return; }
+        // Stopped, nothing falling on the meters and nobody touching anything:
+        // four looks a second are enough.
+        const quiet = !this.playing && !this.recording && !this.stale && !this.timeline.dirty && now - this.touchedAt > 1500;
+        this.asleep = quiet; this.resting = quiet || this.lite ? root.setTimeout(wake, quiet ? 250 : 50) : 0; if (!this.resting) this.loopFrame = root.requestAnimationFrame(step);
+        last = now;
         if (this.stale) { this.stale = false; this.refresh(); }
         this.levels.forEach((level) => { const drop = Math.min(100, gap) * 0.032; for (let i = 0; i < 2; i++) { level.shown[i] = Math.max(-90, level.shown[i] - drop); level.rmsShown[i] = Math.max(-90, level.rmsShown[i] - drop); } });
         this.frames.forEach((listener) => listener());
         this.timeline.meters(this.levels); this.showClock();
         const panel = this.view.bottom && !this.view.max && this.panels[this.view.bottom]; if (panel) panel.frame();
       };
-      root.cancelAnimationFrame(this.loopFrame); this.loopFrame = root.requestAnimationFrame(step);
+      const wake = () => { this.resting = 0; root.cancelAnimationFrame(this.loopFrame); this.loopFrame = root.requestAnimationFrame(step); };
+      this.wake = () => { if (this.resting && this.active && this.asleep) { root.clearTimeout(this.resting); wake(); } };
+      root.clearTimeout(this.resting); wake();
     }
     showClock() {
       const at = this.position(); const time = M.formatTime(at); const bars = M.formatBars(this.project, at); const [main, small] = this.view.musical ? [bars, time] : [time, bars];

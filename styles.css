@@ -3860,3 +3860,31 @@ html:not(.perf-lite) .tour-ring, html:not(.perf-lite) .tour-balloon { animation:
 .diagnostics dt { color: var(--text-muted); }
 .diagnostics dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .diagnostics dl { grid-template-columns: minmax(0, 1fr); gap: 1px; } .diagnostics dd { margin-bottom: 8px; } }
+
+/* ---------------- Simple Mode on a phone ----------------
+ * The section bar moves within reach of the thumb and gains a play button;
+ * a loaded song leaves more room for the tools. */
+.workspace-nav .nav-play { display: none; }
+.switch-field > .lg-switch { grid-column: auto; justify-self: end; }
+@media (max-width: 640px) {
+  .workspace-nav.glass { position: fixed; top: auto; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 30; width: auto; margin: 0; padding: 5px; justify-content: space-between; overflow: visible; }
+  .workspace-nav button { flex: 1 1 0; min-width: 0; min-height: 46px; padding-inline: 0; }
+  .workspace-nav button span:not(.icon-swap) { display: none; }
+  .workspace-nav button svg { width: 19px; height: 19px; }
+  .workspace-nav .nav-play { display: grid; flex: 0 0 46px; place-items: center; margin-right: 4px; background: color-mix(in srgb, var(--vibe-primary) 78%, #15111f); color: #fff; }
+  .workspace-nav .nav-play:hover { background: color-mix(in srgb, var(--vibe-primary) 78%, #15111f); color: #fff; }
+  .nav-play .icon-swap { display: grid; }
+  .editor-workspace { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .editor-panel { scroll-margin-top: 14px; }
+  .preset-toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  .control-field { gap: 5px; padding: 11px 14px; }
+  .file-metadata { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .file-metadata > div, .file-metadata > div:first-child { grid-column: span 2; padding: 8px 11px; }
+  .file-metadata > div:nth-child(n + 4) { grid-column: span 3; }
+  .upload-section.has-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 0; padding: 12px 12px 12px 20px; }
+  .upload-section.has-file .upload-icon-wrap { display: none; }
+  .upload-section.has-file .upload-copy { margin: 0; text-align: left; }
+  .upload-section.has-file h2 { margin: 0; font-size: 1rem; }
+  .upload-section.has-file .upload-btn { width: auto; margin: 0; }
+  .upload-section.has-file ~ .record-row .text-btn { display: none; }
+}

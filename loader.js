@@ -15,7 +15,7 @@
 
   // Everything only Studio Mode needs, in the order it depends on. Simple Mode
   // never downloads any of it.
-  const STUDIO_VERSION = '20261230-20';
+  const STUDIO_VERSION = '20261230-21';
   const STUDIO = ['icons', 'model', 'dsp', 'zip', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'studio'];
   let studio = null;
   function needStudio() {
@@ -59,6 +59,12 @@
     return pending[name];
   }
 
-  root.AudioEditorLoader = { need, needStudio, urls: (name) => LIBRARIES[name].urls.slice() };
+  // For an installed app: what loads on demand or inside workers. A test keeps
+  // these versions equal to the ones in use.
+  const INSIDE = ['encode-worker.js?v=20261230-20', 'limiter-worklet.js?v=20261230-10', 'studio/dsp-worker.js?v=20261230-21', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=7', 'locales/pt-BR.studio.js?v=1'];
+  const workerFiles = (inStudio) => INSIDE.filter((name) => inStudio || !name.includes('studio')).map(local);
+  const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
+
+  root.AudioEditorLoader = { need, needStudio, offlineFiles, workerFiles, urls: (name) => LIBRARIES[name].urls.slice() };
   if (typeof module === 'object' && module.exports) module.exports = root.AudioEditorLoader;
 })(typeof window !== 'undefined' ? window : globalThis);

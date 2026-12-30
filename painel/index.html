@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
   <script src="../theme.js?v=2"></script>
-  <script src="../device.js?v=4"></script>
-  <script src="../i18n.js?v=5"></script>
+  <script src="../device.js?v=5"></script>
+  <script src="../i18n.js?v=6"></script>
   <title>Dashboard - Audio Editor</title>
   <meta name="description" content="Edit, shape and export audio in your browser.">
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
@@ -18,7 +18,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261230-20">
+  <link rel="stylesheet" href="../styles.css?v=20261230-21">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -69,7 +69,7 @@
     <input class="file-input-native" type="file" id="fileInput" accept="audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/ogg,audio/x-m4a,audio/m4a,audio/mp4,audio/aac,audio/flac,audio/x-flac,audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1">
     <label class="upload-section glass-card" id="uploadSection" for="fileInput" role="button" tabindex="0">
       <div class="upload-glow" aria-hidden="true"></div><div class="upload-icon-wrap"><i data-lucide="arrow-up-from-line"></i></div>
-      <div class="upload-copy"><h2>Drop your track into the studio</h2><p class="upload-hint">Your audio never leaves this device.</p><p class="upload-formats">MP3, WAV, FLAC, M4A/AAC or OGG</p></div>
+      <div class="upload-copy"><h2>Drop your song here</h2><p class="upload-hint">Your audio never leaves this device.</p><p class="upload-formats">MP3, WAV, FLAC, M4A/AAC or OGG</p></div>
       <span class="upload-btn glass-btn glass" aria-hidden="true"><span>Choose audio</span><i data-lucide="arrow-up-right"></i></span>
     </label>
     <div class="record-row" id="recordRow">
@@ -130,6 +130,7 @@
 
       <nav class="workspace-nav glass" data-glass-refraction="18" aria-label="Editor sections">
         <span class="workspace-nav-label"><i data-lucide="panel-top"></i>Workspace</span>
+        <button class="nav-play" id="navPlayBtn" type="button" aria-label="Play"><span class="icon-swap" id="navPlayIcons" data-show="play"><i data-lucide="play"></i><i data-lucide="pause"></i></span></button>
         <button class="active" type="button" data-panel-target="basicPanel" aria-controls="basicPanel"><i data-lucide="sliders-horizontal"></i><span>Controls</span></button>
         <button class="studio-only-nav" type="button" data-panel-target="editPanel" aria-controls="editPanel"><i data-lucide="scissors"></i><span>Edit</span></button>
         <button type="button" data-panel-target="aiPanel" aria-controls="aiPanel"><i data-lucide="mic-vocal"></i><span>AI</span></button>
@@ -278,7 +279,7 @@
       <div class="setting"><div><label for="latencyInput">Recording delay</label><p>If recordings in the studio land late, write how many milliseconds to bring them forward. Negative values push them back.</p></div><input id="latencyInput" type="number" min="-500" max="500" step="1" value="0"></div>
       <div class="setting"><div><strong>AI models on this device</strong><p>Download them ahead of time, or free up space.</p></div><button class="compact-btn" id="managerBtn" type="button">Model manager</button></div>
       <div class="setting"><div><strong>Diagnostics</strong><p>What this browser supports, memory estimates and recent errors.</p></div><button class="compact-btn" id="diagnosticsBtn" type="button">Open</button></div>
-      <div class="setting"><div><strong>Tutorial</strong><p>Short tips that point at each part of the studio.</p></div><button class="compact-btn" id="tourBtn" type="button">See it again</button></div>
+      <div class="setting"><div><strong>Tutorial</strong><p>Short tips that point at each part of the editor.</p></div><button class="compact-btn" id="tourBtn" type="button">See it again</button></div>
       <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
     </form>
   </dialog>
@@ -343,18 +344,19 @@
 
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script defer data-manual src="../vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
-  <script defer src="../loader.js?v=2"></script>
+  <script defer src="../loader.js?v=3"></script>
   <script defer src="../icons.js?v=2"></script>
   <script defer src="../audio-editor-core.js?v=20261230-1"></script>
   <script defer src="../audio-engine.js?v=20261230-10"></script>
   <script defer src="../export-engine.js?v=20261230-20"></script>
   <script defer src="../project-store.js?v=1"></script>
   <script defer src="../motion.js?v=20261230-2"></script>
-  <script defer src="../settings.js?v=4"></script>
-  <script defer src="../tour.js?v=2"></script>
+  <script defer src="../settings.js?v=5"></script>
+  <script defer src="../tour.js?v=3"></script>
   <script defer src="../ai-models.js?v=5"></script>
-  <script defer src="../ai-tools.js?v=8"></script>
-  <script defer src="../script.js?v=20261230-20"></script>
+  <script defer src="../ai-tools.js?v=9"></script>
+  <script defer src="../offline.js?v=1"></script>
+  <script defer src="../script.js?v=20261230-21"></script>
 </body>
 </html>
 

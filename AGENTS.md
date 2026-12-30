@@ -23,13 +23,16 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
 - `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
 - `project-store.js`: IndexedDB autosave of the open project and the crash marker.
-- `tour.js`: first visit. Asks about Performance Mode once, then points balloons at the real controls (part one on entering, part two when a song is open). Settings can replay it.
+- `tour.js`: first visit. Asks for language, environment and look once, then, in Simple Mode, points balloons at the real controls (part one on entering, part two when a song is open). Settings can replay it.
 - `i18n.js`, `locales/`, `flags/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
-- `settings.js`: Settings and confirmation dialogs.
+- `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `zip.js`, `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
+- `locales/pt-BR.studio.js`: words only the studio uses.
+- `sw.js`, `offline.js`: offline use. Pages come from the network first; files with `?v=` are saved for good, so a changed file must always get a new version. A test checks that each file is asked for with a single version everywhere, including the lists in `loader.js`.
+- `settings.js`: Settings, confirmation and diagnostics dialogs.
 - `theme.js`: light/dark theme shared by both pages, loaded in `<head>` and saved in the browser.
 - `painel/index.html`: editor markup (served at `/painel/`, so its asset paths start with `../`), third-party script tags, and runtime load order.
 - `styles.css`: all application styling and responsive rules.
-- `script.js`: DOM coordination, editor state, waveform UI, presets, and user operations.
+- `script.js`: Simple Mode: DOM coordination, editor state, waveform UI, presets, and user operations. Also switches environments.
 - `audio-editor-core.js`: browser-independent editing, selection, history, filename, preset, and validation logic.
 - `audio-engine.js`: the shared real-time Tone.js/Web Audio processing graph and audio-session startup.
 - `motion.js`: interface transitions; helpers apply the final state first and only decorate it.
@@ -61,7 +64,7 @@ Do not open `index.html` only through a `file://` URL when validating changes; u
 ## Available verification
 
 - `npm test`: runs `node --test tests/*.test.js`.
-- `npm run check`: runs syntax checks for `script.js`, `audio-editor-core.js`, `audio-engine.js`, and `export-engine.js`.
+- `npm run check`: runs syntax checks for every JavaScript file of the site. Add new files to it.
 - Browser smoke test: load an audio file, exercise the affected controls, confirm playback, and export at least one affected format.
 
 There are currently no repository commands for build, lint, formatting, type checking, or end-to-end browser tests. Do not invent substitutes or report those checks as passing. There is also no checked-in GitHub Actions workflow; GitHub Pages configuration is external repository state.
@@ -69,6 +72,9 @@ There are currently no repository commands for build, lint, formatting, type che
 ## Architecture and invariants
 
 - Keep `originalBuffer` immutable. Destructive edits replace `workingBuffer`; effects remain non-destructive.
+- Simple Mode must not load anything from `studio/`.
+- In the studio, audio is never edited: clips point at files. Change projects only through `app.edit(label, change)`, so undo, saving and playback follow. Times are whole frames at 48 kHz.
+- `Mix` serves playback and export. A new studio effect declares its latency and tail in `fx.js`; check that a track and its inverse still cancel out.
 - Preserve the processing order documented in `README.md`.
 - Keep monitor volume out of exported audio. Processing Gain is included in exports.
 - Keep real-time playback and offline export on the shared processing graph. A new effect is incomplete until both paths behave consistently.
