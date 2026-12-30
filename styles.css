@@ -3777,6 +3777,7 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
 .ai-model .ai-note { flex-basis: 100%; margin: 0; }
 .ai-progress small { display: block; margin-top: 2px; color: var(--text-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .ai-progress small:empty { display: none; }
+#splitAgainBtn { margin-top: 10px; padding: 6px 0; font-size: .88rem; }
 .model-dialog { width: min(680px, calc(100vw - 24px)); }
 .model-device { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 14px 0 0; padding: 0; list-style: none; color: var(--text); font-size: .88rem; }
 .model-list { display: grid; margin-top: 14px; border-top: 1px solid var(--control-border); }

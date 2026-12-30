@@ -29,7 +29,7 @@
     },
     htdemucs: {
       task: 'split', level: 'Balanced', name: 'HTDemucs', author: 'Meta', licence: 'MIT',
-      files: [{ name: 'model', bytes: 172e6, sha256: 'e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077', url: `${HF}/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx` }],
+      files: [{ name: 'model', bytes: 180534758, sha256: 'e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077', url: `${HF}/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx` }],
       parts: ['vocals', 'drums', 'bass', 'other'], order: { drums: 0, bass: 1, other: 2, vocals: 3 }, gpu: 'optional', ram: 'About 1.5 GB', vram: 'About 1.5 GB', heavy: 1,
       quality: 'Good. Clean drums and bass, clear vocals.',
       speed: 'Medium with a graphics card, slow without one',

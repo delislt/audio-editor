@@ -58,7 +58,7 @@ Player volume is monitor-only and is intentionally excluded from exports. Proces
 | Level | Splitting | Parts | Download | Runs on |
 | --- | --- | --- | --- | --- |
 | Lightweight | [Spleeter](https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16) (Deezer, MIT) | 2 | 39 MB | CPU |
-| Balanced | [HTDemucs](https://huggingface.co/timcsy/demucs-web-onnx) (Meta, MIT) | 4 | 172 MB | GPU or CPU |
+| Balanced | [HTDemucs](https://huggingface.co/timcsy/demucs-web-onnx) (Meta, MIT) | 4 | 181 MB | GPU or CPU |
 | Advanced | [HTDemucs 6 parts](https://huggingface.co/yanivbl/stem-splitter-htdemucs-6s) (Meta, MIT) | 6 | 216 MB | GPU or CPU |
 | Professional | [Mel-Band RoFormer](https://huggingface.co/audiojs/mel-roformer) (Kimberley Jensen, MIT) | 2 | 464 MB | GPU only |
 

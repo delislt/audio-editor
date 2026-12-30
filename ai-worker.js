@@ -2,12 +2,13 @@
 // only moves between the page and this worker. Model files are the one thing
 // that comes from the network, once: they are checked before use and cached.
 // Stopping the worker gives all of its memory back.
-importScripts('ai-models.js?v=1', 'ai-dsp.js?v=1');
+importScripts('ai-models.js?v=2', 'ai-dsp.js?v=1');
 
 const { MODELS } = self.AudioEditorModels;
 const Dsp = self.AudioEditorDsp;
 const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODEL_CACHE = 'audio-editor-ai-v1';
+const PIECE = 32 * 1024 * 1024;
 
 const post = (type, detail, transfer) => self.postMessage({ type, ...detail }, transfer || []);
 
@@ -37,26 +38,42 @@ async function openCache() {
 async function loadFile(file, before, total) {
   const cache = await openCache();
   const saved = cache && await cache.match(file.url);
-  if (saved) { post('progress', { stage: 'loading' }); return new Uint8Array(await saved.arrayBuffer()); }
-  post('progress', { stage: 'download', loaded: before, total });
-  let response;
-  try { response = await fetch(file.url); } catch (error) { response = null; }
-  if (!response || !response.ok) throw new Error('The AI model could not be downloaded. Check your connection and try again.');
-  // Written straight into its final place: a large model never exists twice.
-  let bytes = new Uint8Array(Number(response.headers.get('Content-Length')) || file.bytes);
-  const reader = response.body.getReader();
+  if (saved) {
+    post('progress', { stage: 'loading' });
+    const bytes = new Uint8Array(await saved.arrayBuffer());
+    if (bytes.length === file.bytes) return bytes;
+    await cache.delete(file.url);
+  }
+  // Written straight into its final place, so a large model never exists twice,
+  // and asked for in pieces, so a dropped connection only repeats one of them.
+  const bytes = new Uint8Array(file.bytes);
   let loaded = 0;
   let reported = 0;
-  for (;;) {
-    let part;
-    try { part = await reader.read(); } catch (error) { throw new Error('The AI model download was interrupted. Try again.'); }
-    if (part.done) break;
-    if (loaded + part.value.length > bytes.length) { const larger = new Uint8Array(Math.max(loaded + part.value.length, Math.round(bytes.length * 1.2))); larger.set(bytes.subarray(0, loaded)); bytes = larger; }
-    bytes.set(part.value, loaded);
-    loaded += part.value.length;
-    if (loaded - reported > 1e6) { reported = loaded; post('progress', { stage: 'download', loaded: before + loaded, total: Math.max(total, before + loaded) }); }
+  let failures = 0;
+  post('progress', { stage: 'download', loaded: before, total });
+  while (loaded < bytes.length) {
+    const start = loaded;
+    try {
+      const response = await fetch(file.url, bytes.length > PIECE ? { headers: { Range: `bytes=${start}-${Math.min(start + PIECE, bytes.length) - 1}` } } : {});
+      if (!response.ok) throw new Error(String(response.status));
+      if (response.status !== 206) loaded = 0; // the server sent the whole file
+      const reader = response.body.getReader();
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        if (loaded + part.value.length > bytes.length) throw new Error('size');
+        bytes.set(part.value, loaded);
+        loaded += part.value.length;
+        if (Math.abs(loaded - reported) > 1e6) { reported = loaded; post('progress', { stage: 'download', loaded: before + loaded, total }); }
+      }
+      if (loaded <= start && start) throw new Error('empty');
+      failures = 0;
+    } catch (error) {
+      failures += 1;
+      if (failures > 3 || error.message === '404') throw new Error(loaded ? 'The AI model download was interrupted. Try again.' : 'The AI model could not be downloaded. Check your connection and try again.');
+      await new Promise((resolve) => self.setTimeout(resolve, 1000 * failures));
+    }
   }
-  if (loaded !== bytes.length) bytes = bytes.slice(0, loaded);
   post('progress', { stage: 'loading' });
   if (await digest(bytes) !== file.sha256) throw new Error('The AI model arrived damaged. Try again.');
   if (cache) {

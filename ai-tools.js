@@ -19,7 +19,7 @@
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=2', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=3', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -167,7 +167,8 @@
         const fit = Models.fit(model, info);
         const card = document.createElement('label'); card.className = 'model-card'; card.dataset.fit = fit;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'aiModel'; input.value = model.id; input.checked = model.id === current.id; input.disabled = fit === 'blocked';
-        const head = document.createElement('span'); head.className = 'model-head';
+        input.setAttribute('aria-labelledby', `model-${model.id}`);
+        const head = document.createElement('span'); head.className = 'model-head'; head.id = `model-${model.id}`;
         const name = document.createElement('strong'); name.textContent = model.name; name.translate = false;
         const level = document.createElement('small'); level.textContent = model.level;
         const badge = document.createElement('em'); badge.textContent = FITS[fit];
@@ -396,7 +397,18 @@
       host.download(mixStems(split.source, split.stems, only), partLabel(name).toLowerCase());
     }
 
+    // Back to the whole song, to split it again, maybe with another model.
+    function splitAgain() {
+      if (!live() || host.busy()) return;
+      clearTimeout(mixTimer);
+      if (host.data().stemMix.touched) host.replace(mixStems(split.source, split.stems, effectiveGains(freshRows(), split.parts)), false, undefined);
+      split = null;
+      refresh();
+      $('splitModelBtn').focus();
+    }
+
     $('splitBtn').addEventListener('click', splitSong);
+    $('splitAgainBtn').addEventListener('click', splitAgain);
     $('denoiseBtn').addEventListener('click', cleanVoice);
     $('splitModelBtn').addEventListener('click', () => chooseModel('split'));
     $('denoiseModelBtn').addEventListener('click', () => chooseModel('denoise'));

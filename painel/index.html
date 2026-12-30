@@ -17,7 +17,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261230-2">
+  <link rel="stylesheet" href="../styles.css?v=20261230-3">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -186,6 +186,7 @@
                 <div class="stem-row" data-stem="other"><strong>Everything else</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Everything else level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute everything else">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo everything else">Solo</button><button class="stem-save" type="button" aria-label="Save everything else as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
               </div>
               <p class="ai-note">The export uses the mix you hear. The save button on each part gives you that part alone, without effects.</p>
+              <button class="text-btn" id="splitAgainBtn" type="button">Split again or use another model</button>
             </div>
             <div class="ai-tool">
               <div><strong>Remove noise from a voice</strong><p>Cleans hiss, fans and street noise from a recording. Made for speech: it damages music.</p><p class="ai-model">AI model: <strong id="denoiseModelName" translate="no"></strong> <small id="denoiseModelLevel"></small> <button class="text-btn" id="denoiseModelBtn" type="button" aria-label="Change the AI model for removing noise">Change</button><span class="ai-note" id="denoiseModelNote"></span></p></div>
@@ -303,8 +304,8 @@
   <script defer src="../project-store.js?v=1"></script>
   <script defer src="../motion.js?v=20261230-1"></script>
   <script defer src="../settings.js?v=2"></script>
-  <script defer src="../ai-models.js?v=1"></script>
-  <script defer src="../ai-tools.js?v=3"></script>
+  <script defer src="../ai-models.js?v=2"></script>
+  <script defer src="../ai-tools.js?v=4"></script>
   <script defer src="../script.js?v=20261230-2"></script>
 </body>
 </html>
