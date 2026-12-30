@@ -1,137 +1,214 @@
 # HANDOFF
 
-Estado do projeto em 30/12/2026, até o commit `08c0c08`. Tudo está na `main` e publicado.
+Written on 2026-12-30 for a fresh session. Code state: commit `08c0c08` on `main` (later commits only touch this file). Everything is pushed and deployed. Read `AGENTS.md` (rules, file map) and `README.md` (features, architecture, limits) next; this file does not repeat them in full.
 
-- Site: https://delislt.github.io/audio-editor/
+Labels used here: **Verified** = run and observed. **Assumption** = reasoned, not observed.
+
+## 1. PROJECT OBJECTIVE
+
+### Main goal
+A professional audio editor that runs entirely in the browser, hosted as a static site.
+
+- Repo: `delislt/audio-editor`
+- Landing page: https://delislt.github.io/audio-editor/
 - Editor: https://delislt.github.io/audio-editor/painel/
-- Antes de mexer no código, leia `AGENTS.md` (regras e mapa dos arquivos) e `README.md` (recursos, arquitetura e limites).
 
-## 1. Objetivo
+Two environments:
+- **Simple Mode:** one song at a time, light, the default suggestion for phones and weak computers.
+- **Studio Mode:** multitrack editor (timeline, mixer, effects, automation, projects), aimed at computers.
 
-Transformar o Audio Editor em um editor com dois ambientes, sem perder a identidade visual (Liquid Glass, paleta, luzes de fundo, tipografia e temas):
+### Current task
+The "major rework" that created Studio Mode is delivered, and so are the fixes the user asked for afterwards. **No implementation task is open.** The expected outcome now is confirming the items in section 2 on real devices, then whatever the user chooses in section 6.
 
-- **Modo simples:** o editor de antes, uma música por vez. Só melhorias de desempenho, estabilidade e uso no celular, sem mudar radicalmente o layout.
-- **Modo estúdio:** editor multipista com linha do tempo, mixer, efeitos, automação, gravação e projetos. A mudança estrutural fica só aqui.
+### User requirements and constraints
+Workflow:
+- **Always commit, straight to `main`, and push. Never open a pull request.**
+- Reply in Portuguese (Brazil), short and direct. Admit errors plainly.
 
-Regras que valem sempre:
+Product:
+- Simple Mode stays an improved version of the editor the user already had. **Do not change its layout radically.** Structural changes belong in Studio Mode only.
+- Keep the visual identity: Liquid Glass, palette, lava-lamp background, preset colours, typography, logo, light and dark themes. No generic template look.
+- The landing page always shows the full look, never Performance Mode.
+- Performance Mode uses **solid colours, no Liquid Glass**, and never lowers export quality.
+- Studio Mode on a phone shows a warning but is not blocked.
+- English and Portuguese (Brazil). The browser language is picked automatically; flags of the UK and Brazil in the selector.
+- Any environment combines with any look, and switching never destroys a project.
+- Every slider moves finer while Shift is held.
 
-- Site estático no GitHub Pages, sem servidor e sem etapa de build. Nenhum áudio sai do aparelho, e a IA roda localmente.
-- Commit direto na `main`. **Não abrir pull request.**
-- O endereço do editor continua `/painel/`.
-- Idioma detectado pelo navegador, com inglês como reserva. Todo texto novo precisa de tradução em `locales/`.
-- A landing page fica sempre no visual completo.
-- Sem botões, modelos ou medições falsos.
+Integrity:
+- No fake buttons, models, metrics or test results. No performance promises that were not measured.
+- Only real published AI models, run locally, with a warning before heavy ones. Audio never leaves the device.
+- Do not remove features without a technical reason. No unexpected normalisation.
+- No backend: must keep working on GitHub Pages. The user dropped the idea of a paid SaaS version.
+- Virtual instruments, piano roll and MIDI are out of scope until the core is stable.
 
-## 2. O que já foi feito
+## 2. CURRENT STATE
 
-### Modo estúdio
-- Faixas, clipes não destrutivos, corte, fades, crossfade, encaixe, marcadores, repetição, minimapa, desfazer e refazer.
-- Mixer com medidores, LUFS, envios, bus, grupos e limitador do master.
-- Efeitos por clipe, faixa, bus e master. Os 25 presets funcionam aqui, e dá para salvar cadeias.
-- Automação, análise de áudio, editor de clipe e remoção de silêncio.
-- Gravação em faixa com ajuste de atraso, congelar, renderizar e juntar clipes.
-- IA: separação em faixas sincronizadas e remoção de ruído.
-- Projetos salvos no navegador e em arquivo `.aepj`.
-- Exportação de projeto, trecho, faixas e clipes em WAV, MP3, FLAC, M4A e MP4.
+### Completed
+- Studio Mode: timeline, clip editing, mixer, effects on clip/track/bus/master, automation, analysis, recording, freeze, projects (`.aepj`), AI splitting to tracks, multitrack export.
+- Simple Mode: phone toolbar at the bottom, less drawing while the player is off screen.
+- First visit setup, AI model manager, Diagnostics, offline use, landing page with both environments, translations.
+- Follow-up fixes listed in section 4.
 
-### Modo simples e site
-- Barra de ferramentas embaixo no celular, com botão de tocar.
-- O player não é redesenhado quando está fora da tela.
-- Primeira visita com idioma, ambiente e desempenho. Gerenciador de modelos de IA e diagnóstico nas Configurações.
-- Uso sem internet depois da primeira visita.
-- Landing page com os dois ambientes. Links `#mode=simple` e `#mode=studio`.
+### In progress
+Nothing. The working tree has no half-finished code.
 
-### Correções pedidas depois da reformulação
-- **Tom no estúdio:** muda na hora com um efeito rápido, e a versão fina entra depois. Só o último valor é processado.
-- **Nome do projeto:** Enter salva. O nome também pode ser editado no Inspetor, com o Master selecionado.
-- **Rack de efeitos:** barra horizontal, e cada cartão rola sozinho.
-- **Tela vazia:** os textos não se sobrepõem ao apagar as faixas.
-- **Modo desempenho:** cores sólidas, sem camadas do Liquid Glass.
-- **Shift ao arrastar uma barra:** movimento dez vezes mais fino, nos dois modos.
-- **Fundo no celular:** passa da tela em cima e embaixo (falta confirmar, ver seção 4).
+### Unfinished
+- Confirmation on real devices (below).
+- More AI features: only suggested to the user, **not approved and not started**.
 
-## 3. Arquivos modificados
+### Known bugs and unresolved issues
+No confirmed open bug. Open questions:
 
-Comparado com `beb6287`, a versão anterior à reformulação: 52 arquivos.
-
-### Novos
-
-| Arquivo | Função |
+| Item | Status |
 | --- | --- |
-| `studio/model.js` | Dados do projeto e todas as edições, sem áudio |
-| `studio/dsp.js`, `studio/dsp-worker.js` | Tom, duração, reamostragem e análises fora da página |
-| `studio/fx.js`, `studio/worklets.js` | Efeitos, medidores e gravador |
-| `studio/engine.js` | Reprodução e renderização com o mesmo grafo (`Mix`) |
-| `studio/assets.js` | Áudio decodificado e versões com outro tom ou duração |
-| `studio/store.js`, `studio/zip.js` | Projetos no navegador, `.aepj` e ZIP |
-| `studio/ui.js`, `studio/icons.js`, `studio/studio.css` | Componentes, ícones e estilo |
-| `studio/timeline.js`, `studio/panels.js` | Linha do tempo e painéis |
-| `studio/export.js`, `studio/studio.js` | Exportação e o aplicativo com os comandos |
-| `locales/pt-BR.studio.js` | Traduções usadas só no estúdio |
-| `fine-drag.js` | Controle fino com Shift |
-| `sw.js`, `offline.js` | Uso sem internet |
-| `tests/studio-model`, `studio-dsp`, `studio-assets`, `studio-app`, `offline`, `fine-drag` (`.test.js`) | Testes novos |
+| Background colours cut at the end of the page on phones | Fix is live. The cut was **never reproduced** in the emulator. The cause (address bar hiding) is an assumption. Waiting for the user. |
+| Real phone (touch, recording, low memory) | Not tested, only emulated |
+| Firefox | Not tested |
+| Safari | Only WebKitGTK on Linux was tested, not Safari on iPhone or Mac |
+| Mel-Band RoFormer with real weights on a graphics card | Not tested, only a small stand-in model |
+| Default recording latency with a real microphone | Not tested, only Chrome's fake device |
 
-### Alterados
+Accepted limits:
+- Browsers may erase saved projects; the `.aepj` file is the safe copy.
+- For a moment after a pitch change, the studio plays a fast, lower-quality shift until the fine version is ready.
+- A preset that uses the compressor can differ by up to about 3 dB in the lows between the two modes.
+- Shift does not cover EQ graph points or automation points.
+- A bus feeds the master only, not other buses. No MIDI, no VST.
+- Storage uses IndexedDB only, not OPFS.
 
-- **Editor:** `painel/index.html`, `script.js`, `styles.css`, `settings.js`, `tour.js`, `device.js`, `loader.js`, `icons.js`
-- **Áudio e exportação:** `audio-engine.js`, `export-engine.js`, `encode-worker.js`, `limiter-worklet.js`
-- **IA:** `ai-tools.js`, `ai-worker.js`
-- **Idiomas:** `i18n.js`, `locales/pt-BR.js`
-- **Landing page:** `index.html`, `landing.css`, `landing.js`
-- **Testes e documentação:** `tests/export`, `i18n`, `limiter`, `static-integration` (`.test.js`), `package.json`, `README.md`, `AGENTS.md`
+## 3. RELEVANT FILES
 
-## 4. Erros pendentes
+All paths are relative to the repository root.
 
-Não há falha conhecida nos testes: 127 passam e `npm run check` passa.
+### Site and Simple Mode
+| Path | Purpose |
+| --- | --- |
+| `index.html`, `landing.css`, `landing.js`, `demo/` | Landing page |
+| `painel/index.html` | Editor markup and script order (asset paths start with `../`) |
+| `script.js` | Simple Mode; switches environments; exposes `studioHost` |
+| `audio-editor-core.js` | Pure editing, selection, history, tempo and key logic |
+| `audio-engine.js` | Tone.js live graph |
+| `export-engine.js`, `encode-worker.js` | Rendering and encoding, shared by both modes |
+| `limiter-worklet.js` | "Clean bass" limiter |
+| `styles.css` | Editor styling, including `.ambient` and `html.perf-lite` |
+| `device.js` | Device tier and Performance Mode; removes the glass library's layers |
+| `settings.js`, `tour.js` | Settings, model manager, Diagnostics; first visit and tutorial |
+| `fine-drag.js` | Shift fine drag for every `input[type=range]` |
+| `project-store.js` | Simple Mode autosave |
+| `loader.js` | On-demand libraries, `STUDIO_VERSION`, `INSIDE` version list |
+| `sw.js`, `offline.js` | Offline use |
+| `i18n.js`, `locales/pt-BR.js`, `locales/pt-BR.studio.js` | Languages; English text is the key |
 
-### Falta confirmar
-- **Fundo cortado no fim da página, no celular.** A correção está no ar, mas o corte não foi reproduzido no simulador. A causa (barra de endereço que se esconde) é uma hipótese.
+### AI
+| Path | Purpose |
+| --- | --- |
+| `ai-models.js` | Catalogue: files pinned to a revision with SHA-256, needs, recommendation rules |
+| `ai-worker.js` | Downloads, checks, caches and runs models (WebGPU or WebAssembly) |
+| `ai-dsp.js` | Transforms around the models |
+| `ai-tools.js` | AI panel and part mixer |
 
-### Ainda não testado
-- Celular de verdade, com toque, gravação e pouca memória.
-- Firefox. Os testes foram no Chrome e no WebKitGTK, que é próximo do Safari, mas não é o Safari do iPhone.
-- Mel-Band RoFormer com o modelo real e placa de vídeo. Só rodou com um modelo reduzido.
-- O atraso padrão da gravação com microfone real.
+### Studio Mode (`studio/`)
+| Path | Purpose |
+| --- | --- |
+| `model.js` | Project data and every edit. Pure, runs in Node |
+| `dsp.js`, `dsp-worker.js` | Pitch, stretch, resampling, analysis in a worker |
+| `fx.js` | Effects, controls, latency and tail (`EFFECTS`, `delayOf`) |
+| `worklets.js` | Meters, recorder, compressor, gate, de-esser, pitch shift |
+| `engine.js` | `Mix` graph, live engine, offline `render` |
+| `assets.js` | Decoded audio and processed versions (`nearly`, `tune`, `prepare`) |
+| `store.js`, `zip.js` | IndexedDB projects and `.aepj` |
+| `timeline.js`, `panels.js`, `ui.js`, `icons.js`, `studio.css` | Interface |
+| `export.js`, `studio.js` | Export dialog; the app and its commands |
 
-### Limites conhecidos
-- O navegador pode apagar projetos salvos. O `.aepj` é a cópia segura.
-- Durante alguns segundos após mudar o tom, o som usa o efeito rápido, de qualidade menor.
-- Com o compressor, um preset pode soar até cerca de 3 dB diferente nos graves entre os dois modos.
-- Shift não vale para os pontos do equalizador e da automação.
-- Um bus não pode alimentar outro bus. Não há MIDI nem VST.
-- O Modo simples usa cerca de 2 a 3% mais memória do que antes da reformulação.
+### Other
+- `tests/`: Node tests. `tests/static-integration.test.js`, `offline.test.js` and `i18n.test.js` catch missing versions, ids and translations.
+- `vendor/`: third-party files. **Do not edit.**
 
-## 5. Próximos passos
+### Architecture decisions
+- Plain HTML, CSS and JavaScript. No build and no npm dependencies. Runtime libraries are pinned (table in `README.md`).
+- Simple Mode must never load `studio/`. Only `AudioEditorLoader.needStudio()` does.
+- Studio time is whole frames at 48 kHz. Clips point to files and never copy or change audio.
+- Change projects only through `app.edit(label, change)`, so undo, saving and playback follow.
+- One `Mix` graph serves playback and export. Effects declare latency, and the other paths wait for them.
+- `sw.js` keeps `?v=` files for good, so **a changed file without a new `?v=` never reaches returning visitors**.
+- `/painel/` stays as the address because links and saved shortcuts use it.
 
-1. **Confirmar o fundo no celular.** Abrir a landing page e o editor, recarregar e rolar até o fim. Se ainda cortar, anotar aparelho, navegador e print, e revisar `.ambient` em `styles.css` e `.lava` em `landing.css`.
-2. **Testar o RoFormer no PC com a RX 6600.** Configurações > Gerenciar modelos > baixar o Mel-Band RoFormer. Separar uma música curta e conferir tempo, memória e resultado. Se falhar, abrir Configurações > Diagnóstico > Copiar relatório.
-3. **Testar no Firefox e em um celular real:** importar, tocar, mudar o tom, gravar, exportar em MP3 e reabrir o projeto.
-4. **Decidir a próxima IA.** Nada foi iniciado e a escolha está em aberto. A recomendação é o Whisper:
-   1. Escolher um modelo com tempo por palavra e fixar versão e SHA-256 em `ai-models.js`.
-   2. Rodar no `ai-worker.js`, com WebGPU e WebAssembly como reserva.
-   3. Mostrar a transcrição com palavras clicáveis.
-   4. Adicionar o corte pelo texto e a legenda no vídeo MP4.
-   5. Traduzir os textos, criar testes e atualizar a documentação.
-   - Depois: Basic Pitch, que gera um arquivo `.mid`. O Dereverb usa licença GPL-3.0, então a licença precisa ser resolvida antes.
-5. **Opcional:** levar o Shift para os pontos do equalizador e da automação, em `studio/panels.js`.
+## 4. CHANGES MADE
 
-### Como verificar e publicar qualquer mudança
+### Implemented
+| Commit | Change |
+| --- | --- |
+| `757a15f` | Studio engine: project model, playback, export, effects, storage |
+| `d3b783c` | Studio Mode interface; environment choice on the first visit |
+| `eb006d0` | Landing page, phone layout, offline use, exact cuts, docs |
+| `35a8b2a` | Control names for screen readers, thin scrollbars |
+| `1442c76` | Studio: pitch, effects row scrolling, renaming, empty timeline |
+| `503ea63` | Performance Mode with solid colours |
+| `08c0c08` | Shift fine drag; background reaches past the screen on phones |
 
-1. Rodar o site local e testar no navegador:
+### Why
+- **Pitch:** a live shifter answers at once (`assets.nearly`). The fine version is worked out 220 ms after the control rests, and only the latest value is processed (`engine.tune`, `assets.tune`).
+- **Project name:** Enter saves it, and it can also be edited in the Inspector with the Master selected.
+- **Effects row:** it has a horizontal scrollbar and each card scrolls itself. The wheel scrolls the card under the pointer first, then the row. This is intended.
+- **Performance Mode:** the glass library drew its own layers over the CSS, so `device.js` destroys its instances.
+- **Shift drag:** `fine-drag.js` corrects the value in the capture phase, so no slider needs its own code.
+- **Phone background:** `.ambient` and `.lava` are 130lvh tall, starting at -15lvh.
 
-   ```sh
-   python3 -m http.server 4173
-   ```
+### Tests and results
+Run while writing this file, on the current code:
+- `npm test`: 127 passed, 0 failed. `npm run check`: passed.
+- Headless Chrome, local copy: editing suite passed; live playback against export, difference 0; every studio effect answered to its controls; pitch and renaming worked; Shift drag worked on horizontal and vertical sliders; Performance Mode left 0 glass layers in both modes; the studio opened and exported a WAV offline. No page errors.
 
-2. Aumentar o `?v=` de cada arquivo alterado em **todos** os lugares que o chamam. O `sw.js` guarda arquivos versionados, então sem isso o visitante continua com a versão antiga.
-   - Arquivos em `studio/`: aumentar `STUDIO_VERSION` em `loader.js` e a versão de `dsp.js` em `studio/dsp-worker.js`.
-   - Workers, worklets e traduções: atualizar também a lista `INSIDE` em `loader.js`.
-3. Rodar as verificações:
+Run earlier in the same session, not repeated:
+- Every export format including MP4 and the ZIP of tracks; `.aepj` save and open; project restored after a reload.
+- Split parts add up to the original exactly (difference 0), with a stand-in model.
+- WebKitGTK: opened, played and exported.
+- Live site in a cloud browser: the studio opened, the demo played, the project came back after a reload.
+- Performance against the version before the rework: Simple Mode has the same CPU use while playing, 2 to 3% more memory, and 4.5% CPU instead of 12% with the player off screen. Studio with 12 tracks and 28 effects used 13 to 15% CPU, and rendering 60 s took 20 to 25 s. These figures are from the cloud test machine, not a user's computer.
 
-   ```sh
-   npm test
-   npm run check
-   ```
+## 5. FAILED ATTEMPTS
 
-4. Fazer commit e push direto na `main`, esperar a publicação e conferir no site.
+Do not repeat these without new evidence.
+
+| Approach | What happened | Use instead |
+| --- | --- | --- |
+| Processing a full pitched version for every slider step | Steps queued up and the clip went silent; the user saw pitch as broken | Live shifter, then only the latest value |
+| Ending a clip's source exactly at its last frame | One extra sample played at cuts | Source duration half a sample short |
+| `DelayNode` with automatic channel count | The delay lost its tail when the input changed between mono and stereo | `FX.delayOf`, always stereo |
+| Hiding the glass in Performance Mode with CSS only | The library's `.lg-layers` stayed on top | `LiquidGlass.destroy` in `device.js` |
+| `aria-label` in CSS selectors | Broke in Portuguese, because labels are translated | Classes or data attributes |
+| First `<button>` of a dialog form as Cancel | Enter pressed Cancel and lost the new name | The confirm button must be the form's default |
+| Reproducing the cut background in phone emulation | Never appeared; the emulator has no moving address bar | A real phone |
+| Reaching the live site or AI model hosts from the sandbox shell | Refused by the network proxy (HTTP 403) | A browser tool for the live site; stand-in models for tests |
+
+## 6. NEXT STEPS
+
+### Resume here
+There is no code to finish. Start by asking the user whether the background still cuts at the end of the page on their phone. If a new request arrives first, do that instead.
+
+### Remaining tasks, in order
+1. **Phone background.** If it still cuts, get the phone model, browser and a screenshot. Check `.ambient` in `styles.css` and `.lava` in `landing.css`, and also whether the `html` and `body` background shows during overscroll.
+2. **Mel-Band RoFormer on the user's PC** (RX 6600, 16 GB of RAM). Settings, manage models, download it, split a short song. If it fails, ask for the report in Settings, Diagnostics.
+3. **Firefox and a real phone:** import, play, change pitch, record, export MP3, reopen the project.
+4. **Next AI feature, only if the user approves.** Whisper was recommended (transcription, captions in the MP4, cutting by text). The user has not answered.
+   - Pick a published ONNX model with word timing. Check its licence and pin the revision and SHA-256 in `ai-models.js`.
+   - Run it in `ai-worker.js`, WebGPU first and WebAssembly as the fallback.
+   - Build in this order: transcript with clickable words, cutting by text through `app.edit`, captions in the video export.
+   - Later ideas: Basic Pitch (`.mid` export), Kokoro (speech), FLowHigh (voice highs). Dereverb is GPL-3.0, so its licence must be settled first.
+5. **Optional:** Shift for EQ graph points (`studio/panels.js`) and automation points (`studio/timeline.js`).
+
+### Validating and publishing any change
+1. Run the site: `python3 -m http.server 4173`, then open `/` and `/painel/`.
+2. Raise the `?v=` of each changed file **everywhere it is requested**:
+   - Files in `studio/`: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`.
+   - Workers, worklets and locales: also the `INSIDE` list in `loader.js`, plus the file that loads them.
+   - A test fails if one file is requested with two versions, but not if you forget to raise it.
+3. New interface text: English in the code and its translation in `locales/`, in the same change. No accented characters in `painel/index.html`.
+4. New JavaScript file: add it to the `check` script in `package.json`.
+5. Run `npm test` and `npm run check`.
+6. Try it in a browser, in both modes. For audio changes, compare playback with the exported file. For interface changes, check phone width, both themes, both languages and Performance Mode.
+7. Update `README.md` and `AGENTS.md` if behaviour or structure changed.
+8. Commit to `main`, push, wait for the GitHub Pages deploy and check the live site.
+
+The browser test scripts used in this session were scratch files outside the repository and are probably gone in a new session. The Node tests in `tests/` are the only automated tests that stay. For browser checks, drive headless Chrome with `puppeteer-core`; `window.AudioEditorStudio.current` gives access to the open studio.
