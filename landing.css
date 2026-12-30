@@ -44,7 +44,10 @@ h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 .skip:focus { top: 16px; }
 
 /* Preset light */
-.lava { position: fixed; inset: -10vmax; z-index: -1; pointer-events: none; }
+/* Taller than the screen on both sides, so the light is not cut off when a phone
+ * hides its address bar or the page bounces at the end. */
+.lava { position: fixed; inset: -15vh -10vmax auto; height: 130vh; z-index: -1; pointer-events: none; }
+@supports (height: 1lvh) { .lava { top: -15lvh; height: 130lvh; } }
 .lava i { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(70px); opacity: .42; will-change: transform; animation: drift 38s ease-in-out infinite alternate; }
 .lava i:nth-child(1) { left: 0; top: -8%; background: var(--vibe-primary); }
 .lava i:nth-child(2) { left: 56%; top: 12%; background: var(--vibe-secondary); opacity: .34; animation-duration: 47s; animation-delay: -12s; animation-direction: alternate-reverse; }

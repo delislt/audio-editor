@@ -611,7 +611,7 @@
     // The time the selection covers, or the whole project.
     span() { if (this.range) return this.range; const clips = [...this.selection].map((id) => M.find(this.project, id)).filter(Boolean).map((found) => found.clip); if (clips.length) return { from: Math.min(...clips.map((clip) => clip.start)), to: Math.max(...clips.map(M.clipEnd)) }; return { from: 0, to: Math.max(RATE, M.projectEnd(this.project)) }; }
     run(id) { const command = this.list[id]; if (!command || (command.enabled && !command.enabled())) return; const done = command.run(); if (done && done.catch) done.catch((error) => this.fail(error)); }
-    shortcuts() { const rows = Object.values(this.list).filter((command) => command.key); return dialog({ title: 'Keyboard shortcuts', wide: true, body: el('div.st-keys', {}, rows.map((command) => el('div', {}, el('kbd', { text: command.key, translate: 'no' }), el('span', { text: command.label })))) }); }
+    shortcuts() { const rows = [{ key: 'Shift', label: 'Hold while dragging a slider for finer control' }, ...Object.values(this.list).filter((command) => command.key)]; return dialog({ title: 'Keyboard shortcuts', wide: true, body: el('div.st-keys', {}, rows.map((command) => el('div', {}, el('kbd', { text: command.key, translate: 'no' }), el('span', { text: command.label })))) }); }
 
     bindKeys() {
       const letters = { s: 'split', x: 'crossfade', l: 'loop', k: 'metronome', g: 'goto', m: 'addMarker', b: 'browser', i: 'inspector', p: 'bottom', f: 'maximize', z: 'fitSelection', n: 'snap', r: 'ripple', v: 'toolSelect', c: 'toolSplit', 0: 'fit', '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '?': 'shortcuts' };

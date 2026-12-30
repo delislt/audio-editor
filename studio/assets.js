@@ -7,7 +7,7 @@
   const M = root.StudioModel;
   const Dsp = root.StudioDsp;
   const base = document.currentScript.src;
-  const WORKER_URL = new URL('dsp-worker.js?v=20261230-25', base).href;
+  const WORKER_URL = new URL('dsp-worker.js?v=20261230-26', base).href;
   const BLOCK = 5 * M.RATE; // changed versions cover whole 5-second blocks
   const bytesOf = (buffer) => (buffer ? buffer.length * buffer.numberOfChannels * 4 : 0);
   const channelsOf = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));

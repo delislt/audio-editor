@@ -52,7 +52,7 @@ function texts(source) {
 test('every text of the studio has its own translation', () => {
   const words = new Set(['pt-BR.js', 'pt-BR.studio.js'].flatMap((name) => [...read(`locales/${name}`).matchAll(/'((?:[^'\\]|\\.)*)': '/g)].map((match) => match[1].replace(/\\'/g, "'"))));
   // Names of keys, file formats and code, not text for people.
-  const code = /^(?:[A-Z]$|Shift .*|Arrow\w+|Home|Enter|Escape|Tab|Backspace|Ctrl|FX|LIM|RIFF|WAVE|Okie Dokie.*|QuotaExceededError|Left|Right|Preset|\{0\}.*|Audio Editor)$/;
+  const code = /^(?:[A-Z]$|Shift .*|Arrow\w+|Home|Enter|Escape|Tab|Backspace|Ctrl|FX|LIM|RIFF|WAVE|Okie Dokie.*|QuotaExceededError|Left|Right|Preset|Shift|\{0\}.*|Audio Editor)$/;
   const seen = STUDIO.flatMap((name) => texts(read(`studio/${name}`))).map((text) => text.trim().replace(/\s+/g, ' ')).filter((text) => /^[A-Z][A-Za-z0-9]*[a-z]/.test(text) && !/[<>]/.test(text) && !code.test(text));
   assert.ok(seen.length > 400, `only ${seen.length} texts were found`);
   I18n.useForTests('pt-BR');

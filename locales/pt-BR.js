@@ -17,6 +17,7 @@
   'Space to play': 'Espaço para tocar',
   'Space': 'Espaço', 'Play / Pause': 'Tocar / Pausar', 'Back / forward 10s': 'Voltar / avançar 10 s',
   'Undo': 'Desfazer', 'Redo': 'Refazer', 'Copy / Cut / Paste': 'Copiar / Cortar / Colar',
+  'Hold while dragging a slider for finer control': 'Segure ao arrastar uma barra para ter controle mais fino',
   'Delete': 'Excluir', 'Delete selection': 'Excluir seleção',
   'Processing audio...': 'Processando o áudio...',
   'Cancel': 'Cancelar', 'Cancelling...': 'Cancelando...', 'Continue': 'Continuar', 'Done': 'Pronto',

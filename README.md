@@ -161,6 +161,7 @@ For user-facing or audio changes, load an audio file in a desktop browser and ve
 | Shortcut | Action |
 | --- | --- |
 | Space | Play / Pause |
+| Shift, while dragging a slider | Moves it ten times finer |
 | J / L | Back / Forward 10 seconds |
 | Ctrl/Cmd + Z | Undo |
 | Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y | Redo |

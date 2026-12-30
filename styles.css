@@ -3290,7 +3290,10 @@ select,
 @property --vibe-secondary { syntax: '<color>'; inherits: true; initial-value: #22d3ee; }
 :root { transition: --vibe-primary 1.2s ease, --vibe-secondary 1.2s ease; }
 
-.ambient { background: var(--bg); }
+/* Taller than the screen on both sides: when a phone hides its address bar, or
+ * the page bounces at the end, there is still light behind it. */
+.ambient { inset: -15vh 0 auto; height: 130vh; background: var(--bg); }
+@supports (height: 1lvh) { .ambient { top: -15lvh; height: 130lvh; } }
 .lava { position: absolute; inset: -10vmax; }
 .lava-blob {
   position: absolute;
