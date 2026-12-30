@@ -251,9 +251,12 @@
 
   // ---- Mel-Band RoFormer: the vocal spectrum straight from the song's ----
   const ROFORMER = { n: 2048, hop: 441, segment: 352800, frames: 801, bins: 1025 };
+  // The room remover is the same kind of network with other sizes, for one channel
+  // at a time: its two halves of the spectrum are the left and the right one.
+  const ROOM = { n: 2048, hop: 512, segment: 384000, frames: 751, bins: 1025 };
 
-  function roformerInput(left, right, spec) {
-    const { n, hop, frames, bins } = ROFORMER;
+  function roformerInput(left, right, spec, sizes) {
+    const { n, hop, frames, bins } = sizes || ROFORMER;
     const size = bins * frames;
     const length = left.length;
     for (let f = 0; f < frames; f++) {
@@ -265,19 +268,19 @@
     }
   }
 
-  function roformerWave(spec, left, right) {
-    const { n, hop, frames, bins, segment } = ROFORMER;
+  function roformerWave(spec, left, right, sizes) {
+    const { n, hop, frames, bins, segment } = sizes || ROFORMER;
     const size = bins * frames;
     left.fill(0); right.fill(0);
     for (let f = 0; f < frames; f++) {
       backwardPair(n, (k, bin) => { const o = k * frames + f; bin[0] = spec[o]; bin[1] = spec[size + o]; bin[2] = spec[size * 2 + o]; bin[3] = spec[size * 3 + o]; }, left, right, f * hop - n / 2);
     }
-    if (!roformerWave.window) roformerWave.window = envelope(n, hop, frames, -n / 2, segment);
+    if (roformerWave.hop !== hop) { roformerWave.window = envelope(n, hop, frames, -n / 2, segment); roformerWave.hop = hop; }
     for (let i = 0; i < segment; i++) { const w = roformerWave.window[i]; left[i] /= w; right[i] /= w; }
   }
 
-  async function roformer({ left, right }, infer, onProgress) {
-    const { segment, frames, bins } = ROFORMER;
+  async function roformer({ left, right }, infer, onProgress, sizes) {
+    const { segment, frames, bins } = sizes || ROFORMER;
     const step = segment / 2;
     const fade = segment / 10;
     const length = left.length;
@@ -301,8 +304,8 @@
         const from = i < inside || mirror ? reflect(at, length) : -1;
         inLeft[i] = from < 0 ? 0 : left[from]; inRight[i] = from < 0 ? 0 : right[from];
       }
-      roformerInput(inLeft, inRight, spec);
-      roformerWave(await infer(spec), waveLeft, waveRight);
+      roformerInput(inLeft, inRight, spec, sizes);
+      roformerWave(await infer(spec), waveLeft, waveRight, sizes);
       out.add(start, segment, (i) => Math.max(1e-6, Math.min(index > 0 ? Math.min(1, i / (fade - 1)) : 1, index < starts.length - 1 ? Math.min(1, (segment - 1 - i) / (fade - 1)) : 1)), 0, waveLeft, waveRight);
       onProgress(index + 1, starts.length);
     }
@@ -310,5 +313,5 @@
     return { vocals };
   }
 
-  return { forwardPair, backwardPair, envelope, reflect, Stitcher, SPLEETER, DEMUCS, ROFORMER, spleeter, demucs, demucsWave, roformer };
+  return { forwardPair, backwardPair, envelope, reflect, Stitcher, SPLEETER, DEMUCS, ROFORMER, ROOM, spleeter, demucs, demucsWave, roformer };
 });
