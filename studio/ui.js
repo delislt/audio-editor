@@ -150,7 +150,12 @@
     const node = el(`dialog.app-dialog.st-dialog${options.wide ? '.wide' : ''}`, { 'aria-label': options.title }, el('form', { method: 'dialog' }, el('h2', { text: options.title }), options.text ? el('p', { text: options.text }) : null, options.body, actions));
     document.body.append(node);
     node.addEventListener('click', (event) => { if (event.target === node) node.close(''); });
-    node.addEventListener('keydown', (event) => event.stopPropagation());
+    node.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      // Enter in a field means the main button; the browser would press the
+      // first one, which is Cancel.
+      if (event.key === 'Enter' && !event.isComposing && event.target.matches('input:not([type="checkbox"])')) { const main = actions.querySelector('.dialog-primary'); if (main) { event.preventDefault(); event.target.blur(); main.click(); } }
+    });
     node.showModal();
     const focus = node.querySelector('[autofocus]') || node.querySelector('.dialog-primary'); if (focus) { focus.focus(); if (focus.select) focus.select(); }
     const done = new Promise((resolve) => node.addEventListener('close', () => { node.remove(); resolve(node.returnValue); }, { once: true }));

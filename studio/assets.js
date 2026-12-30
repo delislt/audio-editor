@@ -7,7 +7,7 @@
   const M = root.StudioModel;
   const Dsp = root.StudioDsp;
   const base = document.currentScript.src;
-  const WORKER_URL = new URL('dsp-worker.js?v=20261230-22', base).href;
+  const WORKER_URL = new URL('dsp-worker.js?v=20261230-24', base).href;
   const BLOCK = 5 * M.RATE; // changed versions cover whole 5-second blocks
   const bytesOf = (buffer) => (buffer ? buffer.length * buffer.numberOfChannels * 4 : 0);
   const channelsOf = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
@@ -40,7 +40,7 @@
 
   class AssetBank {
     // options: { context(), load(assetId) -> File, decode(file) -> AudioBuffer, limit(), onChange(assetId) }
-    constructor(options) { this.options = options; this.items = new Map(); this.versions = []; this.workshop = new Workshop(); this.tick = 0; }
+    constructor(options) { this.options = options; this.items = new Map(); this.versions = []; this.workshop = new Workshop(); this.tuner = new Workshop(); this.line = []; this.tick = 0; }
 
     get(id) { return this.items.get(id) || null; }
     buffer(id) { const item = this.items.get(id); return item ? item.buffer : null; }
@@ -87,11 +87,12 @@
     drop(id) { this.items.delete(id); this.versions = this.versions.filter((version) => version.assetId !== id); }
     // Frees everything the project and its undo steps no longer mention.
     keep(ids) { [...this.items.keys()].forEach((id) => { if (!ids.has(id)) this.drop(id); }); }
-    clear() { this.items.clear(); this.versions = []; this.workshop.close(); }
+    clear() { this.items.clear(); this.versions = []; this.line = []; this.workshop.close(); this.tuner.close(); }
 
     // ---------------- Pitch, stretch and reverse ----------------
+    semitones(clip) { return Math.round((clip.pitch + clip.fineTune / 100) * 100) / 100; }
     recipe(clip) {
-      const semitones = Math.round((clip.pitch + clip.fineTune / 100) * 100) / 100;
+      const semitones = this.semitones(clip);
       if (!semitones && Math.abs(clip.stretch - 1) < 1e-6 && !clip.reverse) return null;
       return { semitones, stretch: clip.stretch, reverse: clip.reverse, key: `${clip.assetId}|${semitones}|${clip.stretch.toFixed(5)}|${clip.reverse ? 1 : 0}` };
     }
@@ -116,9 +117,47 @@
       return { buffer: version.buffer, offset: Math.max(0, from) / M.RATE * recipe.stretch, rate: clip.speed };
     }
 
+    // What can already sound for a clip that is still being worked out: a version
+    // that only differs in pitch, and how many semitones are missing.
+    nearly(clip) {
+      const item = this.items.get(clip.assetId); const recipe = this.recipe(clip);
+      if (!item || !item.buffer || !recipe) return null;
+      if (Math.abs(clip.stretch - 1) < 1e-6 && !clip.reverse) return { buffer: item.buffer, offset: clip.offset / M.RATE, rate: clip.speed, missing: recipe.semitones };
+      const end = `|${clip.stretch.toFixed(5)}|${clip.reverse ? 1 : 0}`; const from = clip.offset; const to = clip.offset + M.sourceLength(clip);
+      const version = this.versions.find((other) => other.buffer && other.assetId === clip.assetId && other.key.endsWith(end) && other.from <= from + 1 && other.to >= to - 1);
+      if (!version) return null;
+      const start = clip.reverse ? version.to - to : from - version.from;
+      return { buffer: version.buffer, offset: Math.max(0, start) / M.RATE * clip.stretch, rate: clip.speed, missing: Math.round((recipe.semitones - version.semitones) * 100) / 100 };
+    }
+
     pending(clip) { const recipe = this.recipe(clip); return Boolean(recipe && !this.version(clip, recipe)); }
 
-    prepare(clip, onProgress) {
+    // For playing: one version at a time, and only the latest one asked for a
+    // clip. Moving a slider must not leave a queue of versions nobody wants.
+    tune(clip) {
+      if (!this.pending(clip)) return Promise.resolve();
+      const { key } = this.recipe(clip);
+      const old = this.line.find((job) => job.id === clip.id);
+      if (old && old.key === key) return old.promise;
+      if (old) this.stopTuning(old);
+      const job = { id: clip.id, key, clip: M.copy(clip) };
+      job.promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; }); job.promise.catch(() => {});
+      this.line.push(job); this.tuneNext();
+      return job.promise;
+    }
+    stopTuning(job) {
+      this.line = this.line.filter((other) => other !== job);
+      if (this.tuning === job) this.tuner.close();
+      job.reject(Object.assign(new Error('Stopped.'), { stopped: true }));
+    }
+    tuneNext() {
+      if (this.tuning || !this.line.length) return;
+      const job = this.tuning = this.line[0];
+      const done = (settle) => (value) => { this.line = this.line.filter((other) => other !== job); this.tuning = null; settle(value); this.tuneNext(); };
+      this.prepare(job.clip, null, this.tuner).then(done(job.resolve), done(job.reject));
+    }
+
+    prepare(clip, onProgress, workshop) {
       const recipe = this.recipe(clip);
       const item = this.items.get(clip.assetId);
       if (!recipe || !item || !item.buffer) return Promise.resolve();
@@ -126,14 +165,14 @@
       const total = Math.round(item.buffer.duration * M.RATE);
       const from = Math.max(0, Math.floor((clip.offset - M.RATE / 4) / BLOCK) * BLOCK);
       const to = Math.min(total, Math.ceil((clip.offset + M.sourceLength(clip) + M.RATE / 4) / BLOCK) * BLOCK);
-      const same = this.versions.find((version) => version.key === recipe.key && version.from <= from && version.to >= to);
+      const same = this.versions.find((version) => version.key === recipe.key && version.from <= from && version.to >= to && (version.buffer || workshop || !version.live));
       if (same) return same.promise;
       const rate = item.buffer.sampleRate;
       const first = Math.round(from / M.RATE * rate);
       const last = Math.min(item.buffer.length, Math.round(to / M.RATE * rate));
       const channels = channelsOf(item.buffer).map((channel) => channel.slice(first, last));
-      const version = { key: recipe.key, assetId: clip.assetId, from, to, buffer: null, used: ++this.tick };
-      version.promise = this.workshop.run('process', { channels, options: { semitones: recipe.semitones, stretch: recipe.stretch, reverse: recipe.reverse, sampleRate: rate } }, channels.map((channel) => channel.buffer), onProgress)
+      const version = { key: recipe.key, semitones: recipe.semitones, live: Boolean(workshop), assetId: clip.assetId, from, to, buffer: null, used: ++this.tick };
+      version.promise = (workshop || this.workshop).run('process', { channels, options: { semitones: recipe.semitones, stretch: recipe.stretch, reverse: recipe.reverse, sampleRate: rate } }, channels.map((channel) => channel.buffer), onProgress)
         .then((result) => {
           const buffer = this.options.context().createBuffer(result.channels.length, result.channels[0].length, rate);
           result.channels.forEach((channel, c) => buffer.copyToChannel(channel, c));

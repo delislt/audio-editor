@@ -3,7 +3,7 @@
 // Português (Brasil), words only the studio uses. The rest is in pt-BR.js.
 (typeof window !== 'undefined' ? window : globalThis).AudioEditorI18n.add('pt-BR', {
   // ---- Top bar and menus ----
-  'Untitled project': 'Projeto sem nome', 'Rename project': 'Renomear projeto', 'Menu': 'Menu', 'Menus': 'Menus', 'File': 'Arquivo', 'View': 'Ver', 'Close': 'Fechar',
+  'Untitled project': 'Projeto sem nome', 'Rename project': 'Renomear projeto', 'Project name': 'Nome do projeto', 'Menu': 'Menu', 'Menus': 'Menus', 'File': 'Arquivo', 'View': 'Ver', 'Close': 'Fechar',
   'New project': 'Novo projeto', 'Open project file (.aepj)': 'Abrir arquivo de projeto (.aepj)', 'Save as': 'Salvar como', 'Save project file (.aepj)': 'Salvar arquivo de projeto (.aepj)', 'Tags and cover': 'Dados e capa', 'Tags': 'Dados',
   'Undo: {0}': 'Desfazer: {0}', 'Redo: {0}': 'Refazer: {0}', 'Undone': 'Desfeito', 'Redone': 'Refeito',
   'Paste and push the rest': 'Colar e empurrar o resto', 'Duplicate': 'Duplicar', 'Delete and close the gap': 'Excluir e fechar o espaço', 'Select all': 'Selecionar tudo',

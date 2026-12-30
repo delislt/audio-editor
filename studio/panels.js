@@ -11,6 +11,8 @@
   const { RATE } = M;
   const db = (value) => (value <= -60 ? '-\u221E dB' : `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`);
   const meterDb = (value) => (Number.isFinite(value) && value > -90 ? value.toFixed(1) : '-\u221E');
+  // A plain mouse wheel also moves a row that only goes sideways.
+  const sideways = (event) => { const row = event.currentTarget; const card = event.target.closest('.st-card') || row; if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || (event.deltaY > 0 ? card.scrollTop + card.clientHeight < card.scrollHeight - 2 : card.scrollTop > 0) || row.scrollWidth <= row.clientWidth) return; event.preventDefault(); row.scrollLeft += event.deltaY; };
   const pan = (value) => (Math.round(value) === 0 ? 'Center' : `${Math.abs(Math.round(value))}% ${value < 0 ? 'Left' : 'Right'}`);
   const CURVES = [['smooth', 'Smooth'], ['linear', 'Straight'], ['slow', 'Slow start'], ['fast', 'Fast start']];
 
@@ -158,9 +160,13 @@
       ];
     }
 
+    projectName() {
+      const { app } = this; const name = field({ label: 'Project name', hideLabel: true, value: app.project.name, maxlength: 80, onCommit: (value) => { if (value.trim()) app.edit('Rename project', (project) => { project.name = value.trim(); }); else name.set(app.project.name); } });
+      return name;
+    }
     master() {
       const { app } = this; const get = () => app.project.master; const set = (label, change, key) => app.edit(label, (project) => change(project.master, project), key);
-      return [this.title('Master', el('strong', { text: app.project.name, translate: 'no' })),
+      return [this.title('Master', this.projectName()),
         this.section('Levels', true, this.slide('Volume', { min: -60, max: 12, step: 0.1, reset: 0, format: db }, () => get().volume, (value) => app.setFader('master', value)), this.bind(toggle('Master limiter', (on) => set('Master limiter', (master) => { master.limiter.enabled = on; })), () => get().limiter.enabled), this.slide('Ceiling', { min: -12, max: 0, step: 0.1, reset: -1, format: db }, () => get().limiter.ceiling, (value) => set('Limiter ceiling', (master) => { master.limiter.ceiling = value; }, 'ceiling')), el('p.st-hint', { text: 'The limiter keeps the mix from clipping. It does nothing while the mix stays under the ceiling.' })),
         this.section('Master effects', true, this.rack()),
         this.section('Whole project', false, this.slide('Speed of the project', { min: 0.25, max: 4, log: true, step: 0.01, reset: 1, format: (v) => `${v.toFixed(2)}x` }, () => app.project.speed || 1, (value) => app.setProjectSpeed(value)), el('div.st-row', {}, button('Tags and cover', () => app.run('metadata'), { icon: 'tag' })))];
@@ -207,7 +213,7 @@
       const where = { clip: 'Clip effects', track: 'Track effects', master: 'Master effects' }[owner.kind];
       const head = el('div.st-rack-head', {}, el('strong', { text: where }), el('span', { text: owner.name, translate: owner.kind === 'master' ? undefined : 'no' }), button('Add effect', (event) => app.effectMenu(event.currentTarget), { icon: 'plus' }), button('Preset', (event) => app.presetMenu(event.currentTarget), { icon: 'sparkles' }), button('Chains', (event) => app.chainMenu(event.currentTarget), { icon: 'layers' }));
       if (owner.item.frozen) return [head, el('p.st-hint', { text: 'This track is frozen. Unfreeze it to change its clips and effects.' })];
-      return [head, owner.item.fx.length ? el('div.st-rack', {}, owner.item.fx.map((fx, index) => this.card(fx, index, owner.item.fx.length))) : el('p.st-hint', { text: 'No effects yet. Add one, or apply a preset. The sound goes through them from left to right.' })];
+      return [head, owner.item.fx.length ? el('div.st-rack', { tabIndex: 0, role: 'group', 'aria-label': where, onwheel: sideways }, owner.item.fx.map((fx, index) => this.card(fx, index, owner.item.fx.length))) : el('p.st-hint', { text: 'No effects yet. Add one, or apply a preset. The sound goes through them from left to right.' })];
     }
     read(id) { const item = this.app.owner().item.fx.find((fx) => fx.id === id); return item ? { ...item, params: FX.sanitize(item.type, item.params) } : null; }
 

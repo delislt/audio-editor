@@ -41,7 +41,7 @@
       this.selection = new Set(); this.selectedTrack = 'master'; this.range = null; this.clipboard = null; this.dragged = null; this.recording = null;
       this.levels = new Map(); this.frames = []; this.recent = []; this.queue = Promise.resolve(); this.jobs = []; this.ai = { version: 0, running: null }; this.saved = new Set(); this.active = false;
       this.bank = new AssetBank({ context: () => this.engine.ctx || this.decoder(), load: (id) => Store.loadAsset(id), decode: (file) => this.decode(file), limit: () => Device.budgets.history, onChange: () => { this.timeline.redraw(); this.refreshPanel(); } });
-      this.engine = new Engine({ assets: this.bank, lite: () => Device.lite, onMeter: (id, data) => this.meter(id, data), onState: () => { this.showPlaying(); if (this.wake) this.wake(); }, onEnd: () => { this.engine.stop(0); this.engine.start = this.startedAt || 0; this.timeline.moveHead(true); } });
+      this.engine = new Engine({ assets: this.bank, lite: () => Device.lite, onMeter: (id, data) => this.meter(id, data), onProblem: (error) => this.fail(error), onState: () => { this.showPlaying(); if (this.wake) this.wake(); }, onEnd: () => { this.engine.stop(0); this.engine.start = this.startedAt || 0; this.timeline.moveHead(true); } });
       this.touchedAt = 0; ['pointerdown', 'pointermove', 'keydown', 'wheel', 'input'].forEach((name) => root.addEventListener(name, () => { this.touchedAt = root.performance.now(); if (this.wake) this.wake(); }, { passive: true, capture: true }));
       this.build(); this.bindKeys(); this.commands();
       Device.onChange(() => { this.timeline.redraw(); });
@@ -119,7 +119,7 @@
       const song = this.host.simpleSong(); const { empty } = this.timeline;
       empty.replaceChildren(icon('audio-waveform'), el('h2', { text: 'Drop your audio here' }), el('p', { text: 'Several files at once, on as many tracks as you need. Your audio never leaves this device.' }),
         el('div.st-row', {}, el('button.st-primary', { text: 'Choose audio', onclick: () => this.run('import') }), song ? Ui.button(`Bring ${song.name} from Simple Mode`, () => this.bringSong()) : null, Ui.button('Try it with a demo', () => this.demo()), Ui.button('Record', () => this.run('record'), { icon: 'mic' })),
-        this.recent.filter((item) => item.id !== this.project.id && item.clips).length ? el('div.st-recent', {}, el('h3', { text: 'Continue a project' }), this.recent.filter((item) => item.id !== this.project.id && item.clips).slice(0, 4).map((item) => el('button', { onclick: () => this.openProject(item.id) }, el('strong', { text: item.name, translate: 'no' }), el('small', { text: `${new Date(item.savedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, translate: 'no' })))) : '');
+        !this.project.tracks.length && !Object.keys(this.project.assets).length && this.recent.filter((item) => item.id !== this.project.id && item.clips).length ? el('div.st-recent', {}, el('h3', { text: 'Continue a project' }), this.recent.filter((item) => item.id !== this.project.id && item.clips).slice(0, 4).map((item) => el('button', { onclick: () => this.openProject(item.id) }, el('strong', { text: item.name, translate: 'no' }), el('small', { text: `${new Date(item.savedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, translate: 'no' })))) : '');
     }
 
     // ------------------------------------------------------------------
@@ -244,6 +244,7 @@
     }
 
     refresh() {
+      const bare = !this.project.tracks.length && !Object.keys(this.project.assets).length; if (bare !== this.bare) { this.bare = bare; this.fillEmpty(); }
       if (!this.active || !this.timeline) return;
       const { project } = this; if (this.nameButton.textContent !== project.name) this.nameButton.textContent = project.name;
       document.title = `${project.name} - Audio Editor`; this.undoButton.disabled = !this.history.past.length; this.redoButton.disabled = !this.history.future.length;

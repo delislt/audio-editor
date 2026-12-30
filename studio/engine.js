@@ -121,7 +121,7 @@
 
     // What decides when and how clips are played. Values that can change live
     // (gain, effect settings) are left out.
-    static score(track) { return JSON.stringify([track.frozen, track.clips.map((clip) => [clip.id, clip.assetId, clip.start, clip.offset, clip.length, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.pitch, clip.fineTune, clip.stretch, clip.reverse, clip.muted, FX.shape(clip.fx)])]); }
+    static score(track) { return JSON.stringify([track.frozen, track.clips.map((clip) => [clip.id, clip.assetId, clip.start, clip.offset, clip.length, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.stretch, clip.reverse, clip.muted, FX.shape(clip.fx)])]); }
 
     // New values for nodes that already exist.
     update(project, now) {
@@ -220,9 +220,12 @@
     // Plays the part of a clip between two timeline frames, starting at `when`.
     startClip(track, clip, from, to, when) {
       if (clip.muted) return null;
-      const sound = this.options.assets.playable(clip);
+      const { assets } = this.options; const { ctx } = this;
+      // While the fine version of a new pitch is being made, the quick shifter
+      // stands in for it, so a clip never goes quiet.
+      let sound = assets.playable(clip); let shift = null;
+      if (!sound && this.options.live && this.env.worklets) { sound = assets.nearly(clip); if (sound) { const { build, latency } = FX.EFFECTS.pitch; shift = build(ctx, { semitones: sound.missing }); when = Math.max(ctx.currentTime, when - latency); } }
       if (!sound) return null;
-      const { ctx } = this;
       const strip = this.strips.get(track.id);
       const length = (to - from) / RATE;
       const into = from - clip.start;
@@ -231,7 +234,7 @@
       const level = ctx.createGain(); level.gain.value = M.dbToGain(clip.gain);
       const fx = FX.build(ctx, clip.fx, { ...this.env, seconds: from / RATE });
       fx.restart(when, from / RATE);
-      source.connect(shape).connect(level).connect(fx.input);
+      source.connect(shape); if (shift) shape.connect(shift.input); (shift ? shift.output : shape).connect(level).connect(fx.input);
       const wait = strip.clipLatency - fx.latency;
       let last = fx.output; let delay = null;
       if (wait > 1e-6) { delay = FX.delayOf(ctx, 1, wait); last = last.connect(delay); }
@@ -240,7 +243,7 @@
       // Half a sample short: a length that lands a hair after its last sample
       // plays one more, on top of the next clip, and a cut would click.
       source.start(when, sound.offset + into / RATE * sound.rate, Math.max(0.5, to - from - 0.5) / RATE * sound.rate);
-      const voice = { clip, trackId: track.id, source, level, shape, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
+      const voice = { clip, trackId: track.id, source, level, shape, shift, semitones: assets.semitones(clip), base: shift ? assets.semitones(clip) - sound.missing : 0, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
       this.voices.add(voice);
       return voice;
     }
@@ -262,15 +265,16 @@
     end(voice) {
       this.voices.delete(voice);
       try { voice.source.disconnect(); } catch (error) {}
-      voice.shape.disconnect(); voice.level.disconnect(); voice.fx.dispose(); if (voice.delay) voice.delay.disconnect();
+      voice.shape.disconnect(); voice.level.disconnect(); voice.fx.dispose(); if (voice.shift) { voice.shift.dispose(); voice.shift.output.disconnect(); } if (voice.delay) voice.delay.disconnect();
     }
 
     // Ends the clips of some tracks (or all) with a short fade. Echo and reverb
     // ring out by themselves.
-    silence(trackIds) {
+    silence(trackIds, clipIds) {
       const now = this.ctx.currentTime;
       this.voices.forEach((voice) => {
         if (trackIds && !trackIds.includes(voice.trackId)) return;
+        if (clipIds && !clipIds.has(voice.clip.id)) return;
         if (voice.stopped) return;
         voice.stopped = true;
         voice.level.gain.cancelScheduledValues(now); voice.level.gain.setTargetAtTime(0, now, 0.003);
@@ -366,7 +370,7 @@
   class Engine {
     // options: { assets, onMeter(id, data), onState(), onClip, lite() }
     constructor(options) {
-      this.options = options; this.assets = options.assets; this.playing = false; this.start = 0; this.segments = []; this.volume = 1; this.metronome = false; this.timer = 0; this.recording = null;
+      this.options = options; this.assets = options.assets; this.playing = false; this.start = 0; this.segments = []; this.volume = 1; this.metronome = false; this.timer = 0; this.recording = null; this.tunes = new Map();
     }
 
     // 48 kHz whenever the browser allows it, so clips play sample for sample.
@@ -459,7 +463,7 @@
           if (when > horizon) return;
           // Late, because it was moved or has just been made: join in now.
           if (when < now + 0.01) { from += Math.ceil((now + 0.015 - when) * RATE); when = segment.at + (from - segment.from) / RATE; if (to - from < 1) { segment.played.add(clip.id); return; } }
-          if (this.assets.pending(clip)) { this.assets.prepare(clip).then(() => this.tick(), () => {}); return; }
+          if (this.assets.pending(clip)) { this.tune(clip.id); if (!this.mix.env.worklets || !this.assets.nearly(clip)) return; }
           if (!this.assets.buffer(clip.assetId)) return;
           this.mix.startClip(track, clip, from, to, when);
           segment.played.add(clip.id);
@@ -503,6 +507,31 @@
       return position;
     }
 
+    // Works out the fine version of a clip once its controls rest for a moment,
+    // then changes over to it.
+    tune(id) {
+      const find = () => { const found = M.find(this.project, id); return found && found.clip; };
+      const clip = find(); if (!clip) return;
+      const recipe = this.assets.recipe(clip); const key = recipe ? recipe.key : ''; const old = this.tunes.get(id);
+      if (old && old.key === key) return;
+      if (old) clearTimeout(old.timer);
+      const job = { key }; this.tunes.set(id, job);
+      const over = () => { if (this.tunes.get(id) === job) this.tunes.delete(id); };
+      job.timer = setTimeout(() => {
+        const now = find(); if (!now) { over(); return; }
+        this.assets.tune(now).then(() => { over(); this.restart(new Set([id]), true); }, (error) => { over(); if (error && error.stopped) return; this.options.onProblem(error); });
+      }, 220);
+    }
+
+    // Starts clips again from where they are.
+    restart(ids, onlyShifted) {
+      if (!this.playing || !this.mix) return;
+      if (onlyShifted && ![...this.mix.voices].some((voice) => ids.has(voice.clip.id) && voice.shift && !voice.stopped)) { this.tick(); return; }
+      this.mix.silence(null, ids);
+      this.segments.forEach((segment) => ids.forEach((id) => segment.played.delete(id)));
+      this.tick();
+    }
+
     // Called after every edit. Only what changed is touched.
     sync(project) {
       this.project = project;
@@ -517,6 +546,16 @@
       this.mix.update(project);
       if (!this.playing) { this.scores = Object.fromEntries(project.tracks.map((track) => [track.id, Mix.score(track)])); return; }
       const now = this.ctx.currentTime;
+      // A new pitch: the shifter follows the slider; without one, the clip
+      // starts again with it.
+      const again = new Set();
+      this.mix.voices.forEach((voice) => {
+        const found = M.find(project, voice.clip.id); if (!found || voice.stopped) return;
+        const wanted = this.assets.semitones(found.clip); if (wanted === voice.semitones) return;
+        voice.semitones = wanted; if (voice.shift) voice.shift.set({ semitones: wanted - voice.base }); else again.add(voice.clip.id);
+        this.tune(voice.clip.id);
+      });
+      if (again.size) { this.mix.silence(null, again); this.segments.forEach((segment) => again.forEach((id) => segment.played.delete(id))); }
       const changed = project.tracks.filter((track) => this.scores[track.id] !== Mix.score(track));
       changed.forEach((track) => { this.scores[track.id] = Mix.score(track); });
       if (changed.length) {
