@@ -55,11 +55,11 @@
     const node = el('dialog.app-dialog.lab', { 'aria-label': title });
     const close = el('button.lab-close', { onclick: () => node.close(), 'aria-label': 'Close', title: 'Close' }, icon('x'));
     const body = el('div.lab-body');
-    node.append(el('header.lab-head', {}, el('div', {}, el('h2', { text: title }), text ? el('p', { text }) : null), close), body);
+    node.append(el('header.lab-head', {}, el('div', {}, el('h2', { text: title, tabIndex: -1 }), text ? el('p', { text }) : null), close), body);
     document.body.append(node);
     // The editor behind has its own shortcuts.
     node.addEventListener('keydown', (event) => event.stopPropagation());
-    node.showModal();
+    node.showModal(); node.querySelector('h2').focus(); // not on Close, and no keyboard on phones
     const closed = new Promise((resolve) => node.addEventListener('close', () => { node.remove(); open = null; resolve(); }, { once: true }));
     open = { node, body, closed, message(words, kind) { status.textContent = words || ''; status.dataset.kind = kind || ''; } };
     const status = el('p.lab-status', { role: 'status' }); node.append(status);
@@ -162,7 +162,7 @@
       result.hidden = !words.length; run.setLabel(words.length ? 'Transcribe again' : 'Transcribe'); about.textContent = stage.about();
       const code = data ? data.language : 'en'; text.lang = code;
       text.replaceChildren(...T.lines(words).map(([from, to]) => {
-        const line = el('p', { translate: 'no' }, el('button.lab-time', { text: clock(words[from].a), 'aria-label': `Play from ${clock(words[from].a)}`, onclick: (event) => { event.stopPropagation(); stage.seek(words[from].a); stage.play(); } }));
+        const line = el('p', { translate: 'no' }, el('button.lab-time', { text: clock(words[from].a), 'aria-label': translate(`Play from ${clock(words[from].a)}`), onclick: (event) => { event.stopPropagation(); stage.seek(words[from].a); stage.play(); } }));
         for (let i = from; i < to; i++) { const span = el('span', { text: i === from ? words[i].t.trimStart() : words[i].t, 'data-i': i }); spans[i] = span; line.append(span); }
         return line;
       }));

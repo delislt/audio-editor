@@ -193,7 +193,7 @@
     if (code === 'en') return Promise.resolve();
     return Promise.all([...packs].filter((name) => !packed.has(`${code}.${name}`)).map((name) => new Promise((resolve) => {
       const script = document.createElement('script');
-      script.src = new URL(`locales/${code}.${name}.js?v=3`, base).href;
+      script.src = new URL(`locales/${code}.${name}.js?v=4`, base).href;
       script.onload = () => { packed.add(`${code}.${name}`); if (language === code) { compile(dictionaries[code]); render(document); } resolve(); };
       script.onerror = () => { script.remove(); resolve(); };
       document.head.appendChild(script);

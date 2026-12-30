@@ -75,7 +75,7 @@
       tempo: () => app.project.bpm, beats: () => app.project.beatsPerBar || 4,
       places: () => [['track', 'Add to the timeline']],
       async addSpeech(sound, place, title) {
-        const at = Math.round(app.position()); const buffer = this.toBuffer(sound);
+        const channels = await app.host.ai.lab.resample(sound.channels, sound.sampleRate, RATE); const at = Math.round(app.position()); const buffer = this.toBuffer({ channels, sampleRate: RATE });
         const ids = app.edit('Add narration', (project) => { const asset = app.addAsset(buffer, { name: title, kind: 'recording' }); const track = app.freeTrack(project, root.AudioEditorI18n.t('Narration'), at, asset.frames); const clip = M.createClip(asset, at); track.clips.push(clip); M.sortClips(track); return [clip.id]; });
         app.selectClips(ids || []); return Boolean(ids);
       },

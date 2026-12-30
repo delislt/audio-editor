@@ -15,7 +15,7 @@
 
   // Everything only Studio Mode needs, in the order it depends on. Simple Mode
   // never downloads any of it.
-  const STUDIO_VERSION = '20261230-28';
+  const STUDIO_VERSION = '20261230-29';
   const STUDIO = ['icons', 'model', 'dsp', 'zip', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'lab', 'studio'];
   let studio = null;
   function needStudio() {
@@ -35,7 +35,7 @@
     return studio;
   }
   // The AI tools that open in a window of their own, in both environments.
-  const LAB_VERSION = '1';
+  const LAB_VERSION = '2';
   const LAB = ['ai-transcript', 'ai-midi', 'ai-lab'];
   let lab = null;
   function needLab() {
@@ -76,8 +76,8 @@
 
   // For an installed app: what loads on demand or inside workers. A test keeps
   // these versions equal to the ones in use.
-  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=8', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=1', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=3', 'studio/dsp-worker.js?v=20261230-28', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=10', 'locales/pt-BR.studio.js?v=3'];
-  const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|\.lab\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
+  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=9', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=1', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=4', 'studio/dsp-worker.js?v=20261230-29', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=10', 'locales/pt-BR.studio.js?v=4'];
+  const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|^resample|\.lab\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
   const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
 
   root.AudioEditorLoader = { need, needStudio, needLab, offlineFiles, workerFiles, urls: (name) => LIBRARIES[name].urls.slice() };

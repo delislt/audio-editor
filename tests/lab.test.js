@@ -78,3 +78,12 @@ test('the picture Whisper sees has the size it was trained with', () => {
   const mel = Whisper.logMel(new Float32Array(16000)); const data = mel.data || mel;
   assert.equal(data.length, 80 * 3000); assert.ok(data.every(Number.isFinite));
 });
+
+test('changing the rate and back keeps the highs', () => {
+  const Dsp = require('../ai-dsp.js'); const length = 48000; const sound = Float32Array.from({ length }, (_, i) => Math.sin(2 * Math.PI * 15000 * i / 48000));
+  const back = Dsp.resample(Dsp.resample(sound, 44100 / 48000), 48000 / 44100, length); let worst = 0;
+  for (let i = 200; i < length - 200; i++) worst = Math.max(worst, Math.abs(back[i] - sound[i]));
+  assert.ok(worst < 0.001, String(worst));
+  // Going down leaves nothing folded back.
+  const low = Dsp.resample(sound, 16000 / 48000); assert.ok(Math.max(...low.subarray(100, 15000).map(Math.abs)) < 0.001);
+});

@@ -19,7 +19,8 @@
 .lab-btn.main { background: var(--text); color: var(--bg); }
 .lab-btn.main:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 86%, var(--bg)); }
 .lab-btn:disabled { opacity: .45; cursor: not-allowed; }
-.lab :focus-visible { outline: 2px solid var(--vibe-primary); outline-offset: 2px; }
+.lab h2:focus { outline: none; }
+.lab :focus-visible:not(h2) { outline: 2px solid var(--vibe-primary); outline-offset: 2px; }
 .lab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .lab-row > span { color: var(--text-muted); font-size: .88rem; }
 

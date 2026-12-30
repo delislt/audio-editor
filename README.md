@@ -48,6 +48,11 @@ Both environments share the import and export formats, presets, AI models, theme
 - Optional loudness matching on export (-14, -16 or -9 LUFS, BS.1770 integrated loudness) with a lookahead limiter at -1 dBFS.
 - MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
 - AI panel, on the device: split a song into parts to mute, solo, mix or save (experimental), and remove noise from voice recordings. The model is chosen by hand or recommended for the device, with a warning before heavy ones. Audio is never uploaded; each model is downloaded once.
+- Transcript: Whisper turns speech into text with the time of each word. Click a word to go there, correct it, cut words and the audio goes with them, save TXT, SRT or VTT, or put the captions in the MP4 with your own size, place and colours. Many languages, found by itself or chosen. Singing works worse than speech, and the window says so.
+- Audio to MIDI: Basic Pitch finds the notes of the song, the selection or the split parts and saves a `.mid`, one track each. Sensitivity, note limits, beat grid and a one-note-at-a-time option change the result without running the AI again.
+- Text to speech: Kokoro reads a text in Portuguese (Brazil) or English with nine voices. Listen first, then open it, insert it, mix it over the song, put it on the studio timeline or save a WAV.
+- Remove echo and Rebuild the highs, for voice recordings, with original and processed side by side before anything changes.
+- These tools work on the whole song, the selection, or the selected clips and time in the studio. Undo brings the original back.
 - Landing page at `/` with a playable preset demo; the editor lives at `/painel/`. `/painel/#use=<preset key>` opens it with a factory preset applied, and `/painel/#mode=simple` or `#mode=studio` in that environment.
 - Preset search, and ten interface transitions in `motion.js` (edge glow, arc paths, squash and stretch, text morph, stagger, genie, icon swap, odometer, icon to search bar, ring to checkbox). Reduce Motion turns them off.
 - Metadata editor: title, artist, album, album artist, genre, year, track, comment and cover art, read from the imported file and written to MP3 (ID3v2.3), WAV (LIST/INFO and id3 chunks), FLAC, M4A and MP4 video exports.
@@ -60,7 +65,7 @@ Both environments share the import and export formats, presets, AI models, theme
 - Exports are encoded in a Web Worker with real progress and a Cancel button.
 - Device detection from processor threads, memory and the graphics card name, with a Device power setting to correct it. It decides which AI models are recommended.
 - A first-visit dialog for language, environment and look, and a short tutorial with balloons, replayable from Settings.
-- An AI model manager (download, progress, delete) and a Diagnostics page with browser support, memory estimates and recent errors.
+- An AI model manager (author, licence, version, size, memory, limits, download, progress, delete) and a Diagnostics page with browser support, memory estimates and recent errors.
 - Works offline after the first visit (`sw.js`), and can be installed as an app. AI models work offline once downloaded.
 - English and Portuguese (Brazil), picked from the browser language. A choice in Settings or with the flag on the landing page is remembered. A new language is one file in `locales/` plus one line in `i18n.js`.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
@@ -99,6 +104,20 @@ Player volume is monitor-only and is intentionally excluded from exports. Proces
 | Professional | [Mel-Band RoFormer](https://huggingface.co/audiojs/mel-roformer) (Kimberley Jensen, MIT) | 2 | 464 MB | GPU only |
 
 Noise removal: RNNoise (Lightweight, included) and [DeepFilterNet 3](https://github.com/lofcz/DeepFilterNet) (Balanced, 34 MB). Meta released the HTDemucs code under MIT and does not state a separate licence for the weights.
+
+| Tool | Model | Download | Runs on | Licence |
+| --- | --- | --- | --- | --- |
+| Transcript | [Whisper Base](https://huggingface.co/onnx-community/whisper-base_timestamped) (OpenAI, int8) | 79 MB | CPU | Apache-2.0 |
+| Transcript | [Whisper Small](https://huggingface.co/onnx-community/whisper-small_timestamped) (OpenAI, q4) | 302 MB | GPU or CPU | Apache-2.0 |
+| Audio to MIDI | [Basic Pitch](https://github.com/spotify/basic-pitch) (Spotify) | included | CPU | Apache-2.0 |
+| Text to speech | [Kokoro](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) (hexgrad, q8) | 92 MB and 0.5 MB a voice | CPU | Apache-2.0 |
+| Remove echo | WPE, a published formula and not a trained AI ([audiojs](https://github.com/audiojs/audio)) | included | CPU | MIT |
+| Remove echo | [BS-RoFormer Dereverb](https://huggingface.co/audiojs/dereverb-room) (anvuew) | 60 MB | GPU or CPU | GPL-3.0 |
+| Rebuild the highs | [FLowHigh](https://huggingface.co/AudioSRonnx/flowhigh) (Jun-Hak Yun and others) with BigVGAN (NVIDIA) | 199 MB | GPU or CPU | MIT |
+
+- The GPL-3.0 weights are not part of this site. The browser fetches them from their author's page when a person asks for them, and the manager shows the licence.
+- Kokoro normally uses espeak-ng (GPL-3.0) to turn text into sounds. Here `ai-speech.js` does it with its own rules for Portuguese and the CMU dictionary for English.
+- Nothing downloads before the person starts a tool or presses Download. Every file is pinned to a revision and checked with SHA-256.
 
 ## Dependencies
 
@@ -184,7 +203,8 @@ All the processing stays on the user's device. The editor reuses Web Audio chann
 - Decoded audio takes about 23 MB of memory for each stereo minute at 48 kHz. Exporting needs about two more copies of the exported length for a moment; the studio warns first.
 - Changing the speed of a clip uses the browser's own interpolation; pitch and time stretch use a finer method.
 - A preset can sound up to about 3 dB different in the low end in the studio when it uses the compressor, because the studio's compressor behaves the same in every browser and the built-in one does not.
-- Buses feed the master, not other buses. There is no MIDI and no plug-in format such as VST.
+- Buses feed the master, not other buses. There is a `.mid` export but no MIDI tracks, and no plug-in format such as VST.
+- FLowHigh is slow without a graphics card, and it was made for speech.
 - Mel-Band RoFormer needs a graphics card and was only tested with a small stand-in model in automated runs.
 - The editor stays at `/painel/`: links and saved shortcuts already point there.
 

@@ -313,5 +313,59 @@
     return { vocals };
   }
 
-  return { forwardPair, backwardPair, envelope, reflect, Stitcher, SPLEETER, DEMUCS, ROFORMER, ROOM, spleeter, demucs, demucsWave, roformer };
+  // Windowed-sinc resampling. `ratio` is output length over input length. The
+  // cut-off follows the lower rate, so going down does not alias.
+  const TAPS = 32;
+  const PHASES = 512;
+  const tables = new Map();
+  function sincTable(cutoff) {
+    const key = cutoff.toFixed(4);
+    if (tables.has(key)) return tables.get(key);
+    const taps = Math.ceil(TAPS / cutoff / 2) * 2;
+    const table = new Float32Array((PHASES + 1) * taps);
+    for (let phase = 0; phase <= PHASES; phase++) {
+      let sum = 0;
+      for (let tap = 0; tap < taps; tap++) {
+        const x = tap - taps / 2 + 1 - phase / PHASES;
+        const w = x / (taps / 2);
+        const window = Math.abs(w) >= 1 ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * w) + 0.08 * Math.cos(2 * Math.PI * w);
+        const value = (Math.abs(x) < 1e-9 ? cutoff : Math.sin(Math.PI * x * cutoff) / (Math.PI * x)) * window;
+        table[phase * taps + tap] = value;
+        sum += value;
+      }
+      for (let tap = 0; tap < taps; tap++) table[phase * taps + tap] /= sum;
+    }
+    const result = { taps, table };
+    if (tables.size > 8) tables.clear();
+    tables.set(key, result);
+    return result;
+  }
+
+  function resample(input, ratio, length) {
+    const size = length || Math.max(1, Math.round(input.length * ratio));
+    if (Math.abs(ratio - 1) < 1e-9) { const same = new Float32Array(size); same.set(input.subarray(0, size)); return same; }
+    const output = new Float32Array(size);
+    const { taps, table } = sincTable(Math.min(1, ratio) * 0.97);
+    const half = taps / 2 - 1;
+    const step = 1 / ratio;
+    for (let i = 0; i < size; i++) {
+      const position = i * step;
+      const whole = Math.floor(position);
+      const exact = (position - whole) * PHASES;
+      const phase = Math.floor(exact);
+      const mix = exact - phase;
+      const row = phase * taps;
+      const start = whole - half;
+      let sum = 0;
+      if (start >= 0 && start + taps <= input.length) {
+        for (let tap = 0; tap < taps; tap++) { const a = table[row + tap]; sum += input[start + tap] * (a + (table[row + taps + tap] - a) * mix); }
+      } else {
+        for (let tap = 0; tap < taps; tap++) { const at = start + tap; if (at >= 0 && at < input.length) { const a = table[row + tap]; sum += input[at] * (a + (table[row + taps + tap] - a) * mix); } }
+      }
+      output[i] = sum;
+    }
+    return output;
+  }
+
+  return { resample, forwardPair, backwardPair, envelope, reflect, Stitcher, SPLEETER, DEMUCS, ROFORMER, ROOM, spleeter, demucs, demucsWave, roformer };
 });

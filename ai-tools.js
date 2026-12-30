@@ -19,7 +19,8 @@
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=8', document.currentScript.src).href : 'ai-worker.js';
+  const RESAMPLE_URL = typeof document !== 'undefined' && document.currentScript ? new URL('resample-worker.js?v=1', document.currentScript.src).href : 'resample-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=9', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -75,7 +76,17 @@
 
   async function resample(channels, from, to, length) {
     if (from === to) return channels;
-    const context = new OfflineAudioContext(channels.length, length || Math.ceil(channels[0].length * to / from), to);
+    const size = length || Math.ceil(channels[0].length * to / from);
+    try {
+      return await new Promise((resolve, reject) => {
+        const worker = new Worker(RESAMPLE_URL);
+        worker.onmessage = ({ data }) => { worker.terminate(); resolve(data); };
+        worker.onerror = (error) => { worker.terminate(); reject(error); };
+        const copies = channels.map((channel) => channel.slice());
+        worker.postMessage({ channels: copies, ratio: to / from, length: size }, copies.map((copy) => copy.buffer));
+      });
+    } catch (error) { /* the browser's own way still works */ }
+    const context = new OfflineAudioContext(channels.length, size, to);
     const buffer = context.createBuffer(channels.length, channels[0].length, from);
     channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
     const source = context.createBufferSource();

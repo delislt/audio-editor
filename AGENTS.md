@@ -16,8 +16,11 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `ai-tools.js`: AI panel (song splitting, voice noise removal), part mixer and its pure helpers. It only touches the editor through the host object made by `createAiTools()` in `script.js`.
 - `ai-models.js`: every AI model offered, with its files, needs, limits and the rules for recommending or warning. Only real published models that were run in the editor belong here. Files are pinned to a revision with their SHA-256.
 - `ai-worker.js`: downloads, checks, caches (Cache API) and runs the models off the page, with WebGPU or WebAssembly. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
-- `ai-dsp.js`: transforms and section joining around the models, tested in Node.
-- `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`, `vendor/deepfilternet-web-0.1.0`: unmodified, do not edit.
+- `ai-dsp.js`: transforms, section joining and sample-rate change around the models, tested in Node. `resample-worker.js` runs the last one: never resample through an `OfflineAudioContext`, it dulls the highs.
+- `ai-lab.js`, `ai-lab.css`: the windows for transcript and captions, audio to MIDI, text to speech, echo and highs, shared by both environments and loaded by `AudioEditorLoader.needLab()` when one opens. They never touch audio themselves: each environment gives a `stage` (`createLabStage()` in `script.js`, `studio/lab.js`), and the models run through `aiTools.lab`.
+- `ai-transcript.js`: words `{ t, a, b, n }` (text, start, end, new line), corrections, cuts, captions and subtitle files. Simple Mode keeps them in `workingData.transcript`; an edit in `performEdit` must say what it `removed`, or that it `moved` things, so they follow. The studio keeps them in the asset, in the time of the file, so clips can move freely.
+- `ai-whisper.js`, `ai-midi.js`, `ai-speech.js`, `ai-highs.js`: the mathematics around Whisper (log-mel, decoding, word times), Basic Pitch (notes, `.mid`), Kokoro (Portuguese and English to phonemes) and FLowHigh. No DOM; tested in Node by `tests/lab.test.js`. `ai-worker.js` loads each one only for its task.
+- `vendor/basic-pitch-0.4.0`, `vendor/denoise-dereverb-0.6.1` (one bundled file), `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`, `vendor/deepfilternet-web-0.1.0`: unmodified, do not edit.
 - `device.js`: detects what the device can handle and owns Performance Mode (`html.perf-lite`), loaded in the editor's `<head>`. The landing page never uses it and always shows the full look. Memory budgets for undo, imports and AI come from here. Browsers understate hardware (memory stops at 8 GB, Brave invents numbers), so the graphics card name can raise the tier, `setPower` lets the person correct it, and `forceLite` is only for real crashes or lack of memory. AI recommendations follow the tier, not Performance Mode.
 - `loader.js`: heavy libraries (lamejs, FLAC decoder, Mediabunny) load on first use through `AudioEditorLoader.need(name)`. Do not add them back as script tags.
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
@@ -26,7 +29,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `tour.js`: first visit. Asks for language, environment and look once, then, in Simple Mode, points balloons at the real controls (part one on entering, part two when a song is open). Settings can replay it.
 - `i18n.js`, `locales/`, `flags/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
 - `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `zip.js`, `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
-- `locales/pt-BR.studio.js`: words only the studio uses.
+- `locales/pt-BR.studio.js`, `locales/pt-BR.lab.js`: words only the studio, or only the AI windows, use.
 - `fine-drag.js`: Shift makes any range input move finer while dragged. It sets the value in the capture phase, before other listeners.
 - `sw.js`, `offline.js`: offline use. Pages come from the network first; files with `?v=` are saved for good, so a changed file must always get a new version. A test checks that each file is asked for with a single version everywhere, including the lists in `loader.js`.
 - `settings.js`: Settings, confirmation and diagnostics dialogs.
@@ -73,7 +76,8 @@ There are currently no repository commands for build, lint, formatting, type che
 ## Architecture and invariants
 
 - Keep `originalBuffer` immutable. Destructive edits replace `workingBuffer`; effects remain non-destructive.
-- Simple Mode must not load anything from `studio/`.
+- Simple Mode must not load anything from `studio/`, and neither environment loads `ai-lab.js` before one of its windows opens.
+- Weights under GPL or with terms on the results are never bundled. A model with such a licence is only offered from its author's page, with the licence shown.
 - In the studio, audio is never edited: clips point at files. Change projects only through `app.edit(label, change)`, so undo, saving and playback follow. Times are whole frames at 48 kHz.
 - `Mix` serves playback and export. A new studio effect declares its latency and tail in `fx.js`; check that a track and its inverse still cancel out.
 - Preserve the processing order documented in `README.md`.
