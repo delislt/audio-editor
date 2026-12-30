@@ -37,6 +37,7 @@ Live site: https://delislt.github.io/audio-editor/
 - Performance Mode: automatic on phones and weak computers, or set by hand in Settings. Simpler visuals, fewer screen updates and smaller memory budgets; exported audio is not affected.
 - The open project (original file, edits, settings, metadata) is saved in IndexedDB and offered again after a reload or a crash.
 - Exports are encoded in a Web Worker with real progress and a Cancel button.
+- English (US) and Portuguese (Brazil), chosen in Settings or on the landing page and remembered. A new language is one file in `locales/` plus one line in `i18n.js`.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
 
 ## Architecture

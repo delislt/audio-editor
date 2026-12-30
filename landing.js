@@ -12,6 +12,7 @@
     'nightcore': { label: 'Nightcore', note: 'Fast, bright and controlled', length: 14.62462, colors: ['#ff56c7', '#22d3ee'], peaks: [68, 64, 78, 75, 68, 67, 83, 62, 67, 68, 98, 69, 76, 75, 82, 68, 69, 83, 84, 86, 98, 98, 70, 74, 70, 88, 66, 76, 73, 84, 72, 71, 80, 78, 69, 71, 81, 58, 66, 63, 93, 71, 74, 78, 84, 67, 70, 88, 82, 90, 95, 99, 68, 74, 70, 95, 66, 75, 78, 75, 71, 61, 80, 75, 68, 66, 89, 69, 70, 63, 91, 70, 78, 78, 88, 64, 68, 82, 86, 81, 95, 95, 61, 69, 67, 89, 60, 75, 74, 82, 76, 71, 87, 80, 85, 93, 97, 77, 81, 89, 42, 20, 34, 17, 11, 34, 28, 32, 28, 41, 33, 33, 31, 43, 47, 88, 67, 70, 71, 80] },
     '8daudio': { label: '8D Orbit', note: 'Wide moving panorama', length: 19.012, colors: ['#06b6d4', '#8b5cf6'], peaks: [67, 52, 75, 70, 57, 66, 94, 93, 73, 55, 86, 49, 50, 71, 98, 66, 52, 71, 73, 68, 80, 98, 82, 69, 55, 84, 53, 57, 77, 96, 77, 58, 76, 73, 61, 65, 94, 91, 76, 57, 88, 49, 51, 75, 96, 68, 54, 72, 72, 66, 74, 96, 81, 69, 54, 86, 54, 58, 77, 94, 68, 53, 77, 71, 60, 65, 96, 87, 77, 52, 87, 53, 54, 74, 95, 67, 53, 73, 70, 66, 77, 98, 81, 77, 62, 84, 55, 62, 81, 96, 77, 78, 79, 72, 65, 76, 98, 86, 78, 72, 23, 22, 24, 11, 22, 29, 30, 19, 22, 33, 22, 29, 31, 36, 39, 84, 52, 57, 74, 99] },
   };
+  const translate = (text) => (window.AudioEditorI18n ? window.AudioEditorI18n.t(text) : text);
   const root = document.documentElement;
   const canvas = document.getElementById('wave');
   const context = canvas.getContext('2d');
@@ -189,7 +190,7 @@
     setPlaying(false);
   }
 
-  function describe(key) { note.textContent = `${CLIPS[key].label}. ${CLIPS[key].note}.`; }
+  function describe(key) { note.textContent = `${translate(CLIPS[key].label)}. ${translate(CLIPS[key].note)}.`; }
 
   function play(key) {
     start(key).then(() => describe(key)).catch(() => { note.textContent = 'The demo could not be loaded. Check your connection, or go straight to the studio.'; if (!voice) setPlaying(false); });
@@ -211,12 +212,12 @@
   // ---------------- Preset wall ----------------
   const wall = document.querySelector('.wall');
   const presetNote = document.getElementById('presetNote');
-  const defaultNote = presetNote.textContent;
+  const defaultNote = 'Pick one and the studio opens with it already on.';
   const preview = (event) => {
     const link = event.target.closest && event.target.closest('a[data-colors]');
     if (!link) return;
     paint(link.dataset.colors.split(','));
-    presetNote.textContent = `${link.textContent}. ${link.dataset.note}.`;
+    presetNote.textContent = `${link.textContent}. ${translate(link.dataset.note)}.`;
     wake();
   };
   const restore = () => { paint(CLIPS[current].colors); presetNote.textContent = defaultNote; wake(); };

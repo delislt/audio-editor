@@ -19,7 +19,7 @@
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=3', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=4', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.

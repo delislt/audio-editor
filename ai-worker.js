@@ -2,7 +2,7 @@
 // only moves between the page and this worker. Model files are the one thing
 // that comes from the network, once: they are checked before use and cached.
 // Stopping the worker gives all of its memory back.
-importScripts('ai-models.js?v=2', 'ai-dsp.js?v=1');
+importScripts('ai-models.js?v=3', 'ai-dsp.js?v=1');
 
 const { MODELS } = self.AudioEditorModels;
 const Dsp = self.AudioEditorDsp;

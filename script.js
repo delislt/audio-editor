@@ -13,6 +13,7 @@
     return;
   }
 
+  const I18n = window.AudioEditorI18n;
   const Device = window.AudioEditorDevice;
   const Store = window.AudioEditorStore;
   const Icons = window.AudioEditorIcons;
@@ -763,7 +764,7 @@
     if (!state.userPresets.length) { list.innerHTML = '<p class="empty-presets">No saved presets yet.</p>'; return; }
     state.userPresets.forEach((preset) => {
       const row = document.createElement('div'); row.className = 'my-preset-row';
-      const apply = document.createElement('button'); apply.type = 'button'; apply.className = 'my-preset-apply'; apply.textContent = preset.name;
+      const apply = document.createElement('button'); apply.type = 'button'; apply.className = 'my-preset-apply'; apply.textContent = preset.name; apply.translate = false;
       apply.addEventListener('click', () => { applyEffects(preset.effects, preset.id, preset.name); showPresetToast(preset.name); });
       const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'icon-action'; rename.setAttribute('aria-label', `Rename ${preset.name}`); rename.innerHTML = '<i data-lucide="pencil"></i>';
       rename.addEventListener('click', () => {
@@ -972,7 +973,7 @@
   function projectRecord() {
     return {
       name: state.file.name, type: state.file.type, edited: autosave.audio,
-      effects: state.effects, preset: state.activePreset, presetName: $('activePresetName').textContent, colors: state.vibeColors.slice(),
+      effects: state.effects, preset: state.activePreset, presetName: I18n.original($('activePresetName')), colors: state.vibeColors.slice(),
       selection: state.selection, playhead: state.playhead, zoom: state.zoom, metadata: collectMetadata(), filename: $('exportFilename').value,
     };
   }

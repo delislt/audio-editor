@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#121318">
   <script src="../theme.js?v=2"></script>
   <script src="../device.js?v=1"></script>
-  <title>Painel - Audio Editor</title>
+  <script src="../i18n.js?v=1"></script>
+  <title>Dashboard - Audio Editor</title>
   <meta name="description" content="Edit, shape and export audio in your browser.">
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=2">
@@ -17,7 +18,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261230-3">
+  <link rel="stylesheet" href="../styles.css?v=20261230-4">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -51,7 +52,7 @@
           <div class="shortcut-item"><kbd>Ctrl Z</kbd><span>Undo</span></div>
           <div class="shortcut-item"><kbd>Ctrl Shift Z</kbd><span>Redo</span></div>
           <div class="shortcut-item"><kbd>Ctrl C / X / V</kbd><span>Copy / Cut / Paste</span></div>
-          <div class="shortcut-item"><kbd>Delete</kbd><span>Delete selection</span></div>
+          <div class="shortcut-item"><kbd translate="no">Delete</kbd><span>Delete selection</span></div>
         </div>
       </details>
     </header>
@@ -61,7 +62,7 @@
     <div class="processing-overlay glass" id="processingOverlay" aria-live="polite" data-glass-refraction="16" hidden><svg class="progress-ring" id="progressRing" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="14"/><circle class="ring-value" cx="18" cy="18" r="14" pathLength="100"/><circle class="ring-disc" cx="18" cy="18" r="15.5"/><path class="ring-check" d="M11.5 18.6l4.4 4.3 8.8-9.2" pathLength="1"/></svg><strong id="processingText">Processing audio...</strong><button class="text-btn" id="processingCancelBtn" type="button" hidden>Cancel</button><progress class="sr-only" id="processingProgress" max="100" value="0"></progress></div>
 
     <section class="restore-card glass-card" id="restoreCard" aria-labelledby="restoreTitle" hidden>
-      <div><strong id="restoreTitle">Continue your last project</strong><p><span id="restoreName"></span>, <span id="restoreTime"></span></p></div>
+      <div><strong id="restoreTitle">Continue your last project</strong><p><span id="restoreName" translate="no"></span>, <span id="restoreTime"></span></p></div>
       <div class="restore-actions"><button class="text-btn" id="restoreDiscardBtn" type="button">Discard</button><button class="glass-btn glass" data-glass-interactive id="restoreOpenBtn" type="button">Open project</button></div>
     </section>
 
@@ -80,7 +81,7 @@
     <main id="editorWorkspace" class="editor-workspace" hidden>
       <section class="player-section glass-card" aria-label="Audio player and waveform">
         <div class="player-toolbar file-summary">
-          <div class="file-info"><span class="file-icon"><i data-lucide="file-audio"></i></span><span><small>Track</small><strong class="file-name" id="fileName">No file</strong><small class="save-status" id="saveStatus" role="status"></small></span></div>
+          <div class="file-info"><span class="file-icon"><i data-lucide="file-audio"></i></span><span><small>Track</small><strong class="file-name" id="fileName" translate="no">No file</strong><small class="save-status" id="saveStatus" role="status"></small></span></div>
           <dl class="file-metadata"><div><dt>Tempo</dt><dd id="fileTempo">-</dd></div><div><dt>Key</dt><dd id="fileKey">-</dd></div><div><dt>Duration</dt><dd id="fileDuration">0:00</dd></div><div><dt>Size</dt><dd id="fileSize">0 KB</dd></div><div><dt>Format</dt><dd id="fileFormat">Unknown</dd></div></dl>
         </div>
 
@@ -142,8 +143,8 @@
         <details id="basicPanel" class="editor-panel glass-card basic-editor-panel" open>
           <summary><span><i data-lucide="sliders-horizontal"></i><strong>Basic</strong><small>Tempo, pitch and tone</small></span><i data-lucide="chevron-down"></i></summary>
           <div class="panel-content control-grid-v3">
-            <div class="control-field tempo-control"><label for="speedSlider">Speed / Tempo <output id="speedValue">1.00x</output></label><span class="lg-slider"><input type="range" id="speedSlider" min="0.25" max="2" step="0.01" value="1" aria-describedby="tempoQualityHint"></span><small class="control-note" id="tempoQualityHint">Single-source playback keeps slowed audio clean.</small><div class="tempo-shortcuts" role="group" aria-label="Speed shortcuts"><button type="button" data-speed-value="0.75">0.75x</button><button type="button" data-speed-value="0.85">0.85x</button><button type="button" data-speed-value="1">1x</button><button type="button" data-speed-value="1.25">1.25x</button></div></div>
-            <label class="control-field"><span>Pitch <output id="pitchValue">0 st</output></span><span class="lg-slider"><input type="range" id="pitchSlider" min="-12" max="12" step="0.1" value="0" aria-describedby="pitchQualityHint"></span><small class="control-note" id="pitchQualityHint">Dedicated pitch processing preserves the selected tempo.</small></label>
+            <div class="control-field tempo-control"><label for="speedSlider">Speed / Tempo <output id="speedValue">1.00x</output></label><span class="lg-slider"><input type="range" id="speedSlider" min="0.25" max="2" step="0.01" value="1" aria-describedby="tempoQualityHint"></span><small class="control-note" id="tempoQualityHint">Slowed audio stays clean.</small><div class="tempo-shortcuts" role="group" aria-label="Speed shortcuts"><button type="button" data-speed-value="0.75">0.75x</button><button type="button" data-speed-value="0.85">0.85x</button><button type="button" data-speed-value="1">1x</button><button type="button" data-speed-value="1.25">1.25x</button></div></div>
+            <label class="control-field"><span>Pitch <output id="pitchValue">0 st</output></span><span class="lg-slider"><input type="range" id="pitchSlider" min="-12" max="12" step="0.1" value="0" aria-describedby="pitchQualityHint"></span><small class="control-note" id="pitchQualityHint">Changes the pitch and keeps the tempo.</small></label>
             <label class="control-field studio-only-control"><span>Fine Tune <output id="fineTuneValue">0 cents</output></span><span class="lg-slider"><input type="range" id="fineTuneSlider" min="-100" max="100" step="1" value="0"></span></label>
             <label class="control-field"><span>Monitor Volume <output id="volumeValue">100%</output></span><span class="lg-slider"><input type="range" id="volumeSlider" min="0" max="150" step="1" value="100"></span></label>
             <label class="control-field studio-only-control"><span>Processing Gain <output id="gainValue">0 dB</output></span><span class="lg-slider"><input type="range" id="gainSlider" min="-12" max="12" step="0.1" value="0"></span></label>
@@ -159,7 +160,7 @@
         </details>
 
         <details id="editPanel" class="editor-panel glass-card studio-only-panel">
-          <summary><span><i data-lucide="scissors"></i><strong>Edit</strong><small>Destructive buffer operations</small></span><i data-lucide="chevron-down"></i></summary>
+          <summary><span><i data-lucide="scissors"></i><strong>Edit</strong><small>Cut, paste, fade and reverse</small></span><i data-lucide="chevron-down"></i></summary>
           <div class="panel-content">
             <div class="edit-actions"><button class="glass" data-glass-interactive id="trimBtn" type="button"><i data-lucide="crop"></i>Trim</button><button class="glass" data-glass-interactive id="cutBtn" type="button"><i data-lucide="scissors"></i>Cut</button><button class="glass" data-glass-interactive id="copyBtn" type="button"><i data-lucide="copy"></i>Copy</button><button class="glass" data-glass-interactive id="pasteBtn" type="button"><i data-lucide="clipboard-paste"></i>Paste</button><button class="glass" data-glass-interactive id="deleteBtn" type="button"><i data-lucide="trash-2"></i>Delete</button><button class="glass" data-glass-interactive id="fadeInBtn" type="button">Fade In</button><button class="glass" data-glass-interactive id="fadeOutBtn" type="button">Fade Out</button><button class="glass" data-glass-interactive id="reverseBtn" type="button"><i data-lucide="flip-horizontal-2"></i>Reverse</button><button class="glass" data-glass-interactive id="normalizeBtn" type="button"><i data-lucide="audio-lines"></i>Normalize</button><button class="glass" data-glass-interactive id="monoBtn" type="button"><i data-lucide="circle-dot"></i>Make mono</button></div>
             <div class="add-track-row"><div><strong>Add another track</strong><small>Mix a second file over the audio, or insert it, starting at the playhead.</small></div><div class="add-track-controls"><label for="trackGain">Level <output id="trackGainValue">0 dB</output><span class="lg-slider"><input id="trackGain" type="range" min="-24" max="6" step="0.5" value="0"></span></label><button data-glass-interactive class="glass-btn glass" id="overlayTrackBtn" type="button"><i data-lucide="layers"></i>Mix over</button><button data-glass-interactive class="glass-btn glass" id="insertTrackBtn" type="button"><i data-lucide="between-horizontal-start"></i>Insert</button></div><input class="file-input-native" type="file" id="trackFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1"></div>
@@ -252,12 +253,12 @@
         </details>
 
         <details id="exportPanel" class="editor-panel glass-card export-editor-panel">
-          <summary><span><i data-lucide="download"></i><strong>Export</strong><small>Render the complete processing chain</small></span><i data-lucide="chevron-down"></i></summary>
+          <summary><span><i data-lucide="download"></i><strong>Export</strong><small>Save the finished audio or a video</small></span><i data-lucide="chevron-down"></i></summary>
           <div class="panel-content export-panel">
             <fieldset class="format-options-v3"><legend>Format</legend><label><input type="radio" name="exportFormat" value="wav" checked><span><strong>WAV</strong><small>Maximum quality</small></span></label><label><input type="radio" name="exportFormat" value="mp3"><span><strong>MP3</strong><small>Compatible and smaller</small></span></label><label><input type="radio" name="exportFormat" value="flac"><span><strong>FLAC</strong><small>Lossless compression</small></span></label><label><input type="radio" name="exportFormat" value="m4a"><span><strong>M4A/AAC</strong><small>Efficient quality</small></span></label></fieldset>
             <div class="export-settings-grid"><label for="exportSampleRate">Sample Rate<select id="exportSampleRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label><label for="exportChannels">Channels<select id="exportChannels"><option value="2">Stereo</option><option value="1">Mono</option></select></label><label id="bitDepthField" for="exportBitDepth">Bit Depth<select id="exportBitDepth"><option value="16">16-bit</option><option value="24">24-bit</option></select></label><label id="bitrateField" for="exportBitrate" hidden>Bitrate<select id="exportBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label><label for="exportLoudness">Loudness<select id="exportLoudness"><option value="0">Keep as is</option><option value="-14">-14 LUFS (Spotify, YouTube)</option><option value="-16">-16 LUFS (Apple Music, podcasts)</option><option value="-9">-9 LUFS (club, loud)</option></select></label><label class="filename-field" for="exportFilename">Filename<input id="exportFilename" type="text" value="audio-edited.wav" maxlength="120" autocomplete="off"></label></div>
             <button data-glass-interactive data-glass-tint="#8b5cf6" class="download-btn glass-btn glass" id="downloadBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="download"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export audio</span></button>
-            <div class="video-export"><div><strong>Video</strong><small>An MP4 with the animated spectrum in the preset colours, ready for Reels, TikTok or YouTube.</small></div><div class="video-export-controls"><label for="videoFormat">Shape<select id="videoFormat"><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><button data-glass-interactive class="glass-btn glass" id="videoExportBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="clapperboard"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export video</span></button></div></div>
+            <div class="video-export"><div><strong>Video</strong><small>An MP4 with the animated spectrum in the preset colors, ready for Reels, TikTok or YouTube.</small></div><div class="video-export-controls"><label for="videoFormat">Shape<select id="videoFormat"><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><button data-glass-interactive class="glass-btn glass" id="videoExportBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="clapperboard"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export video</span></button></div></div>
           </div>
         </details>
       </div>
@@ -269,6 +270,7 @@
   <dialog class="app-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
     <form method="dialog">
       <h2 id="settingsTitle">Settings</h2>
+      <div class="setting"><div><label for="languageSelect">Language</label><p>Applies to the whole site.</p></div><select id="languageSelect" data-language-select translate="no"></select></div>
       <div class="setting"><div><label for="performanceSelect">Performance Mode</label><p>Fewer visual effects and lighter memory use. The exported audio is never affected.</p><p class="setting-note" id="performanceNote"></p></div><select id="performanceSelect"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="setting"><div><label for="autosaveSelect">Save projects automatically</label><p>Keeps the open project on this device, so you can continue after a crash or a reload.</p></div><select id="autosaveSelect"><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="setting"><div><strong>Storage on this device</strong><p id="storageNote"></p></div><button class="compact-btn" id="clearProjectBtn" type="button">Delete saved project</button></div>
@@ -302,11 +304,11 @@
   <script defer src="../audio-engine.js?v=20261230-1"></script>
   <script defer src="../export-engine.js?v=20261230-1"></script>
   <script defer src="../project-store.js?v=1"></script>
-  <script defer src="../motion.js?v=20261230-1"></script>
+  <script defer src="../motion.js?v=20261230-2"></script>
   <script defer src="../settings.js?v=2"></script>
-  <script defer src="../ai-models.js?v=2"></script>
-  <script defer src="../ai-tools.js?v=4"></script>
-  <script defer src="../script.js?v=20261230-2"></script>
+  <script defer src="../ai-models.js?v=3"></script>
+  <script defer src="../ai-tools.js?v=5"></script>
+  <script defer src="../script.js?v=20261230-3"></script>
 </body>
 </html>
 

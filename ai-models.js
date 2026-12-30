@@ -40,7 +40,7 @@
     htdemucs6: {
       task: 'split', level: 'Advanced', name: 'HTDemucs 6 parts', author: 'Meta', licence: 'MIT',
       files: [{ name: 'model', bytes: 216370774, sha256: '3f1faadee943cabdd749506f5e120278553889e0b4154df372a23b3f3f4fe592', url: `${HF}/yanivbl/stem-splitter-htdemucs-6s/resolve/c418299614350c266011295e85c46dd3b3858529/htdemucs_6s_core.onnx` }],
-      parts: ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'], order: { drums: 0, bass: 1, other: 2, vocals: 3, guitar: 4, piano: 5 }, gpu: 'optional', ram: 'About 2 GB', vram: 'About 2 GB', heavy: 2,
+      parts: ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'], order: { drums: 0, bass: 1, other: 2, vocals: 3, guitar: 4, piano: 5 }, gpu: 'optional', ram: 'About 2.5 GB', vram: 'About 2 GB', heavy: 2,
       quality: 'Good, with two more parts. The vocals are not cleaner than in HTDemucs.',
       speed: 'Medium with a graphics card, very slow without one',
       hardware: 'Computer with 16 GB of memory and a graphics card',

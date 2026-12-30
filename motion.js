@@ -129,8 +129,10 @@
 
   // ---------------- 4. Text morph ----------------
   const morphs = new WeakMap();
-  function morphText(element, text) {
+  function morphText(element, englishText) {
     if (!element) return;
+    // Letters are animated one by one, so the translation has to come first.
+    const text = root.AudioEditorI18n ? root.AudioEditorI18n.t(englishText) : englishText;
     const running = morphs.get(element);
     if (running) running();
     const previous = element.textContent;

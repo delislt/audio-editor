@@ -39,6 +39,7 @@ a { color: inherit; }
 ul { padding: 0; list-style: none; }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 :focus-visible { outline: 2px solid var(--vibe-primary); outline-offset: 4px; border-radius: 8px; }
+.i18n-wait body { visibility: hidden; }
 .skip { position: fixed; left: 16px; top: -60px; z-index: 50; padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--bg); }
 .skip:focus { top: 16px; }
 
@@ -80,6 +81,8 @@ h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 
 .theme { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-inline: -14px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
 @media (hover: hover) { .theme:hover { background: color-mix(in srgb, var(--text) 10%, transparent); } }
+.language { flex: none; min-width: 44px; height: 44px; margin-inline: 0 -10px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--text); font: 600 .9rem var(--body, inherit); cursor: pointer; }
+@media (hover: hover) { .language:hover { background: color-mix(in srgb, var(--text) 10%, transparent); } }
 .theme svg { grid-area: 1 / 1; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: opacity .2s ease, transform .35s cubic-bezier(.2,.9,.25,1.2); }
 [data-theme="dark"] .i-sun, [data-theme="light"] .i-moon { opacity: 0; transform: rotate(-60deg) scale(.4); }
 [data-theme="light"] .lava i { opacity: .3; }
@@ -222,7 +225,8 @@ footer a { text-underline-offset: 4px; }
 }
 @media (max-width: 760px) {
   .topbar nav { display: none; }
-  .theme { margin-inline: auto 0; }
+  .language { margin-inline: auto -8px; }
+  .theme { margin-inline: 0; }
 }
 @media (max-width: 640px) {
   .topbar { gap: 6px; padding-left: 10px; }
@@ -245,6 +249,7 @@ footer a { text-underline-offset: 4px; }
   .scene-export { gap: 14px; }
   .frame { scale: .82; }
 }
+@media (max-width: 460px) { :lang(pt-BR) .topbar .brand span { display: none; } }
 @media (max-width: 379px) { .topbar .brand span { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

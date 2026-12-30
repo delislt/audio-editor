@@ -3763,6 +3763,7 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
 .restore-card[hidden] { display: none; }
 .restore-card p { margin: 4px 0 0; color: var(--text-muted); font-size: .9rem; overflow-wrap: anywhere; }
 .restore-actions { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.restore-actions .text-btn { font-size: .95rem; }
 .restore-actions .glass-btn { min-height: 46px; padding: 0 22px; }
 .file-summary .file-info .save-status { min-height: 1.2em; font-size: .72rem; font-weight: 500; }
 #processingCancelBtn { padding: 8px 4px; pointer-events: auto; font-size: .88rem; }
@@ -3819,3 +3820,9 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
 .perf-lite .workspace-nav.glass > .lg-layers > .lg-fill, .perf-lite .processing-overlay.glass > .lg-layers > .lg-fill, .perf-lite .preset-toast.glass > .lg-layers > .lg-fill { background: var(--bg); }
 .perf-lite .lg-slider-knob.lg-ready > .lg-layers > .lg-fill, .perf-lite .lg-switch-knob.lg-ready > .lg-layers > .lg-fill { background: #fff; }
 .perf-lite .upload-icon-wrap::before { animation: none; }
+
+/* The saved language is loading: show the page once, already translated. */
+.i18n-wait body { visibility: hidden; }
+kbd { flex: none; white-space: nowrap; }
+.file-summary .file-name { width: auto; margin-left: 0; }
+@media (max-width: 520px) { .waveform-toolbar { flex-wrap: wrap; } .waveform-toolbar .toolbar-buttons { flex: 1 0 100%; flex-wrap: nowrap; justify-content: space-between; } }

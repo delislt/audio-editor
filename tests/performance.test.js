@@ -77,7 +77,7 @@ test('WAV written in blocks is the same file as WAV written at once', async () =
 test('heavy libraries are not part of the first load', () => {
   const html = read('painel/index.html');
   ['mediabunny', 'lame', 'flac-decoder', 'lucide', 'onnxruntime'].forEach((name) => assert.doesNotMatch(html, new RegExp(`src="[^"]*${name}`), name));
-  assert.doesNotMatch(html, /<script(?! defer)[^>]+src="(?!\.\.\/(?:theme|device)\.js)/, 'only the theme and device scripts may block the page');
+  assert.doesNotMatch(html, /<script(?! defer)[^>]+src="(?!\.\.\/(?:theme|device|i18n)\.js)/, 'only the theme, device and language scripts may block the page');
 });
 
 test('icons.js holds every icon the editor uses', () => {

@@ -23,6 +23,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
 - `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
 - `project-store.js`: IndexedDB autosave of the open project and the crash marker.
+- `i18n.js`, `locales/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
 - `settings.js`: Settings and confirmation dialogs.
 - `theme.js`: light/dark theme shared by both pages, loaded in `<head>` and saved in the browser.
 - `painel/index.html`: editor markup (served at `/painel/`, so its asset paths start with `../`), third-party script tags, and runtime load order.
@@ -74,7 +75,7 @@ There are currently no repository commands for build, lint, formatting, type che
 - Keep pure, browser-independent behavior in `audio-editor-core.js` so it remains testable under Node.
 - Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
-- Keep user-facing interface copy in English unless a task explicitly introduces localization.
+- Write user-facing copy in English (US) in the code and add its translation to every file in `locales/` in the same change. The editor is the "Dashboard" in English and "Painel" in Portuguese; the address stays `/painel/`.
 - Preserve local-only processing: do not add uploads, telemetry, or backend calls without explicit product direction.
 - Maintain pointer, touch, keyboard, and narrow-screen behavior for UI changes.
 
