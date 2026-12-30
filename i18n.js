@@ -185,7 +185,7 @@
     const mine = ++request;
     return new Promise((resolve) => {
       const script = document.createElement('script');
-      script.src = new URL(`locales/${code}.js?v=1`, base).href;
+      script.src = new URL(`locales/${code}.js?v=2`, base).href;
       script.onload = () => { if (mine === request && dictionaries[code]) apply(code); resolve(Boolean(dictionaries[code])); };
       script.onerror = () => { script.remove(); document.documentElement.classList.remove('i18n-wait'); controls(); resolve(false); };
       document.head.appendChild(script);

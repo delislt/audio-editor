@@ -20,7 +20,7 @@
         { name: 'vocals', bytes: 19681017, sha256: '24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668', url: `${HF}/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/resolve/93ba771920ade509f8cbd6825b1a90856c797e08/vocals.fp16.onnx` },
         { name: 'accompaniment', bytes: 19681024, sha256: 'd14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0', url: `${HF}/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/resolve/93ba771920ade509f8cbd6825b1a90856c797e08/accompaniment.fp16.onnx` },
       ],
-      parts: ['vocals', 'other'], gpu: 'unused', ram: 'About 400 MB', vram: 'None', heavy: 0,
+      parts: ['vocals', 'other'], gpu: 'unused', ram: 'About 300 MB', vram: 'None', heavy: 0,
       quality: 'Fair. Some music stays in the vocals.',
       speed: 'Fast',
       hardware: 'Any recent phone or computer',
@@ -30,12 +30,12 @@
     htdemucs: {
       task: 'split', level: 'Balanced', name: 'HTDemucs', author: 'Meta', licence: 'MIT',
       files: [{ name: 'model', bytes: 180534758, sha256: 'e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077', url: `${HF}/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx` }],
-      parts: ['vocals', 'drums', 'bass', 'other'], order: { drums: 0, bass: 1, other: 2, vocals: 3 }, gpu: 'optional', ram: 'About 1.5 GB', vram: 'About 1.5 GB', heavy: 1,
+      parts: ['vocals', 'drums', 'bass', 'other'], order: { drums: 0, bass: 1, other: 2, vocals: 3 }, gpu: 'optional', ram: 'About 2.5 GB', vram: 'About 2 GB', heavy: 1,
       quality: 'Good. Clean drums and bass, clear vocals.',
       speed: 'Medium with a graphics card, slow without one',
       hardware: 'Computer with 8 GB of memory. A graphics card helps a lot.',
       strengths: 'Four parts to mute, solo or save.',
-      limits: 'Slow without a graphics card. Phones may run out of memory.',
+      limits: 'Slow without a graphics card. Phones usually run out of memory.',
     },
     htdemucs6: {
       task: 'split', level: 'Advanced', name: 'HTDemucs 6 parts', author: 'Meta', licence: 'MIT',
@@ -45,7 +45,7 @@
       speed: 'Medium with a graphics card, very slow without one',
       hardware: 'Computer with 16 GB of memory and a graphics card',
       strengths: 'The only one that separates guitar and piano.',
-      limits: 'The piano is often mixed with other instruments. Uses much more memory.',
+      limits: 'The piano is often mixed with other instruments. Phones usually run out of memory.',
     },
     roformer: {
       task: 'split', level: 'Professional', name: 'Mel-Band RoFormer', author: 'Kimberley Jensen', licence: 'MIT',
