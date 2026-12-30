@@ -30,6 +30,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `zip.js`, `project-file.js`: the `.aepj` container for both environments, and the project file of Simple Mode (`simple.json`, the original file, and the edited audio as raw 32-bit floats only when it differs). The studio's file has a `project.json` instead and is made in `studio/store.js`. `kindOf` tells them apart.
 - `drive.js`: projects in the Google Drive of the person, with the scope `drive.file` only, straight from the browser. The token lives in memory. Tested in Node with a fake Drive (`tests/drive.test.js`).
 - `projects.js`, `projects.css`: the Projects window, loaded by `AudioEditorLoader.needProjects()`, for both environments through the `stage` made by `openProjects()` in `script.js`. `localStorage` keeps which Drive file belongs to each project and its checksum, so a copy changed elsewhere is never replaced without asking.
+- The `google-site-verification` tag in `index.html` proves to Google who owns the site, for the Drive consent screen. Keep it, or the ownership is lost.
 - `privacy/index.html`: privacy page, required by Google's consent screen. Update it when a new service is used or anything new is stored.
 - `project-store.js`: IndexedDB autosave of the open project and the crash marker.
 - `tour.js`: first visit. Asks for language, environment and look once, then, in Simple Mode, points balloons at the real controls (part one on entering, part two when a song is open). Settings can replay it.
