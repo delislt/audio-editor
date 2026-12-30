@@ -1,6 +1,6 @@
 # Audio Editor
 
-Free, open source (MIT) audio editor with AI, 100% local, for desktop and mobile browsers. Created by [@ar.fidelis](https://www.instagram.com/ar.fidelis/) for the community.
+Free, open source (MIT) audio editor with AI, 100% local, for desktop and mobile browsers. Created by [@ar.fidelis](https://www.instagram.com/ar.fidelis/) ([GitHub](https://github.com/delislt)) for the community.
 
 Live site: https://delislt.github.io/audio-editor/
 

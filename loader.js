@@ -100,7 +100,7 @@
 
   // For an installed app: what loads on demand or inside workers. A test keeps
   // these versions equal to the ones in use.
-  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=6', 'studio/dsp-worker.js?v=20261230-31', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=15', 'locales/pt-BR.studio.js?v=6'];
+  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=6', 'studio/dsp-worker.js?v=20261230-31', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=16', 'locales/pt-BR.studio.js?v=6'];
   const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|^resample|\.lab\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
   const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), local(ZIP), `${local('projects.css')}?v=${PROJECTS_VERSION}`, ...PROJECTS.map((name) => `${local(`${name}.js`)}?v=${PROJECTS_VERSION}`), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
 

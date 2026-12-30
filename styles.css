@@ -3870,6 +3870,7 @@ html:not(.perf-lite) .tour-ring, html:not(.perf-lite) .tour-balloon { animation:
 /* Links that are only a logo: the official marks from Simple Icons, in the
  * colour of the text. */
 .social { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -11px -4px; border-radius: 50%; color: var(--text); vertical-align: middle; }
+.social + .social { margin-left: -6px; }
 .social::before { content: ''; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat; }
 .social.instagram { --mark: url('vendor/simple-icons-16.42.0/instagram.svg'); }
 .social.github { --mark: url('vendor/simple-icons-16.42.0/github.svg'); }
