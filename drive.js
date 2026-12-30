@@ -131,6 +131,18 @@
       try { const file = describe(await (await request(`${API}/files/${encodeURIComponent(id)}?fields=${FIELDS}`)).json()); return file.trashed ? null : file; } catch (error) { if (error.code === 'missing') return null; throw error; }
     }
 
+    // A file the person has just chosen in Google's window, with its whole name.
+    // The access to it can take a moment to count.
+    async function info(id) {
+      for (let attempt = 0; ; attempt++) {
+        try { const file = await (await request(`${API}/files/${encodeURIComponent(id)}?fields=id,name,size,mimeType`)).json(); return { id: file.id, name: file.name, size: Number(file.size) || 0, type: file.mimeType || '' }; } catch (error) {
+          if (error.code !== 'missing') throw error;
+          if (attempt === 3) throw failure('missing', 'Google did not give access to this file. Choose it again, with the account that is connected.');
+          await wait(700 * 2 ** attempt);
+        }
+      }
+    }
+
     const nextByte = (range) => { const match = /(\d+)\s*$/.exec(range || ''); return match ? Number(match[1]) + 1 : 0; };
 
     // Google's resumable upload: one request with everything and, if it breaks,
@@ -192,7 +204,7 @@
     const rename = (id, name) => change(id, { name: `${name}${ENDING}` });
     const bin = (id) => change(id, { trashed: true });
 
-    return { connect, disconnect, connected, who, list, look, save, open, rename, bin, get account() { return account; }, get token() { return connected() ? token.value : ''; } };
+    return { connect, disconnect, connected, who, list, look, info, save, open, rename, bin, get account() { return account; }, };
   }
 
   return { create, SCOPE };

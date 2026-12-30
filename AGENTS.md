@@ -31,7 +31,8 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
 - `zip.js`, `project-file.js`: the `.aepj` container for both environments, and the project file of Simple Mode (`simple.json`, the original file, and the edited audio as raw 32-bit floats only when it differs). The studio's file has a `project.json` instead and is made in `studio/store.js`. `kindOf` tells them apart.
 - `drive.js`: projects and exported files in the Google Drive of the person, with the scope `drive.file` only, straight from the browser. The token lives in memory. Tested in Node with a fake Drive (`tests/drive.test.js`).
-- `projects.js`, `projects.css`: the Projects window, Google's file chooser (`pick`) and sending exports (`send`), loaded by `AudioEditorLoader.needProjects()`, for both environments through the `stage` made by `openProjects()` in `script.js`. `localStorage` keeps which Drive file belongs to each project and its checksum, so a copy changed elsewhere is never replaced without asking. The chooser (Google Picker) works with the person's access and the project number only: do not add an API key. The Google Picker API must be enabled in the Google Cloud project.
+- `projects.js`, `projects.css`: the Projects window, Google's file chooser (`pick`) and sending exports (`send`), loaded by `AudioEditorLoader.needProjects()`, for both environments through the `stage` made by `openProjects()` in `script.js`. `localStorage` keeps which Drive file belongs to each project and its checksum, so a copy changed elsewhere is never replaced without asking. 
+- `google/index.html`: where Google comes back after the person chooses files. `choose()` in `projects.js` opens Google's page in a window (OAuth address with `trigger_onepick=true`), this page sends only the file ids to the editor through a `BroadcastChannel`, and `drive.info` reads them with the access the editor already has. The `code` in the address is discarded: exchanging it needs the client secret. No API key. The address of this page must be in the client's authorized redirect URIs, and the Google Picker API must be enabled.
 - The `google-site-verification` tag in `index.html` proves to Google who owns the site, for the Drive consent screen. Keep it, or the ownership is lost.
 - `privacy/index.html`: privacy page, required by Google's consent screen. Update it when a new service is used or anything new is stored.
 - `project-store.js`: IndexedDB autosave of the open project and the crash marker.
@@ -187,6 +188,7 @@ Do not repeat these without new evidence.
 - Reporting every AI error as lack of memory: it hid a model that could not open. `broken()` in `ai-worker.js` sends the browser's words to Settings, Diagnostics.
 - Testing a model only with a small stand-in: it has none of the real operators. ONNX Runtime Web cannot read 64-bit constants, for example, which is why `floatConstants` in `ai-highs.js` rewrites the one in FLowHigh.
 - `aria-label` in CSS selectors: labels are translated. Use classes or data attributes.
+- Google Picker inside the page (`apis.google.com/js/api.js`): it lives in a frame that needs third-party cookies. Where they are blocked it only shows "Sign in to your Google Account", even with a valid token.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps

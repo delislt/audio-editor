@@ -75,7 +75,7 @@ Both environments share the import and export formats, presets, AI models, theme
 
 Both environments save a project file (`.aepj`) with the audio and every setting, which opens on any device. With a Google Cloud client set in `GOOGLE_CLIENT_ID` (`loader.js`), people can also keep projects in their own Google Drive, import audio and video from it, and save exports there. It is optional, free, has no server, and uses the `drive.file` permission, which only shows the files this site created. The [privacy page](https://delislt.github.io/audio-editor/privacy/) explains it.
 
-To set up the client: enable the Google Drive API and the Google Picker API in a Google Cloud project, publish an External consent screen with the scope `drive.file`, and create an OAuth client of type Web application with the site's origin. Add `http://localhost:4173` too for local tests. There is no secret to store.
+To set up the client: enable the Google Drive API and the Google Picker API in a Google Cloud project, publish an External consent screen with the scope `drive.file`, and create an OAuth client of type Web application with the site's origin and, as an authorized redirect URI, the address of `google/` (`https://delislt.github.io/audio-editor/google/`), where Google comes back after someone chooses files. Add `http://localhost:4173` too for local tests. There is no secret to store.
 
 ## Architecture
 

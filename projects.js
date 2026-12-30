@@ -10,7 +10,9 @@
   const icon = (name) => { const holder = document.createElement('i'); holder.innerHTML = root.AudioEditorIcons.svg(name); return holder.firstChild; };
   const LINKS_KEY = 'audio-editor-drive-links';
   const GOOGLE = 'https://accounts.google.com/gsi/client';
-  const PICKER = 'https://apis.google.com/js/api.js';
+  const CHOOSER = 'https://accounts.google.com/o/oauth2/v2/auth';
+  // Where Google comes back to. It must be in the client's authorized redirect URIs.
+  const RETURN = new URL('google/', document.currentScript.src).href;
   // What Google's window offers: audio, video and project files.
   const PICKED = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave', 'audio/flac', 'audio/x-flac', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/x-aac', 'audio/ogg', 'audio/opus', 'audio/webm', 'application/ogg', 'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/x-m4v', 'video/3gpp', 'video/3gpp2', 'video/mp2t', 'video/ogg', 'application/octet-stream'].join(',');
 
@@ -46,7 +48,6 @@
 
   let drive = null;
   let googleReady = null;
-  let pickerReady = null;
   function theDrive() { if (!drive && Loader.driveId) drive = root.AudioEditorDrive.create({ clientId: Loader.driveId }); return drive; }
   function needGoogle() {
     if (!googleReady) {
@@ -58,19 +59,6 @@
       });
     }
     return googleReady;
-  }
-
-  function needPicker() {
-    if (!pickerReady) {
-      pickerReady = new Promise((resolve, reject) => {
-        const fail = () => { pickerReady = null; reject(new Error('Google could not be reached. Check your connection, or a blocker in this browser, and try again.')); };
-        const script = el('script', { src: PICKER });
-        script.onload = () => root.gapi.load('picker', { callback: resolve, onerror: fail });
-        script.onerror = () => { script.remove(); fail(); };
-        document.head.append(script);
-      });
-    }
-    return pickerReady;
   }
 
   // A small question before anything that needs Drive, because Google's window
@@ -88,21 +76,42 @@
     });
   }
 
-  // Google's own window to choose files. The site gets access to those only.
-  // No API key: the access of the person and the project number are enough.
+  // Google's own page to choose files, in a window of its own. The version that
+  // opens inside the site needs third-party cookies, which many browsers block.
+  // The site gets access to the chosen files only, and no API key is needed.
+  // Resolves to the ids, empty when cancelled.
+  function choose(multiple) {
+    const state = Array.from(root.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const address = `${CHOOSER}?${new URLSearchParams({ client_id: Loader.driveId, scope: root.AudioEditorDrive.SCOPE, redirect_uri: RETURN, response_type: 'code', prompt: 'consent', trigger_onepick: 'true', state, mimetypes: PICKED, ...(multiple ? { allow_multiple: 'true' } : {}), ...(drive.account ? { login_hint: drive.account } : {}) })}`;
+    return new Promise((resolve) => {
+      let picked = []; let page = null; const channel = new root.BroadcastChannel('audio-editor-google');
+      const status = el('p.pj-status', { role: 'status' });
+      const say = (text, kind) => { status.textContent = text; status.dataset.kind = kind || ''; };
+      const go = button('Choose files', () => {
+        const width = Math.min(1000, root.screen.availWidth); const height = Math.min(720, root.screen.availHeight);
+        page = root.open(address, 'audio-editor-google', `popup,width=${width},height=${height},left=${Math.max(0, (root.screen.availWidth - width) / 2)},top=${Math.max(0, (root.screen.availHeight - height) / 2)}`);
+        if (page) say('Choose the files in the Google window.'); else say('The browser blocked Google\'s window. Allow pop-ups for this site and try again.', 'error');
+      }, { icon: 'cloud-download', main: true });
+      const node = el('dialog.app-dialog.pj-connect', { 'aria-labelledby': 'chooseTitle' }, el('h2', { id: 'chooseTitle', text: 'Import from Google Drive' }), el('p', { text: 'Google opens in a window of its own. This site only gets access to the files you choose there.' }), status, el('div.pj-row', {}, go, button('Cancel', () => node.close())));
+      channel.onmessage = ({ data }) => {
+        if (!data || data.state !== state) return;
+        picked = String(data.ids).split(',').filter(Boolean);
+        if (data.error && data.error !== 'access_denied') { say('Google did not finish the connection. Try again.', 'error'); return; }
+        node.close();
+      };
+      node.addEventListener('close', () => { channel.close(); try { if (page) page.close(); } catch (error) {} node.remove(); resolve(picked); }, { once: true });
+      node.addEventListener('keydown', (event) => event.stopPropagation());
+      document.body.append(node); node.showModal(); go.focus();
+    });
+  }
+
   // Resolves to [{ name, size, type, load(options) }], empty when cancelled.
   async function pick({ multiple } = {}) {
     if (!(await ensure())) return [];
-    await needPicker();
-    const { picker } = root.google; const translate = root.AudioEditorI18n;
-    const chosen = await new Promise((resolve) => {
-      const view = new picker.DocsView(picker.ViewId.DOCS).setIncludeFolders(true).setMimeTypes(PICKED).setMode(picker.DocsViewMode.LIST);
-      const builder = new picker.PickerBuilder().setAppId(Loader.driveId.split('-')[0]).setOAuthToken(drive.token).addView(view).setLocale(translate ? translate.language : 'en').setTitle(translate ? translate.t('Choose audio, video or a project') : '')
-        .setCallback((answer) => { if (answer.action === picker.Action.PICKED) resolve(answer.docs || []); else if (answer.action === picker.Action.CANCEL) resolve([]); });
-      if (multiple) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
-      builder.build().setVisible(true);
-    });
-    return chosen.map((file) => ({ name: file.name, size: Number(file.sizeBytes) || 0, type: file.mimeType || '', load: (options) => drive.open(file.id, options) }));
+    // The same account in both windows.
+    if (!drive.account) await drive.who().catch(() => {});
+    const files = await Promise.all((await choose(multiple)).map((id) => drive.info(id)));
+    return files.map((file) => ({ ...file, load: (options) => drive.open(file.id, options) }));
   }
 
   // Any exported file, to the Drive of the person.

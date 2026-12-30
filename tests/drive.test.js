@@ -85,6 +85,14 @@ test('an exported file goes to Drive with its own name, and is not taken for a p
   const kept = google.files.get(file.id); assert.equal(kept.name, 'mix final.mp3'); assert.equal(kept.mimeType, 'audio/mpeg'); assert.ok(!kept.appProperties);
 });
 
+test('a chosen file is found with its whole name, or the person is told', async () => {
+  const google = fakeGoogle(); const drive = Drive.create(google.options); await drive.connect();
+  const { id } = await drive.save({ name: 'aula.mkv', blob: new Blob(['abc'], { type: 'video/x-matroska' }) });
+  assert.deepEqual(await drive.info(id), { id, name: 'aula.mkv', size: 3, type: 'video/x-matroska' });
+  await assert.rejects(drive.info('other'), /did not give access/);
+  const page = read('google/index.html'); assert.match(page, /history\.replaceState/); assert.doesNotMatch(page, /get\('code'\)/, 'the code from Google is never used');
+});
+
 test('an upload that breaks goes on from where it stopped', async () => {
   const google = fakeGoogle({ breaks: [{ keeps: 1000 }, { keeps: 0, status: 503 }, { keeps: 2500 }] }); const drive = Drive.create(google.options); await drive.connect();
   const file = await drive.save({ name: 'Song', mode: 'studio', blob: bytes(9000) });
