@@ -1,6 +1,6 @@
 # HANDOFF
 
-Written on 2026-12-30 for a fresh session, after the AI expansion. Code state: the last commit on `main`. Everything is pushed and deployed. Read `AGENTS.md` (rules, file map) and `README.md` (features, architecture, limits) next; this file does not repeat them in full.
+Updated on 2026-12-30 (17:30, Brasilia time) for a fresh session, after the AI expansion. Code state: `68ef80f` on `main` (a later commit only touches this file). Everything is pushed and deployed. Read `AGENTS.md` (rules, file map) and `README.md` (features, architecture, limits) next; this file does not repeat them in full.
 
 Labels used here: **Verified** = run and observed. **Assumption** = reasoned, not observed.
 
@@ -18,7 +18,11 @@ Two environments:
 - **Studio Mode:** multitrack editor (timeline, mixer, effects, automation, projects), aimed at computers.
 
 ### Current task
-Delivered: Studio Mode, then the AI expansion (transcript and captions, audio to MIDI, text to speech, echo removal, voice highs) and the removal of Liquid Glass. **No implementation task is open.** The expected outcome now is confirming the items in section 2 on real devices, then whatever the user chooses in section 6.
+Delivered: Studio Mode, then the AI expansion (transcript and captions, audio to MIDI, text to speech, echo removal, voice highs) and the removal of Liquid Glass. 
+
+**Next task under discussion: saving projects in each person's own Google Drive.** The user wants accounts that at least save projects, free for everyone, "even if they use their own Google accounts". Google Drive was recommended and explained, and the user was asked whether to start the code and the privacy page while they create the Client ID. **They have not answered yet. No code was written.**
+
+Expected outcome: a person signs in with Google (optional), saves a project to their Drive and opens it on another device. No server, no cost for the user, no audio stored by the site.
 
 ### User requirements and constraints
 Workflow:
@@ -41,6 +45,7 @@ Integrity:
 - Only real published AI models, run locally, with a warning before heavy ones. Audio never leaves the device.
 - Do not remove features without a technical reason. No unexpected normalisation.
 - No backend: must keep working on GitHub Pages. The user dropped the idea of a paid SaaS version.
+- Accounts, if built, must cost nothing. Recommended, not yet confirmed by the user: signing in stays optional and everything keeps working locally without it.
 - Audio to MIDI only exports a `.mid`. Virtual instruments, MIDI tracks and a piano roll are out of scope.
 - No AI model downloads without the person asking. Nothing under GPL is bundled.
 
@@ -54,11 +59,12 @@ Integrity:
 - Follow-up fixes listed in section 4.
 
 ### In progress
-Nothing. The working tree has no half-finished code.
+Nothing in the code. The working tree is clean and equal to `origin/main`. The Google Drive proposal waits for the user's answer.
 
 ### Unfinished
+- Google Drive projects: not started (section 6).
 - Confirmation on real devices (below).
-- AI on several processor threads: browsers only allow it on cross-origin isolated pages. `sw.js` could add the headers (COOP `same-origin`, COEP `credentialless`). Not started; needs care with the CDN libraries.
+- AI on several processor threads: browsers only allow it on cross-origin isolated pages. `sw.js` could add the headers (COOP `same-origin`, COEP `credentialless`). Not started; needs care with the CDN libraries. **Conflict (assumption, from Google's documentation):** COOP `same-origin` breaks the Google sign-in popup, so do not do both without testing.
 
 ### Known bugs and unresolved issues
 No confirmed open bug. Open questions:
@@ -75,7 +81,9 @@ No confirmed open bug. Open questions:
 | Default recording latency with a real microphone | Not tested, only Chrome's fake device |
 
 Accepted limits:
-- Browsers may erase saved projects; the `.aepj` file is the safe copy.
+- Browsers may erase saved projects; the `.aepj` file is the safe copy. **Only Studio Mode has `.aepj`.** Simple Mode keeps one autosaved project in IndexedDB and has no project file. The user was told anyone can already download an `.aepj`; that is true in the studio only.
+- If the browser runs out of storage, a model runs but is not kept, and the text still says it downloads "the first time" (seen with Whisper Small on the live site).
+- The time left shown by FLowHigh was too low on a computer without a graphics card. It was adjusted, and not measured again.
 - For a moment after a pitch change, the studio plays a fast, lower-quality shift until the fine version is ready.
 - A preset that uses the compressor can differ by up to about 3 dB in the lows between the two modes.
 - Shift does not cover EQ graph points or automation points.
@@ -103,7 +111,7 @@ All paths are relative to the repository root.
 | `project-store.js` | Simple Mode autosave |
 | `loader.js` | On-demand libraries, `STUDIO_VERSION`, `INSIDE` version list |
 | `sw.js`, `offline.js` | Offline use |
-| `i18n.js`, `locales/pt-BR.js`, `locales/pt-BR.studio.js` | Languages; English text is the key |
+| `i18n.js`, `locales/pt-BR.js`, `locales/pt-BR.studio.js`, `locales/pt-BR.lab.js` | Languages; English text is the key |
 
 ### AI
 | Path | Purpose |
@@ -135,6 +143,17 @@ All paths are relative to the repository root.
 - `tests/`: Node tests. `tests/static-integration.test.js`, `offline.test.js` and `i18n.test.js` catch missing versions, ids and translations.
 - `vendor/`: third-party files. **Do not edit.**
 
+### For the Google Drive task
+| Path | What is there |
+| --- | --- |
+| `studio/store.js` | `pack(project, getBlob, onProgress)` makes the `.aepj`; `unpack(file)` reads it; `listProjects`, `saveProject` |
+| `studio/studio.js` | `saveFile()`, `openFile(file)`, `saveNow()`, `projectMenu(item)`, `loadRecent()`, the command list |
+| `script.js` | `projectRecord()`, `saveNow()`, `restoreSettings(saved)`, `offerRestore()`, `studioHost` |
+| `project-store.js` | Simple Mode storage: original file, settings, edited audio in pieces |
+| `sw.js` | Only handles GET of the site and pinned libraries, so Google's calls pass through |
+
+Texts that promise the audio never leaves the device, to review for people who turn Drive on: `index.html` (description), `painel/index.html` (`.upload-hint`), `studio/studio.js` (empty timeline), `locales/`. The ones about the AI stay true.
+
 ### Architecture decisions
 - Plain HTML, CSS and JavaScript. No build and no npm dependencies. Runtime libraries are pinned (table in `README.md`).
 - Simple Mode must never load `studio/`. Only `AudioEditorLoader.needStudio()` does.
@@ -160,7 +179,9 @@ All paths are relative to the repository root.
 | `a747fa5` to `872d160` | Whisper, Basic Pitch, Kokoro, echo removal, FLowHigh, and their windows in both modes |
 | `9c29386` | Finer sample-rate change around the AI models |
 | `fc79cfa` | FLowHigh opens in the browser: its one 64-bit constant is rewritten |
-| `3bf24bb` | Downloads retry a connection that goes quiet |
+| `283a9b8` | AI errors say "memory" only when it is memory; the real reason goes to Diagnostics |
+| `fc3658e` | Whole words in the odometer, so they get translated |
+| `3bf24bb` | Downloads retry a connection that goes quiet; missing translations in the model windows |
 
 ### Why
 - **Pitch:** a live shifter answers at once (`assets.nearly`). The fine version is worked out 220 ms after the control rests, and only the latest value is processed (`engine.tune`, `assets.tune`).
@@ -170,12 +191,15 @@ All paths are relative to the repository root.
 - **Word times:** they come from Whisper's cross attention (`align` in `ai-whisper.js`), so only `_timestamped` exports work.
 - **Kokoro without espeak-ng:** espeak-ng is GPL-3.0, so `ai-speech.js` has its own Portuguese rules (94% equal to espeak-ng in 30,000 words) and the CMU dictionary for English.
 - **WPE first:** the good dereverb networks found are GPL-3.0 or OpenRAIL. WPE is a formula under MIT and is the default.
+- **Google Drive over Supabase and Firebase:** projects carry their audio and easily pass 100 MB. In Drive each person uses their own space, so there is no bill, no server and no audio of other people to protect. Supabase was suggested only if the user later wants sharing or payments.
 - **Shift drag:** `fine-drag.js` corrects the value in the capture phase, so no slider needs its own code.
 - **Phone background:** `.ambient` and `.lava` are 130lvh tall, starting at -15lvh.
 
 ### Tests and results
-Run on the current code:
+Run while updating this file, on the current code:
 - `npm test`: 141 passed, 0 failed. `npm run check`: passed.
+
+Run earlier the same day, while the AI tools were built:
 - Headless Chrome, local copy, both modes, English and Portuguese, light and dark, phone width: every AI window opened, ran, was used and undone. No page errors.
 - Real weights: Whisper Base and Kokoro in Portuguese (the speech was transcribed word for word), Basic Pitch (a scale came back with its 8 notes), WPE. FLowHigh in the browser with its real voice network and random weights in the other one; its input picture equals the reference code (difference 5e-7).
 - MP4 with captions exported and looked at. `.mid` read back with another program.
@@ -210,19 +234,29 @@ Do not repeat these without new evidence.
 ## 6. NEXT STEPS
 
 ### Resume here
-There is no code to finish. Ask how the new AI tools behave on the user's PC (RX 6600, 16 GB of RAM) and phone, unless a new request arrives first.
+Ask, or read in the new message, whether the user wants the Google Drive feature and has the **OAuth Client ID** (ends in `.apps.googleusercontent.com`; it is public and may go in the code). Never ask for, accept or commit a client secret. If the user brings another request, that comes first.
+
+Steps already given to the user: project "Audio Editor" at console.cloud.google.com; enable the Google Drive API; consent screen External with the scope `drive.file`, published to production; credential "OAuth client ID", type Web application, origin `https://delislt.github.io`. Google also asks for a privacy policy link, which we would write as a page of the site.
 
 ### Remaining tasks, in order
-1. **Graphics card.** Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer on the user's PC. If one fails, ask for the report in Settings, Diagnostics.
-2. **Phone background.** Ask whether it still cuts at the end of the page. If so, get the phone model, browser and a screenshot.
-3. **Firefox and a real phone:** import, play, record, transcribe, export MP3, reopen the project.
-4. **Optional:** several threads for the AI (section 2, Unfinished); Shift for EQ graph and automation points.
+1. **Google Drive projects**, if the user says yes. Recommended strategy (assumptions to check against Google's current documentation before coding):
+   - Google Identity Services token flow in the browser, scope `drive.file` only (the app sees only files it created). Load Google's script only when the person opens the feature. Keep the token in memory; it lasts about an hour, so handle asking again.
+   - Start with Studio Mode, reusing `Store.pack` and `unpack`. Upload in resumable pieces with progress and cancel. Keep the Drive file id with the project, so saving again updates the same file.
+   - A "My projects" list: open, rename, delete. Never overwrite silently when the Drive copy is newer.
+   - Then decide with the user about Simple Mode, which has no project file yet.
+   - A new module loaded on demand, a privacy page in both languages, the texts listed in section 3, translations and tests with a fake Drive server.
+   - A real sign-in only works with the Client ID on an allowed origin. For local tests the user must add `http://localhost:4173` too.
+2. **Graphics card.** Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer on the user's PC (RX 6600, 16 GB of RAM). If one fails, ask for the report in Settings, Diagnostics.
+3. **Listening.** Ask how the echo removal and the voice highs sound.
+4. **Phone background.** Ask whether it still cuts at the end of the page. If so, get the phone model, browser and a screenshot.
+5. **Firefox and a real phone:** import, play, record, transcribe, export MP3, reopen the project.
+6. **Optional:** several threads for the AI (section 2, Unfinished); Shift for EQ graph and automation points.
 
 ### Validating and publishing any change
 1. Run the site: `python3 -m http.server 4173`, then open `/` and `/painel/`.
 2. Raise the `?v=` of each changed file **everywhere it is requested**:
    - Files in `studio/`: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`.
-   - The AI windows (`ai-lab`, `ai-transcript`, `ai-midi`): `LAB_VERSION` in `loader.js`. The two extra locale packs share one version in `i18n.js`.
+   - The AI windows (`ai-lab.js`, `ai-lab.css`, `ai-transcript.js`, `ai-midi.js`): `LAB_VERSION` in `loader.js`. The two extra locale packs share one version in `i18n.js`.
    - Workers, worklets and locales: also the `INSIDE` list in `loader.js`, plus the file that loads them.
    - A test fails if one file is requested with two versions, but not if you forget to raise it.
 3. New interface text: English in the code and its translation in `locales/`, in the same change. No accented characters in `painel/index.html`.
