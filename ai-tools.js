@@ -20,7 +20,7 @@
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
   const RESAMPLE_URL = typeof document !== 'undefined' && document.currentScript ? new URL('resample-worker.js?v=1', document.currentScript.src).href : 'resample-worker.js';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=9', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=10', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -264,7 +264,7 @@
             if (data.stage === 'download') write(`Downloading the AI model, only this once: ${Math.round(data.loaded / 1e6)} of ${Math.round(data.total / 1e6)} MB`, data.loaded / data.total * 100);
             else if (data.stage === 'loading') write('Starting the AI...');
             else onProgress(data);
-          } else if (data.type === 'error') finish(reject, new Error(data.message));
+          } else if (data.type === 'error') { if (data.detail) Device.logError(`AI: ${data.detail}`); finish(reject, new Error(data.message)); }
           else finish(resolve, data);
         });
         worker.addEventListener('error', () => finish(reject, new Error('The AI could not start in this browser.')));

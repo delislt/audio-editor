@@ -88,6 +88,13 @@ async function hasGpu() {
 }
 
 const OUT_OF_MEMORY = 'This device does not have enough memory for this AI model.';
+// Says "memory" only when it was memory; the browser's own words go to Diagnostics.
+function broken(error) {
+  const words = String((error && error.message) || error);
+  const memory = error instanceof RangeError || /alloc|memory|bad_alloc|Aborted/i.test(words) || /^\d+$/.test(words);
+  const result = new Error(memory ? OUT_OF_MEMORY : 'This AI model does not run in this browser. Settings, Diagnostics says why.');
+  result.detail = words.slice(0, 280); return result;
+}
 
 async function startModel(model, optimize) {
   let ort;
@@ -113,10 +120,10 @@ async function startModel(model, optimize) {
   };
   const isDownloadError = (error) => /download|damaged/.test(error.message);
   const fallBack = async (error) => {
-    if (backend === 'wasm' || model.gpu === 'required') throw isDownloadError(error) ? error : new Error(OUT_OF_MEMORY);
+    if (backend === 'wasm' || model.gpu === 'required') throw isDownloadError(error) ? error : broken(error);
     backend = 'wasm';
     Object.values(sessions).forEach((session) => { try { session.release(); } catch (problem) {} });
-    try { await open(backend); } catch (problem) { throw isDownloadError(problem) ? problem : new Error(OUT_OF_MEMORY); }
+    try { await open(backend); } catch (problem) { throw isDownloadError(problem) ? problem : broken(problem); }
   };
   try { await open(backend); } catch (error) { if (isDownloadError(error)) throw error; await fallBack(error); }
 
@@ -128,7 +135,7 @@ async function startModel(model, optimize) {
     try { result = await go(); } catch (error) {
       // A graphics card that fails on the very first section gets a second chance on the processor.
       if (worked) throw new Error('The AI stopped on this device. Close other tabs, or try a shorter track.');
-      try { await fallBack(error); result = await go(); } catch (problem) { throw new Error(OUT_OF_MEMORY); }
+      try { await fallBack(error); result = await go(); } catch (problem) { throw problem.detail ? problem : broken(problem); }
     }
     worked = true;
     return result;
@@ -138,7 +145,7 @@ async function startModel(model, optimize) {
     const go = () => { const ready = {}; Object.entries(feeds()).forEach(([key, value]) => { ready[key] = Array.isArray(value) ? new ort.Tensor(...value) : value; }); return wanted ? sessions[name].run(ready, wanted) : sessions[name].run(ready); };
     try { const result = await go(); worked = true; return result; } catch (error) {
       if (worked) throw new Error('The AI stopped on this device. Close other tabs, or try a shorter track.');
-      try { await fallBack(error); const result = await go(); worked = true; return result; } catch (problem) { throw new Error(OUT_OF_MEMORY); }
+      try { await fallBack(error); const result = await go(); worked = true; return result; } catch (problem) { throw problem.detail ? problem : broken(problem); }
     }
   }
   return { run, call, sessions, get backend() { return backend; } };
@@ -255,7 +262,7 @@ async function deepFilter() {
   const module = await WebAssembly.compile(bytes);
   let filter;
   const open = () => DeepFilter.create({ wasmUrl: { module_or_path: module } });
-  try { filter = await open(); } catch (error) { throw new Error(OUT_OF_MEMORY); }
+  try { filter = await open(); } catch (error) { throw broken(error); }
   const first = filter;
   const pool = [first, await open()];
   return { size: first.frameLength, delay: DEEPFILTER_DELAY, open() { const state = pool.shift(); return { process: (frame) => state.process(frame), close() { state.destroy(); } }; } };
@@ -400,6 +407,6 @@ self.addEventListener('message', async (event) => {
     } else await TASKS[type](event.data);
   } catch (error) {
     const message = error && error.message ? error.message : 'The AI could not finish.';
-    post('error', { message: error instanceof RangeError || /allocation|out of memory/i.test(message) ? OUT_OF_MEMORY : message });
+    post('error', { message: error instanceof RangeError || /allocation|out of memory/i.test(message) ? OUT_OF_MEMORY : message, detail: error && error.detail });
   }
 });

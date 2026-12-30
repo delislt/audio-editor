@@ -339,4 +339,5 @@
   'Heavy: it can slow down or close the page on modest devices.': 'Pesado: pode deixar a página lenta ou fechá-la em aparelhos modestos.',
   'There is nothing to read in this text.': 'Não há nada para ler neste texto.',
   'This recording already has its high frequencies. To replace them anyway, choose where to start.': 'Esta gravação já tem os agudos. Para trocá-los mesmo assim, escolha onde começar.',
+  'This AI model does not run in this browser. Settings, Diagnostics says why.': 'Este modelo de IA não roda neste navegador. O motivo está em Configurações, Diagnóstico.',
 });
