@@ -12,7 +12,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 
 ## Repository map
 
-- `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are one original loop rendered through the export graph with factory presets.
+- `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are eight bars of "Okie Dokie" by Scandinavianz (credited in the footer; keep the credit) rendered through the export graph with factory presets.
 - `theme.js`: light/dark theme shared by both pages, loaded in `<head>` and saved in the browser.
 - `painel/index.html`: editor markup (served at `/painel/`, so its asset paths start with `../`), third-party script tags, and runtime load order.
 - `styles.css`: all application styling and responsive rules.

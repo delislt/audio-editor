@@ -38,6 +38,7 @@ test('demo clips exist for every tab and ids are unique', () => {
   const keys = [...landing.matchAll(/data-key="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(keys.length, 5);
   keys.forEach((key) => { assert.ok(fs.existsSync(path.join(root, 'demo', `${key}.mp3`))); assert.ok(read('landing.js').includes(`'${key}': {`)); });
+  assert.match(landing, /<footer>[\s\S]*soundcloud\.com\/scandinavianz[\s\S]*<\/footer>/, 'the demo music must stay credited');
   const ids = [...landing.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(ids).size, ids.length);
 });

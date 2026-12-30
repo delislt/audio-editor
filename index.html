@@ -21,7 +21,7 @@
   <link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="landing.css?v=2">
+  <link rel="stylesheet" href="landing.css?v=3">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -46,7 +46,7 @@
         <canvas id="wave" aria-hidden="true"></canvas>
         <div class="player-foot">
           <div class="glass lg-tabs" id="demoTabs" aria-label="Demo preset"><div class="lg-tabs-list" role="tablist"><button role="tab" type="button" aria-selected="true" data-key="normal">Original</button><button role="tab" type="button" aria-selected="false" data-key="slowedreverb">Slowed</button><button role="tab" type="button" aria-selected="false" data-key="clubbathroom">Bathroom</button><button role="tab" type="button" aria-selected="false" data-key="nightcore">Nightcore</button><button role="tab" type="button" aria-selected="false" data-key="8daudio">8D</button></div></div>
-          <p id="demoNote" aria-live="polite">Press play, then switch presets. Same loop, straight from the studio.</p>
+          <p id="demoNote" aria-live="polite">Press play, then switch presets. Music: Okie Dokie by Scandinavianz.</p>
         </div>
       </div>
     </section>
@@ -103,7 +103,7 @@
               <div><dt>Loop and spectrum</dt><dd>Repeat any section and watch its frequencies while you work.</dd></div>
             </dl>
           </div>
-          <div class="scene" aria-hidden="true"><div class="scene-import"><div class="bars"><i style="--h:87%;--i:0"></i><i style="--h:41%;--i:1"></i><i style="--h:32%;--i:2"></i><i style="--h:26%;--i:3"></i><i style="--h:39%;--i:4"></i><i style="--h:56%;--i:5"></i><i style="--h:20%;--i:6"></i><i style="--h:64%;--i:7"></i><i style="--h:35%;--i:8"></i><i style="--h:40%;--i:9"></i><i style="--h:76%;--i:10"></i><i style="--h:44%;--i:11"></i><i style="--h:32%;--i:12"></i><i style="--h:26%;--i:13"></i><i style="--h:39%;--i:14"></i><i style="--h:55%;--i:15"></i><i style="--h:20%;--i:16"></i><i style="--h:53%;--i:17"></i><i style="--h:35%;--i:18"></i><i style="--h:41%;--i:19"></i><i style="--h:81%;--i:20"></i><i style="--h:41%;--i:21"></i><i style="--h:30%;--i:22"></i><i style="--h:27%;--i:23"></i><i style="--h:34%;--i:24"></i><i style="--h:57%;--i:25"></i><i style="--h:19%;--i:26"></i><i style="--h:46%;--i:27"></i><i style="--h:33%;--i:28"></i><i style="--h:41%;--i:29"></i><i style="--h:93%;--i:30"></i><i style="--h:44%;--i:31"></i><i style="--h:30%;--i:32"></i><i style="--h:26%;--i:33"></i><i style="--h:33%;--i:34"></i><i style="--h:52%;--i:35"></i><i style="--h:19%;--i:36"></i><i style="--h:52%;--i:37"></i><i style="--h:32%;--i:38"></i><i style="--h:43%;--i:39"></i></div><div class="readouts"><span>100 BPM</span><span>A minor</span></div></div></div>
+          <div class="scene" aria-hidden="true"><div class="scene-import"><div class="bars"><i style="--h:87%;--i:0"></i><i style="--h:41%;--i:1"></i><i style="--h:32%;--i:2"></i><i style="--h:26%;--i:3"></i><i style="--h:39%;--i:4"></i><i style="--h:56%;--i:5"></i><i style="--h:20%;--i:6"></i><i style="--h:64%;--i:7"></i><i style="--h:35%;--i:8"></i><i style="--h:40%;--i:9"></i><i style="--h:76%;--i:10"></i><i style="--h:44%;--i:11"></i><i style="--h:32%;--i:12"></i><i style="--h:26%;--i:13"></i><i style="--h:39%;--i:14"></i><i style="--h:55%;--i:15"></i><i style="--h:20%;--i:16"></i><i style="--h:53%;--i:17"></i><i style="--h:35%;--i:18"></i><i style="--h:41%;--i:19"></i><i style="--h:81%;--i:20"></i><i style="--h:41%;--i:21"></i><i style="--h:30%;--i:22"></i><i style="--h:27%;--i:23"></i><i style="--h:34%;--i:24"></i><i style="--h:57%;--i:25"></i><i style="--h:19%;--i:26"></i><i style="--h:46%;--i:27"></i><i style="--h:33%;--i:28"></i><i style="--h:41%;--i:29"></i><i style="--h:93%;--i:30"></i><i style="--h:44%;--i:31"></i><i style="--h:30%;--i:32"></i><i style="--h:26%;--i:33"></i><i style="--h:33%;--i:34"></i><i style="--h:52%;--i:35"></i><i style="--h:19%;--i:36"></i><i style="--h:52%;--i:37"></i><i style="--h:32%;--i:38"></i><i style="--h:43%;--i:39"></i></div><div class="readouts"><span>101 BPM</span><span>A# minor</span></div></div></div>
         </article>
         <article class="stage" id="edit">
           <div class="stage-copy">
@@ -172,9 +172,9 @@
     </section>
   </main>
 
-  <footer><span>Audio Editor</span><a href="https://github.com/delislt/audio-editor">Source on GitHub</a></footer>
+  <footer><span>Audio Editor</span><span>Demo music: <a href="https://soundcloud.com/scandinavianz">Okie Dokie by Scandinavianz</a>, edited with the studio's presets</span><a href="https://github.com/delislt/audio-editor">Source on GitHub</a></footer>
 
   <script src="vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
-  <script src="landing.js?v=1"></script>
+  <script src="landing.js?v=2"></script>
 </body>
 </html>

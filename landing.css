@@ -211,7 +211,7 @@ h3 { font-size: clamp(1.8rem, 3.3vw, 2.7rem); font-weight: 680; line-height: 1.0
 .last { display: flex; align-items: center; justify-content: space-between; gap: 30px; flex-wrap: wrap; padding-block: clamp(70px, 12vh, 140px) clamp(90px, 16vh, 180px); }
 .last h2 { font-size: clamp(2.6rem, 7vw, 6rem); }
 .last .cta { min-height: 68px; padding: 18px 38px; font-size: 1.2rem; }
-footer { display: flex; justify-content: space-between; gap: 20px; width: min(1264px, 100%); margin-inline: auto; padding: 24px var(--gutter) max(34px, env(safe-area-inset-bottom)); color: var(--muted); font-size: .94rem; }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; width: min(1264px, 100%); margin-inline: auto; padding: 24px var(--gutter) max(34px, env(safe-area-inset-bottom)); color: var(--muted); font-size: .94rem; }
 footer a { text-underline-offset: 4px; }
 
 @media (max-width: 900px) {
