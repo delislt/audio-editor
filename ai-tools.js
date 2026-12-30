@@ -19,7 +19,7 @@
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=5', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=6', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -101,7 +101,7 @@
     const accepted = new Set(); // models whose warning was accepted in this visit
 
     // ---------------- Which model ----------------
-    const device = () => ({ ...Device.profile, lite: Device.lite, gpu });
+    const device = () => ({ ...Device.profile, crashed: Device.crashed, gpu });
     const isSaved = (model) => model.files.length > 0 && model.files.every((file) => saved.has(file.url));
 
     function chosen(task) {
@@ -120,7 +120,7 @@
       }).then((yes) => { if (yes) accepted.add(model.id); return yes; });
     }
 
-    const FITS = { recommended: 'Recommended for this device', ok: 'Should run on this device', heavy: 'Heavy for this device', blocked: 'Needs a graphics card' };
+    const FITS = { recommended: 'Recommended for this device', ok: 'Runs well on this device', heavy: 'Heavy for this device', blocked: 'Needs a graphics card with WebGPU' };
     const RUNS = { unused: 'Processor (CPU). No graphics card needed.', optional: 'Graphics card (GPU) or processor (CPU)', required: 'Graphics card (GPU) only' };
 
     function lastRun(model) {
@@ -158,8 +158,10 @@
     function renderModels(task) {
       const current = chosen(task);
       const info = device();
-      const facts = [info.mobile ? 'Phone or tablet' : 'Computer', info.memory ? info.memory >= 8 ? '8 GB of memory or more' : `${info.memory} GB of memory` : '', info.cores ? `${info.cores} processor cores` : '', gpu ? 'Graphics card available' : 'No graphics card the browser can use'].filter(Boolean);
+      const facts = [info.mobile ? 'Phone or tablet' : 'Computer', info.memory ? info.memory >= 8 ? '8 GB of memory or more' : `${info.memory} GB of memory` : '', info.cores ? `${info.cores} processor threads` : '', Device.softwareGraphics ? '' : Device.graphics()].filter(Boolean);
       $('modelDevice').replaceChildren(...facts.map((fact) => { const item = document.createElement('li'); item.textContent = fact; return item; }));
+      const card = Device.graphics();
+      $('modelGpu').textContent = gpu ? 'The AI can use the graphics card.' : Device.softwareGraphics ? 'Graphics acceleration is off in this browser. Turn it on in the browser settings to make the AI faster.' : card ? 'This browser does not let the AI use the graphics card. A recent Chrome or Edge does.' : 'The AI will use the processor: this browser offers no graphics card.';
       $('modelDialogTitle').textContent = task === 'split' ? 'AI model for splitting songs' : 'AI model for removing noise';
       const missing = Models.LEVELS.filter((level) => !Models.forTask(task).some((model) => model.level === level));
       $('modelMissing').hidden = !missing.length;
@@ -211,6 +213,7 @@
 
     async function chooseModel(task) {
       await Promise.all([checkGpu(), checkSaved()]);
+      openTask = task;
       renderModels(task);
       $('modelDialog').showModal();
     }
@@ -258,7 +261,7 @@
       if (Models.fit(model, device()) === 'blocked') return host.message('This AI model needs a graphics card that the browser can use (WebGPU).', 'error', 0);
       const data = host.data();
       const seconds = data.channels[0].length / data.sampleRate;
-      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.lite ? 0.5 : 1) : Device.budgets.aiSeconds * 6;
+      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1) : Device.budgets.aiSeconds * 6;
       if (seconds > limit) return host.message(`On this device this AI model works with up to ${Math.floor(limit / 60)} minutes. Trim the track first.`, 'error', 0);
       if (!(await warn(model))) return;
       await host.save(); // if the page dies, the project is already safe
@@ -428,7 +431,8 @@
       element.querySelector('.stem-solo').addEventListener('click', () => { rows[name].solo = !rows[name].solo; change(0); });
       element.querySelector('.stem-save').addEventListener('click', () => saveStem(name));
     });
-    Device.onChange(describeLines);
+    let openTask = '';
+    Device.onChange(() => { describeLines(); if ($('modelDialog').open) renderModels(openTask); });
     describeLines();
     checkSaved();
     refresh();

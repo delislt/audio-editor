@@ -59,6 +59,18 @@ test('phones and weak computers get Performance Mode, strong ones do not', () =>
   assert.equal(tier({ userAgent: 'Windows NT 10.0', deviceMemory: 4, hardwareConcurrency: 4 }).tier, 'low');
   assert.equal(tier({ userAgent: 'Windows NT 10.0', deviceMemory: 8, hardwareConcurrency: 4 }).tier, 'medium');
   assert.equal(tier({ userAgent: 'Windows NT 10.0', deviceMemory: 8, hardwareConcurrency: 12 }).tier, 'high');
+  // Ryzen 5700X and RX 6600, as different browsers describe them
+  const rx = 'AMD Radeon RX 6600';
+  const windows = { userAgent: 'Windows NT 10.0' };
+  assert.equal(Device.detect({ ...windows, deviceMemory: 8, hardwareConcurrency: 16 }, '').tier, 'high');
+  assert.equal(Device.detect({ ...windows, hardwareConcurrency: 16 }, '').tier, 'high', 'Firefox hides the memory');
+  assert.equal(Device.detect({ ...windows, deviceMemory: 2, hardwareConcurrency: 2, brave: {} }, '').tier, 'medium', 'Brave invents numbers');
+  assert.equal(Device.detect({ ...windows, deviceMemory: 4, hardwareConcurrency: 2 }, rx).tier, 'high', 'the card outweighs low numbers');
+  assert.equal(Device.detect({ ...windows, hardwareConcurrency: 4 }, 'Radeon R9 200 Series').tier, 'high');
+  assert.equal(Device.detect({ ...windows, deviceMemory: 8, hardwareConcurrency: 4 }, 'Intel UHD Graphics 620').tier, 'medium');
+  assert.equal(Device.detect({ userAgent: 'Linux; Android 14 Mobile', deviceMemory: 8, hardwareConcurrency: 8 }, 'Adreno 740').tier, 'low');
+  assert.equal(Device.cleanGpuName('ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)'), rx);
+  assert.equal(Device.cleanGpuName('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)'), 'Apple M2');
   assert.ok(Device.budgetsFor(iphone, true).history < Device.budgetsFor({ tier: 'high' }, false).history);
 });
 

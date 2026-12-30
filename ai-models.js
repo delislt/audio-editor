@@ -89,13 +89,14 @@
     if (model.heavy === 0) return 'ok';
     if (device.mobile || device.tier === 'low') return 'heavy';
     if (model.heavy === 1) return device.gpu ? 'ok' : 'heavy';
-    return model.heavy === 2 && device.tier === 'high' && device.gpu ? 'ok' : 'heavy';
+    return device.tier === 'high' && device.gpu ? 'ok' : 'heavy';
   }
 
   function recommend(task, device) {
-    if (task === 'denoise') return device.lite ? MODELS.rnnoise : MODELS.deepfilter;
-    const roomy = !device.mobile && !device.lite && device.tier !== 'low';
-    return roomy && device.gpu ? MODELS.htdemucs : MODELS.spleeter;
+    // Performance Mode is about how the page looks, so it does not count here.
+    const weak = device.mobile || device.tier === 'low' || device.crashed;
+    if (task === 'denoise') return weak ? MODELS.rnnoise : MODELS.deepfilter;
+    return !weak && (device.gpu || device.tier === 'high') ? MODELS.htdemucs : MODELS.spleeter;
   }
 
   // The Performance Warning is for models that can bring a device down.

@@ -81,7 +81,8 @@ h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 
 .theme { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-inline: -14px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
 @media (hover: hover) { .theme:hover { background: color-mix(in srgb, var(--text) 10%, transparent); } }
-.language { flex: none; min-width: 44px; height: 44px; margin-inline: 0 -10px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--text); font: 600 .9rem var(--body, inherit); cursor: pointer; }
+.language { flex: none; min-width: 44px; height: 44px; margin-inline: 0 -10px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--text); cursor: pointer; }
+.language img { display: block; width: 26px; height: auto; margin: auto; border-radius: 4px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
 @media (hover: hover) { .language:hover { background: color-mix(in srgb, var(--text) 10%, transparent); } }
 .theme svg { grid-area: 1 / 1; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: opacity .2s ease, transform .35s cubic-bezier(.2,.9,.25,1.2); }
 [data-theme="dark"] .i-sun, [data-theme="light"] .i-moon { opacity: 0; transform: rotate(-60deg) scale(.4); }
@@ -261,9 +262,3 @@ footer a { text-underline-offset: 4px; }
   .formats li { color: var(--text); }
 }
 
-/* Performance Mode (device.js): the same light, painted once */
-.perf-lite .lava { inset: 0; background: radial-gradient(60% 45% at 12% 0%, color-mix(in srgb, var(--vibe-primary) 32%, transparent), transparent 72%), radial-gradient(60% 42% at 96% 40%, color-mix(in srgb, var(--vibe-secondary) 24%, transparent), transparent 72%), radial-gradient(70% 40% at 20% 100%, color-mix(in srgb, var(--vibe-primary) 22%, transparent), transparent 72%); }
-.perf-lite .lava i { display: none; }
-.perf-lite *, .perf-lite *::before, .perf-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-.perf-lite .lg-ready > .lg-layers > .lg-fill { background: var(--bg); }
-.perf-lite .lg-ready[data-lg-tinted] > .lg-layers > .lg-fill { background: var(--lg-tint); }

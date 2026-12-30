@@ -1,27 +1,66 @@
 'use strict';
 
 // What this device can handle, and the Performance Mode that follows from it.
-// Loaded in <head> on both pages, before the first paint. Browsers only give
+// Loaded in the editor's <head>, before the first paint. The landing page does
+// not use it: it always shows the full look. Browsers only give
 // rough numbers (Safari and Firefox do not report memory at all), so budgets
 // are deliberately careful and everything can be changed in Settings.
 (function (root) {
   const KEY = 'audio-editor-performance';
+  const POWER_KEY = 'audio-editor-device';
   const nav = root.navigator || {};
   const MB = 1024 * 1024;
 
-  function detect(source) {
+  // Dedicated cards and Apple chips: whoever has one has a capable computer.
+  // Firefox only names the family ("Radeon R9 200 Series, or similar").
+  const STRONG_GPU = /\bRTX\b|GTX (?:9[5-9]0|1\d{3})|\bRX (?:4[6-9]0|5[5-9]0|[5-9]\d{3})|Radeon (?:VII|Pro)|\bR9\b|\bArc\b|Apple M\d/i;
+  const SOFTWARE_GPU = /SwiftShader|llvmpipe|Basic Render|Software/i;
+
+  // `source` is a navigator; `gpu` the name of the graphics card, '' when hidden.
+  // tier: 'low' gets Performance Mode by itself, 'high' the heavier AI models.
+  function detect(source, gpu) {
     const n = source || nav;
     const agent = String(n.userAgent || '');
     const iPad = n.platform === 'MacIntel' && Number(n.maxTouchPoints) > 1;
     const ios = /iPad|iPhone|iPod/.test(agent) || iPad;
     const mobile = ios || Boolean(n.userAgentData && n.userAgentData.mobile) || /Android|Mobile/.test(agent);
-    const memory = Number(n.deviceMemory) || null;
-    const cores = Number(n.hardwareConcurrency) || null;
-    let tier = 'high';
-    if (mobile) tier = 'low';
-    else if ((memory && memory <= 4) || (cores && cores <= 2)) tier = 'low';
-    else if ((memory && memory < 8) || (cores && cores <= 4) || (!memory && !cores)) tier = 'medium';
-    return { mobile, ios, memory, cores, tier };
+    // Brave answers with invented numbers to stop tracking, so they say nothing.
+    const memory = (!n.brave && Number(n.deviceMemory)) || null;
+    const cores = (!n.brave && Number(n.hardwareConcurrency)) || null;
+    const result = { mobile, ios, memory, cores };
+    if (mobile) return { ...result, tier: 'low' };
+    // Strong numbers settle it. Otherwise the graphics card has a say, because
+    // several browsers report less memory and fewer cores than there are.
+    if (cores >= 8 && (!memory || memory >= 8)) return { ...result, tier: 'high' };
+    const name = typeof gpu === 'function' ? gpu() : gpu || '';
+    if (STRONG_GPU.test(name)) return { ...result, tier: 'high' };
+    const few = Boolean(cores && cores <= 4);
+    if ((cores && cores <= 2) || (few && memory && memory <= 4) || (few && SOFTWARE_GPU.test(name))) return { ...result, tier: 'low' };
+    return { ...result, tier: 'medium' };
+  }
+
+  // "ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 ...)" -> "AMD Radeon RX 6600"
+  function cleanGpuName(raw) {
+    const inside = /^ANGLE \(([^,]+), ([\s\S]+)$/.exec(raw);
+    const name = (inside ? inside[2] : raw).replace(/^ANGLE Metal Renderer: /, '').replace(/\s*(?:\(0x|Direct3D|OpenGL|\bvs_|, D3D|, Unspecified|, or similar).*$/i, '').replace(/\((?:R|TM)\)/g, '').replace(/\s+/g, ' ').trim();
+    return name.slice(0, 60);
+  }
+
+  // Making a WebGL context is the only way to read the name, so it is done once
+  // and only when somebody needs it.
+  let graphicsName = null;
+  function graphics() {
+    if (graphicsName !== null) return graphicsName;
+    graphicsName = '';
+    try {
+      const gl = root.document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: false });
+      const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      graphicsName = cleanGpuName(String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || (gl && gl.getParameter(gl.RENDERER)) || ''));
+      const release = gl && gl.getExtension('WEBGL_lose_context');
+      if (release) release.loseContext();
+      if (/^(?:WebKit WebGL|Mozilla)$/.test(graphicsName)) graphicsName = '';
+    } catch (error) {}
+    return graphicsName;
   }
 
   // Megabytes of audio the undo history may keep, and how much decoded audio is
@@ -33,7 +72,10 @@
     return { history: 256 * MB, singleStep: 700 * MB, audioWarning: 1400 * MB, aiSeconds: 600 };
   }
 
-  const profile = detect();
+  const measured = detect(null, graphics);
+  // The person can correct what the browser reports.
+  let power = 'auto';
+  try { const saved = localStorage.getItem(POWER_KEY); if (['low', 'medium', 'high'].includes(saved)) power = saved; } catch (error) {}
   const listeners = [];
   let mode = 'auto';
   try { const saved = localStorage.getItem(KEY); if (['auto', 'on', 'off'].includes(saved)) mode = saved; } catch (error) {}
@@ -42,18 +84,35 @@
 
   const api = {
     detect,
+    cleanGpuName,
+    graphics,
+    get softwareGraphics() { return SOFTWARE_GPU.test(graphics()); },
     budgetsFor,
-    profile,
+    get profile() { return power === 'auto' ? measured : { ...measured, tier: power }; },
+    get crashed() { return forced; },
+    get power() { return power; },
+    setPower(next) {
+      if (!['auto', 'low', 'medium', 'high'].includes(next)) return;
+      power = next;
+      forced = false;
+      try { localStorage.setItem(POWER_KEY, next); } catch (error) {}
+      apply();
+    },
     get mode() { return mode; },
-    get lite() { return mode === 'on' || (mode === 'auto' && (forced || profile.tier === 'low')); },
-    get budgets() { return budgetsFor(profile, api.lite); },
+    get lite() { return mode === 'on' || forced || (mode === 'auto' && api.profile.tier === 'low'); },
+    get budgets() { return budgetsFor(api.profile, api.lite); },
     set(next) {
       if (!['auto', 'on', 'off'].includes(next)) return;
       mode = next;
+      forced = false;
       try { localStorage.setItem(KEY, next); } catch (error) {}
       apply();
     },
-    forceLite() { if (!forced) { forced = true; apply(); } },
+    // A strong computer keeps its look: one failure does not make it weak.
+    forceLite() {
+      if (!forced && api.profile.tier !== 'high') { forced = true; apply(); }
+      return forced;
+    },
     onChange(listener) { listeners.push(listener); },
     // Asked only when the AI panel needs it: requesting an adapter wakes the GPU.
     gpu() {

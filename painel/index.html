@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
   <script src="../theme.js?v=2"></script>
-  <script src="../device.js?v=1"></script>
-  <script src="../i18n.js?v=2"></script>
+  <script src="../device.js?v=3"></script>
+  <script src="../i18n.js?v=4"></script>
   <title>Dashboard - Audio Editor</title>
   <meta name="description" content="Edit, shape and export audio in your browser.">
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
@@ -18,7 +18,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261230-4">
+  <link rel="stylesheet" href="../styles.css?v=20261230-6">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -271,10 +271,22 @@
     <form method="dialog">
       <h2 id="settingsTitle">Settings</h2>
       <div class="setting"><div><label for="languageSelect">Language</label><p>Applies to the whole site.</p></div><select id="languageSelect" data-language-select translate="no"></select></div>
+      <div class="setting"><div><label for="devicePower">Device power</label><p>Decides which AI models are recommended. Browsers hide part of the hardware, so correct it here if it looks wrong.</p><ul class="model-device" id="deviceFacts" aria-label="This device"></ul></div><select id="devicePower" data-device-power><option value="auto">Automatic</option><option value="low">Basic</option><option value="medium">Good</option><option value="high">Powerful</option></select></div>
       <div class="setting"><div><label for="performanceSelect">Performance Mode</label><p>Fewer visual effects and lighter memory use. The exported audio is never affected.</p><p class="setting-note" id="performanceNote"></p></div><select id="performanceSelect"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="setting"><div><label for="autosaveSelect">Save projects automatically</label><p>Keeps the open project on this device, so you can continue after a crash or a reload.</p></div><select id="autosaveSelect"><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="setting"><div><strong>Storage on this device</strong><p id="storageNote"></p></div><button class="compact-btn" id="clearProjectBtn" type="button">Delete saved project</button></div>
+      <div class="setting"><div><strong>Tutorial</strong><p>Short tips that point at each part of the studio.</p></div><button class="compact-btn" id="tourBtn" type="button">See it again</button></div>
       <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
+    </form>
+  </dialog>
+  <dialog class="app-dialog welcome-dialog" id="welcomeDialog" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">
+    <form method="dialog">
+      <div class="welcome-head"><h2 id="welcomeTitle">Welcome to the studio</h2><button class="language-flag" data-language-toggle type="button" translate="no"></button></div>
+      <p id="welcomeText">Do you want to use Performance Mode? The exported audio is the same either way.</p>
+      <div class="welcome-options">
+        <button value="off"><strong>Full visuals</strong><em id="welcomeFullTag">Recommended for this device</em><span>Moving light, glass and smooth animations.</span></button>
+        <button value="on"><strong>Performance Mode</strong><em id="welcomeLiteTag" hidden>Recommended for this device</em><span>Simpler visuals and less memory. Best for phones and older computers.</span></button>
+      </div>
     </form>
   </dialog>
   <dialog class="app-dialog model-dialog" id="modelDialog" aria-labelledby="modelDialogTitle">
@@ -282,6 +294,8 @@
       <h2 id="modelDialogTitle">AI model</h2>
       <p>Every model runs on this device. Quality, speed and memory are estimates.</p>
       <ul class="model-device" id="modelDevice" aria-label="This device"></ul>
+      <p id="modelGpu"></p>
+      <div class="model-power"><label for="modelPower">Device power</label><select id="modelPower" data-device-power><option value="auto">Automatic</option><option value="low">Basic</option><option value="medium">Good</option><option value="high">Powerful</option></select></div>
       <div class="model-list" id="modelList" role="radiogroup" aria-labelledby="modelDialogTitle"></div>
       <p class="ai-note" id="modelMissing" hidden>There is no heavier model for noise that runs well in a browser yet.</p>
       <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
@@ -305,10 +319,11 @@
   <script defer src="../export-engine.js?v=20261230-1"></script>
   <script defer src="../project-store.js?v=1"></script>
   <script defer src="../motion.js?v=20261230-2"></script>
-  <script defer src="../settings.js?v=2"></script>
-  <script defer src="../ai-models.js?v=4"></script>
-  <script defer src="../ai-tools.js?v=6"></script>
-  <script defer src="../script.js?v=20261230-3"></script>
+  <script defer src="../settings.js?v=3"></script>
+  <script defer src="../tour.js?v=1"></script>
+  <script defer src="../ai-models.js?v=5"></script>
+  <script defer src="../ai-tools.js?v=7"></script>
+  <script defer src="../script.js?v=20261230-5"></script>
 </body>
 </html>
 

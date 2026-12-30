@@ -10,8 +10,8 @@
 (function (root) {
   const KEY = 'audio-editor-language';
   const LANGUAGES = [
-    { code: 'en', name: 'English (US)', short: 'EN' },
-    { code: 'pt-BR', name: 'Portugu\u00eas (Brasil)', short: 'PT' },
+    { code: 'en', name: 'English', flag: 'gb' },
+    { code: 'pt-BR', name: 'Portugu\u00eas (Brasil)', flag: 'br' },
   ];
   const ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'alt', 'aria-valuetext', 'content', 'label'];
   const document = root.document;
@@ -136,11 +136,16 @@
       if (!select.options.length) LANGUAGES.forEach(({ code, name }) => select.add(new Option(name, code)));
       select.value = language;
     });
-    // On the landing page a small button goes to the other language.
+    // A flag goes to the other language.
     document.querySelectorAll('[data-language-toggle]').forEach((button) => {
       const next = LANGUAGES[(LANGUAGES.findIndex(({ code }) => code === language) + 1) % LANGUAGES.length];
-      button.textContent = next.short;
+      const flag = document.createElement('img');
+      flag.src = new URL(`flags/${next.flag}.svg`, base).href;
+      flag.alt = '';
+      flag.width = 60; flag.height = 40;
+      button.replaceChildren(flag);
       button.setAttribute('aria-label', next.name);
+      button.title = next.name;
       button.setAttribute('lang', next.code);
       button.dataset.next = next.code;
     });
@@ -185,7 +190,7 @@
     const mine = ++request;
     return new Promise((resolve) => {
       const script = document.createElement('script');
-      script.src = new URL(`locales/${code}.js?v=2`, base).href;
+      script.src = new URL(`locales/${code}.js?v=4`, base).href;
       script.onload = () => { if (mine === request && dictionaries[code]) apply(code); resolve(Boolean(dictionaries[code])); };
       script.onerror = () => { script.remove(); document.documentElement.classList.remove('i18n-wait'); controls(); resolve(false); };
       document.head.appendChild(script);
@@ -199,8 +204,19 @@
     return load(code);
   }
 
+  // The first language of the browser that the site speaks; English otherwise.
+  function detect(preferred) {
+    for (const wanted of preferred || []) {
+      const short = String(wanted).toLowerCase().split('-')[0];
+      const match = LANGUAGES.find(({ code }) => code.toLowerCase().split('-')[0] === short);
+      if (match) return match.code;
+    }
+    return 'en';
+  }
+
   const api = {
     LANGUAGES,
+    detect,
     get language() { return language; },
     t,
     set,
@@ -212,9 +228,11 @@
   root.AudioEditorI18n = api;
 
   if (document) {
-    let saved = 'en';
-    try { saved = localStorage.getItem(KEY) || 'en'; } catch (error) {}
-    if (saved !== 'en' && LANGUAGES.some(({ code }) => code === saved)) {
+    // A choice made on the site wins over the language of the browser.
+    let saved = '';
+    try { saved = localStorage.getItem(KEY) || ''; } catch (error) {}
+    if (!LANGUAGES.some(({ code }) => code === saved)) saved = detect(root.navigator.languages || [root.navigator.language]);
+    if (saved !== 'en') {
       // Hold the first paint for the language file, but never for long.
       document.documentElement.classList.add('i18n-wait');
       root.setTimeout(() => document.documentElement.classList.remove('i18n-wait'), 2500);

@@ -24,7 +24,10 @@
   function init(host) {
     const describe = () => {
       const { profile, lite, mode } = Device;
-      const reason = profile.mobile ? 'this is a phone or tablet' : profile.tier === 'low' ? 'this computer has little memory or few cores' : '';
+      const facts = [profile.cores ? `${profile.cores} processor threads` : '', profile.memory ? profile.memory >= 8 ? '8 GB of memory or more' : `${profile.memory} GB of memory` : '', Device.graphics()].filter(Boolean);
+      $('deviceFacts').replaceChildren(...facts.map((fact) => { const item = document.createElement('li'); item.textContent = fact; return item; }));
+      document.querySelectorAll('[data-device-power]').forEach((select) => { select.value = Device.power; });
+      const reason = profile.mobile ? 'this is a phone or tablet' : profile.tier === 'low' ? 'this computer seems modest' : '';
       $('performanceNote').textContent = mode !== 'auto' ? '' : lite ? `On now${reason ? `: ${reason}` : ''}.` : 'Off now: this device can handle the full interface.';
     };
     const showStorage = async () => {
@@ -42,6 +45,7 @@
     $('performanceSelect').addEventListener('change', (event) => { Device.set(event.target.value); describe(); });
     $('autosaveSelect').addEventListener('change', (event) => { host.autosave.enabled = event.target.value === 'on'; if (host.autosave.enabled) host.saveNow(); });
     $('clearProjectBtn').addEventListener('click', async () => { try { await host.clearProject(); } catch (error) {} showStorage(); });
+    document.querySelectorAll('[data-device-power]').forEach((select) => select.addEventListener('change', () => { Device.setPower(select.value); describe(); }));
     // A click on the backdrop closes the dialog.
     ['settingsDialog', 'confirmDialog'].forEach((id) => $(id).addEventListener('click', (event) => { if (event.target === $(id)) $(id).close(''); }));
   }

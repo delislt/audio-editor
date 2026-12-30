@@ -43,6 +43,11 @@ test('demo clips exist for every tab and ids are unique', () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
+test('the landing page always shows the full look', () => {
+  assert.doesNotMatch(landing, /device\.js|data-manual/);
+  assert.doesNotMatch(read('landing.css'), /perf-lite/);
+});
+
 test('landing motion respects Reduce Motion', () => {
   assert.match(read('landing.css'), /prefers-reduced-motion: reduce/);
 });

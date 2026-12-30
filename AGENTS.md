@@ -18,12 +18,13 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `ai-worker.js`: downloads, checks, caches (Cache API) and runs the models off the page, with WebGPU or WebAssembly. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
 - `ai-dsp.js`: transforms and section joining around the models, tested in Node.
 - `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`, `vendor/deepfilternet-web-0.1.0`: unmodified, do not edit.
-- `device.js`: detects what the device can handle and owns Performance Mode (`html.perf-lite`), loaded in `<head>` on both pages. Memory budgets for undo, imports and AI come from here.
+- `device.js`: detects what the device can handle and owns Performance Mode (`html.perf-lite`), loaded in the editor's `<head>`. The landing page never uses it and always shows the full look. Memory budgets for undo, imports and AI come from here. Browsers understate hardware (memory stops at 8 GB, Brave invents numbers), so the graphics card name can raise the tier, `setPower` lets the person correct it, and `forceLite` is only for real crashes or lack of memory. AI recommendations follow the tier, not Performance Mode.
 - `loader.js`: heavy libraries (lamejs, FLAC decoder, Mediabunny) load on first use through `AudioEditorLoader.need(name)`. Do not add them back as script tags.
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
 - `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
 - `project-store.js`: IndexedDB autosave of the open project and the crash marker.
-- `i18n.js`, `locales/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
+- `tour.js`: first visit. Asks about Performance Mode once, then points balloons at the real controls (part one on entering, part two when a song is open). Settings can replay it.
+- `i18n.js`, `locales/`, `flags/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
 - `settings.js`: Settings and confirmation dialogs.
 - `theme.js`: light/dark theme shared by both pages, loaded in `<head>` and saved in the browser.
 - `painel/index.html`: editor markup (served at `/painel/`, so its asset paths start with `../`), third-party script tags, and runtime load order.

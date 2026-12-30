@@ -14,6 +14,7 @@
   }
 
   const I18n = window.AudioEditorI18n;
+  const Tour = window.AudioEditorTour;
   const Device = window.AudioEditorDevice;
   const Store = window.AudioEditorStore;
   const Icons = window.AudioEditorIcons;
@@ -140,7 +141,7 @@
   // Browsers report running out of memory in several unhelpful ways.
   function friendlyError(error, fallback) {
     const text = String(error && error.message || '');
-    if (error instanceof RangeError || /allocation|out of memory|not enough memory|createBuffer|NotSupportedError/i.test(`${error && error.name} ${text}`)) {
+    if (error instanceof RangeError || /allocation|out of memory|not enough memory|createBuffer/i.test(`${error && error.name} ${text}`)) {
       Device.forceLite();
       return 'This device ran out of memory for this step. Your project is still open. Close other tabs, trim the track or try a shorter one.';
     }
@@ -941,6 +942,7 @@
     } finally {
       Store.mark('');
       setProcessing(false, ready ? 'Audio ready' : '');
+      if (ready && Tour) Tour.songReady();
       $('fileInput').value = '';
     }
   }
@@ -1049,9 +1051,9 @@
   function reportCrash() {
     const what = Store.takeCrash();
     if (!what) return;
-    Device.forceLite();
+    const lite = Device.forceLite();
     if (what === 'ai') aiTools.backToRecommended();
-    showMessage(`The page closed while ${CRASH_WORK[what] || 'working'}, probably because this device ran out of memory. Performance Mode is on for this visit.`, 'error', 0);
+    showMessage(`The page closed while ${CRASH_WORK[what] || 'working'}, probably because this device ran out of memory.${lite ? ' Performance Mode is on for this visit.' : ''}`, 'error', 0);
   }
 
   let silenceAnalysisTimer;
@@ -1891,6 +1893,7 @@
     try { if (localStorage.getItem(CLEAN_BASS_STORAGE_KEY) === '1') setCleanBass(true, false); } catch (error) {}
     reportCrash();
     offerRestore();
+    guard('Tutorial', () => { Tour.init({ demo: loadDemoSong, hasSong: () => Boolean(state.workingBuffer), busy: () => isBusy() || Boolean(state.recorder && state.recorder.state === 'recording') }); Tour.start(); });
   }
 
   document.addEventListener('DOMContentLoaded', initialize);

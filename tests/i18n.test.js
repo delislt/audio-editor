@@ -13,7 +13,7 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 const decode = (text) => text.replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&middot;/g, '·').replace(/\s+/g, ' ').trim();
 
 // Written the same in both languages: names, units, keys and formats.
-const SAME = new Set(['Audio Editor', 'v3.0', 'WAV', 'MP3', 'FLAC', 'M4A', 'M4A/AAC', 'MP4', 'RMS', 'Presets', 'Original', 'Normal', 'FX', 'Tags', 'Reverb', 'Mono', 'Fade In', 'Fade Out', 'Solo', 'Piano', 'Karaoke', 'Compressor', 'Experimental', 'Download', 'Instrumental', 'Slowed', 'Bitrate', 'Q', 'dB', 'Podcast', 'Nightcore', 'Slowcore', 'Lo-Fi', 'Vaporwave', 'Hyperpop', '8D', 'PT', 'Vertical 9:16', '-14 LUFS (Spotify, YouTube)', '-16 LUFS (Apple Music, podcasts)']);
+const SAME = new Set(['Audio Editor', 'v3.0', 'WAV', 'MP3', 'FLAC', 'M4A', 'M4A/AAC', 'MP4', 'RMS', 'Presets', 'Original', 'Normal', 'FX', 'Tags', 'Reverb', 'Mono', 'Fade In', 'Fade Out', 'Solo', 'Piano', 'Karaoke', 'Compressor', 'Experimental', 'Download', 'Instrumental', 'Slowed', 'Bitrate', 'Q', 'dB', 'Podcast', 'Nightcore', 'Slowcore', 'Lo-Fi', 'Vaporwave', 'Hyperpop', '8D', 'Tutorial', 'Vertical 9:16', '-14 LUFS (Spotify, YouTube)', '-16 LUFS (Apple Music, podcasts)']);
 const NEUTRAL = /^(?:[^A-Za-z]*(?:dB|k?Hz|[KM]B|st|x|s|kbps|BPM|cents|%)?[^A-Za-z]*|J \/ L|Ctrl.*|\d+-bit|A# minor)$/;
 
 function missing(texts) {
@@ -32,7 +32,7 @@ test('every text on both pages has a translation', () => {
 });
 
 test('every message, label and error in the code has a translation', () => {
-  const files = ['script.js', 'settings.js', 'ai-tools.js', 'ai-worker.js', 'audio-editor-core.js', 'audio-engine.js', 'export-engine.js', 'loader.js', 'landing.js', 'encode-worker.js'];
+  const files = ['script.js', 'settings.js', 'ai-tools.js', 'ai-worker.js', 'audio-editor-core.js', 'audio-engine.js', 'export-engine.js', 'loader.js', 'landing.js', 'encode-worker.js', 'tour.js'];
   const calls = /(?:showMessage|setProcessing|setProgress|performEdit|performHeavyEdit|setSaveStatus|report|morphText|host\.message|host\.edit|currentSnapshot|friendlyError|withTimeout|row|new Error)\(|(?:textContent|innerHTML|title|text|confirm|cancel|label|description|name|message|detail)(?: =|:) |setAttribute\('aria-label',|\? |: |\|\| |return /;
   const ignore = /^(?:[a-z]|[A-Z]{2,}\b|Unknown library|IndexedDB|The (?:saved project is open|project could not)|A part of the saved|There is not enough space on this device\.$|Stopped\.|AI tools|Settings$|Effects$|Preset link|Escape|Enter$|Home$|End$|Arrow|Space$|Delete$|Backspace|Tab$|Audio Editor$|Fast$|Escape$|Okie Dokie|On now\$|Running on the (?:graphics card|processor)$|Shared preset$)/;
   const found = [];
@@ -73,6 +73,15 @@ test('patterns keep numbers and names, and translate the parts they know', () =>
   assert.equal(I18n.t('My holiday song'), 'My holiday song');
   I18n.useForTests('en');
   assert.equal(I18n.t('Undo'), 'Undo');
+});
+
+test('the first visit follows the browser language', () => {
+  assert.equal(I18n.detect(['pt-BR', 'pt', 'en-US']), 'pt-BR');
+  assert.equal(I18n.detect(['pt-PT']), 'pt-BR');
+  assert.equal(I18n.detect(['en-GB', 'pt-BR']), 'en');
+  assert.equal(I18n.detect(['fr-FR', 'pt-BR']), 'pt-BR');
+  assert.equal(I18n.detect(['ja']), 'en');
+  I18n.LANGUAGES.forEach(({ flag }) => assert.ok(fs.existsSync(path.join(root, 'flags', `${flag}.svg`))));
 });
 
 test('Dashboard in English, Painel in Portuguese, and the address stays the same', () => {

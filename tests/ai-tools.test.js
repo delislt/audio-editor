@@ -58,15 +58,19 @@ test('every model is pinned, hashed and fully described', () => {
 });
 
 test('the recommendation follows the device', () => {
-  const phone = { mobile: true, tier: 'low', lite: true, gpu: { name: 'x' } };
-  const laptop = { mobile: false, tier: 'medium', lite: false, gpu: null };
-  const desktop = { mobile: false, tier: 'high', lite: false, gpu: { name: 'x' } };
+  const phone = { mobile: true, tier: 'low', gpu: { name: 'x' } };
+  const laptop = { mobile: false, tier: 'medium', gpu: null };
+  const desktop = { mobile: false, tier: 'high', gpu: { name: 'x' } };
+  const noGpu = { ...desktop, gpu: null };
+  assert.equal(Models.recommend('split', noGpu).id, 'htdemucs', 'a strong processor is enough for the balanced model');
+  assert.equal(Models.recommend('split', { ...desktop, crashed: true }).id, 'spleeter');
   assert.deepEqual([phone, laptop, desktop].map((d) => Models.recommend('split', d).id), ['spleeter', 'spleeter', 'htdemucs']);
   assert.deepEqual([phone, desktop].map((d) => Models.recommend('denoise', d).id), ['rnnoise', 'deepfilter']);
   const { spleeter, htdemucs, htdemucs6, roformer } = Models.MODELS;
   assert.equal(Models.fit(roformer, laptop), 'blocked');
   assert.equal(Models.fit(htdemucs, phone), 'heavy');
   assert.equal(Models.fit(htdemucs6, desktop), 'ok');
+  assert.equal(Models.fit(roformer, desktop), 'ok');
   [htdemucs6, roformer].forEach((model) => assert.ok(Models.needsWarning(model, desktop), 'heavy models always warn'));
   assert.ok(Models.needsWarning(htdemucs, phone));
   assert.ok(!Models.needsWarning(htdemucs, desktop) && !Models.needsWarning(spleeter, phone));

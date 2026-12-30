@@ -2,7 +2,7 @@
 // only moves between the page and this worker. Model files are the one thing
 // that comes from the network, once: they are checked before use and cached.
 // Stopping the worker gives all of its memory back.
-importScripts('ai-models.js?v=4', 'ai-dsp.js?v=1');
+importScripts('ai-models.js?v=5', 'ai-dsp.js?v=1');
 
 const { MODELS } = self.AudioEditorModels;
 const Dsp = self.AudioEditorDsp;
@@ -95,6 +95,7 @@ async function startModel(model) {
   ort.env.wasm.wasmPaths = ORT_BASE;
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(8, self.navigator.hardwareConcurrency || 1) : 1;
   ort.env.logLevel = 'error';
+  ort.env.webgpu.powerPreference = 'high-performance'; // the dedicated card, when there are two
   let backend = model.gpu !== 'unused' && await hasGpu() ? 'webgpu' : 'wasm';
   if (model.gpu === 'required' && backend !== 'webgpu') throw new Error('This AI model needs a graphics card that the browser can use (WebGPU).');
   const sessions = {};
