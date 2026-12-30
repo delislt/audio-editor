@@ -2,7 +2,9 @@
 
 ## Scope
 
-These instructions apply to the entire repository.
+These instructions apply to the entire repository. They are for every contributor, person or AI agent.
+
+This is the only working document of the repository besides `README.md`. **Update it in every commit**, so it always describes the code as it is: files and what they do, rules, versions, known gaps and approaches that failed. Never commit `HANDOFF.md`, session notes or personal to-do lists.
 
 ## Project snapshot
 
@@ -65,6 +67,18 @@ Then open `http://localhost:4173/` (landing page) or `http://localhost:4173/pain
 
 Do not open `index.html` only through a `file://` URL when validating changes; use an HTTP server so browser loading behavior matches GitHub Pages more closely.
 
+## Raising file versions
+
+`sw.js` keeps every `?v=` file for good, so a changed file without a new version never reaches people who already visited. Raise it everywhere the file is asked for:
+
+- `studio/` files: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`.
+- `ai-lab.js`, `ai-lab.css`, `ai-transcript.js`, `ai-midi.js`: `LAB_VERSION` in `loader.js`.
+- `locales/pt-BR.studio.js` and `locales/pt-BR.lab.js` share one version, in `i18n.js` and `loader.js`.
+- Workers, worklets and languages: the file that loads them and the `INSIDE` list in `loader.js`.
+- Everything else: the pages in `index.html` and `painel/index.html`.
+
+Tests fail when one file is asked for with two versions. They cannot tell when you forgot to raise it.
+
 ## Available verification
 
 - `npm test`: runs `node --test tests/*.test.js`.
@@ -88,6 +102,10 @@ There are currently no repository commands for build, lint, formatting, type che
 - Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Write user-facing copy in English (US) in the code and add its translation to every file in `locales/` in the same change. The editor is the "Dashboard" in English and "Painel" in Portuguese; the address stays `/painel/`.
+- Solid surfaces only: no glass effect and no live blur (`backdrop-filter`). It held computers without a graphics card at 10 to 11 frames per second. A test checks it.
+- Simple Mode keeps its layout. Structural interface changes belong in the studio.
+- Performance Mode never lowers export quality.
+- Models download only after the person asks.
 - Preserve local-only processing: do not add uploads, telemetry, or backend calls without explicit product direction.
 - Maintain pointer, touch, keyboard, and narrow-screen behavior for UI changes.
 
@@ -106,10 +124,10 @@ There are currently no repository commands for build, lint, formatting, type che
 - Keep the UMD-style browser/CommonJS exports in core and engine modules so browser use and Node tests both continue to work.
 - Prefer small pure helpers for buffer calculations and validation.
 - Never mutate an input audio buffer unless the function contract explicitly requires it.
-- Add or update tests in `tests/core.test.js`, `tests/export.test.js`, or `tests/static-integration.test.js` for changed behavior.
+- Add or update tests in `tests/` for changed behavior, in the file that covers that part.
 - For markup changes, verify accessible names, keyboard operation, status announcements, unique IDs, and the script-to-DOM reference test.
 
-## Working rules for Codex
+## Working rules
 
 1. Inspect the relevant source, tests, and documentation before editing.
 2. Keep changes scoped; do not change application behavior during documentation-only tasks.
@@ -128,7 +146,8 @@ For every task:
 - Relevant tests cover behavior changes.
 - Documentation matches actual commands, architecture, and supported behavior.
 - No vendored/minified or binary files changed unintentionally.
-- The final handoff lists files changed, verification performed and results, blockers or unverified areas, and recommended follow-up.
+- `AGENTS.md` is updated in the same commit.
+- The final report (pull request description or reply, not a file) lists files changed, verification performed and results, and unverified areas.
 
 Additional criteria by change type:
 
@@ -138,7 +157,28 @@ Additional criteria by change type:
 - Dependency changes: pins, load order, licenses, vendored files, documentation, and affected export/import flows are updated together.
 - Documentation-only changes: commands are traced to repository scripts/configuration and links resolve.
 
+## Approaches that failed
+
+Do not repeat these without new evidence.
+
+- Processing a full pitched version for every slider step: the steps queue up and the clip goes silent. The studio plays a live shifter first and works out only the latest value.
+- Ending a clip's source exactly at its last frame: one extra sample plays at cuts. The source lasts half a sample less.
+- `DelayNode` with an automatic channel count: it loses its tail when the input changes between mono and stereo. Use `FX.delayOf`.
+- `OfflineAudioContext` to change the sample rate: dull highs, and mirror sounds that fool the models.
+- Reporting every AI error as lack of memory: it hid a model that could not open. `broken()` in `ai-worker.js` sends the browser's words to Settings, Diagnostics.
+- Testing a model only with a small stand-in: it has none of the real operators. ONNX Runtime Web cannot read 64-bit constants, for example, which is why `floatConstants` in `ai-highs.js` rewrites the one in FLowHigh.
+- `aria-label` in CSS selectors: labels are translated. Use classes or data attributes.
+- Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
+
 ## Known gaps
+
+- WebGPU was not tested with the real files of Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. The first three ran on the processor.
+- Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
+- Nobody has judged by ear the echo removal and the rebuilt highs.
+- Simple Mode has no project file: it keeps one autosaved project. Only the studio has `.aepj`.
+- Shift does not cover the points of the EQ graph and of automation.
+- When the browser has no storage left, a model runs but is not kept, and the text still says it downloads the first time only.
+- The AI uses one processor thread, because the pages are not cross-origin isolated.
 
 - No Node version is pinned.
 - No lint, formatter, type-check, build, or end-to-end test command is configured.
