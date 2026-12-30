@@ -92,7 +92,8 @@
 
   function renderAttribute(element, name) {
     const value = element.getAttribute(name);
-    if (!value || !/[A-Za-z]/.test(value) || skipped(element)) return;
+    // translate="no" on a control protects its text, not its label.
+    if (!value || !/[A-Za-z]/.test(value) || skipped(element.hasAttribute('data-language-toggle') ? element : element.parentElement || element)) return;
     if (name === 'content' && !(element.name === 'description' || /^og:(title|description)$/.test(element.getAttribute('property')))) return;
     const all = attributeSources.get(element) || {};
     const known = all[name];
