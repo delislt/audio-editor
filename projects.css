@@ -42,3 +42,5 @@
 .projects > .pj-status:not(:empty) { padding: 14px 24px 18px; border-top: 1px solid var(--control-border); }
 .projects .pj-status[data-kind="error"] { color: #ff8a80; } [data-theme="light"] .projects .pj-status[data-kind="error"] { color: #b3261e; }
 @media (max-width: 480px) { .pj-head { padding-left: 18px; } .pj-body { padding-inline: 18px; } .pj-row .pj-btn { flex: 1 1 auto; } }
+.pj-connect .pj-row { margin-top: 18px; } .pj-connect .pj-status:not(:empty) { margin-top: 12px; }
+.pj-connect p { color: var(--text-muted); }

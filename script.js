@@ -917,13 +917,35 @@
     $('uploadSection').classList.remove('has-file');
   }
 
+  // ---------------- Videos ----------------
+  // The sound of a video as an audio file, copied without encoding it again.
+  async function extractSound(file, { signal, onProgress }) {
+    const Media = await window.AudioEditorLoader.needVideo();
+    // FLAC has its own decoder here; the rest is up to the browser.
+    const canOpen = async (blob, extension) => extension === 'flac' || (await decodeAudioDataCompat(engine.context.rawContext, await blob.arrayBuffer())).length > 0;
+    return Media.extract(file, { choose: Media.chooseTrack, canOpen, signal, onProgress });
+  }
+
+  async function soundOfVideo(file) {
+    const controller = new AbortController();
+    setProcessing(true, 'Reading the video...', 4); setCancel(() => controller.abort());
+    engine.primeFromGesture();
+    try {
+      return await extractSound(file, { signal: controller.signal, onProgress: (share) => setProcessing(true, 'Taking the sound out of the video...', Math.round(4 + share * 94)) });
+    } catch (error) {
+      if (error.cancelled) showMessage('Import cancelled.', 'info', 2500); else showMessage(friendlyError(error, 'This video could not be imported.'), 'error', 0);
+      return null;
+    } finally { setProcessing(false); $('fileInput').value = ''; }
+  }
+
   // `saved` is a stored project: the original file opens as usual, then the
   // edited audio and the settings are put back on top.
   async function loadAudioFile(file, saved) {
     if (state.aiRunning) return showBusyMessage();
     if (state.loading || state.exporting) return;
     if (file && /\.aepj$/i.test(file.name || '') && !saved) return openProjectFile(file);
-    if (!file || (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || ''))) return showMessage('Choose an MP3, WAV, FLAC, M4A/AAC or OGG audio file.', 'error');
+    if (Core.isVideoFile(file) && !saved) { const sound = await soundOfVideo(file); return sound ? loadAudioFile(sound) : false; }
+    if (!file || (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || ''))) return showMessage('Choose an audio file (MP3, WAV, FLAC, M4A, AAC or OGG) or a video (MP4, MOV, MKV or WebM).', 'error');
     let ready = false;
     setProcessing(true, 'Reading audio file...', 10);
     engine.primeFromGesture();
@@ -1222,7 +1244,7 @@
     const id = ++analysisId;
     try {
       if (!analysisWorker) {
-        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-21', window.location.href));
+        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-22', window.location.href));
         analysisWorker.onerror = () => { analysisWorker = null; showAnalysis(null, null); };
         analysisWorker.onmessage = ({ data }) => {
           if (data.id !== analysisId) return;
@@ -1313,7 +1335,8 @@
 
   async function addTrackFile(file) {
     if (!file) return;
-    if (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || '')) return showMessage('Choose an MP3, WAV, FLAC, M4A/AAC or OGG audio file.', 'error');
+    if (Core.isVideoFile(file)) { file = await soundOfVideo(file); if (!file) return; }
+    if (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || '')) return showMessage('Choose an audio file (MP3, WAV, FLAC, M4A, AAC or OGG) or a video (MP4, MOV, MKV or WebM).', 'error');
     const mode = state.pendingTrackMode;
     setProcessing(true, `Reading ${file.name}...`, 15);
     let decoded;
@@ -1393,7 +1416,45 @@
     try { Projects = await window.AudioEditorLoader.needProjects(); } catch (error) { return tell(error.message); }
     if (engine.playing) togglePlayback();
     if (app && app.playing) app.engine.stop();
-    return Projects.open({ current: currentProject, open: openProject, download: (blob, name) => triggerDownload(blob, `${Core.sanitizeBaseName(name)}.aepj`) });
+    return Projects.open({ current: currentProject, importFromDrive, open: openProject, download: (blob, name) => triggerDownload(blob, `${Core.sanitizeBaseName(name)}.aepj`) });
+  }
+
+  // Files the person chooses in Google's window, opened like any other.
+  async function importFromDrive() {
+    const app = studioApp();
+    if (isBusy()) return showBusyMessage();
+    try {
+      const Projects = await window.AudioEditorLoader.needProjects();
+      const chosen = await Projects.pick({ multiple: Boolean(app) });
+      if (!chosen.length) return;
+      const total = chosen.reduce((sum, file) => sum + file.size, 0) || 1;
+      const download = async (report, signal) => {
+        const files = []; let done = 0;
+        for (const item of chosen) { const blob = await item.load({ size: item.size, signal, onProgress: (share) => report((done + share * item.size) / total) }); done += item.size; files.push(new File([blob], item.name, { type: item.type })); }
+        return files;
+      };
+      if (app) { const files = await app.task('Downloading from Google Drive', download); await app.importFiles(files); return; }
+      const controller = new AbortController(); const text = 'Downloading from Google Drive...'; let files;
+      setProcessing(true, text, 0); setCancel(() => controller.abort());
+      try { files = await download((share) => setProcessing(true, text, Math.round(share * 100)), controller.signal); } finally { setProcessing(false); }
+      await loadAudioFile(files[0]);
+    } catch (error) { if (!error.cancelled) tell(error.message); }
+  }
+
+  // Google's window needs a click, so the connection comes before the export.
+  async function readyFor(place) {
+    if (place !== 'drive') return true;
+    try { return await (await window.AudioEditorLoader.needProjects()).ensure(); } catch (error) { tell(error.message); return false; }
+  }
+
+  // Hands over an exported file. If Drive fails, the work is not lost: the file
+  // is saved on the device. Resolves to where it went.
+  async function deliver(blob, name, place, options) {
+    if (place !== 'drive') { triggerDownload(blob, name); return 'device'; }
+    try { await window.AudioEditorProjects.send(blob, name, options); return 'drive'; } catch (error) {
+      if (error.cancelled) throw error;
+      triggerDownload(blob, name); tell(`${error.message} The file was saved on this device instead.`); return 'fallback';
+    }
   }
 
   function currentProject() {
@@ -1465,13 +1526,38 @@
         keep({ language: next.language, words: [...around, ...moved].sort((a, b) => a.a - b.a) });
       },
       retype(from, to, text) { const old = state.workingData.transcript; keep({ ...old, words: words.retype(old.words, from, to, text, old.language) }); },
-      cutWords(from, to) {
-        const old = state.workingData.transcript; const span = words.span(old.words, from, to, currentDuration()); if (!span) return false; const [start, end] = span;
-        const before = state.workingData; const left = old.words.filter((_, i) => i < from || i >= to);
-        performEdit('Cut by text', () => ({ buffer: Core.deleteRange(state.workingData, { start, end }), selection: null, playhead: start, transcript: { ...old, words: words.removeTime(left, start, end) } }));
+      // spans: stretches of time that leave the audio; gone: the words in them.
+      cut(label, spans, gone) {
+        const old = state.workingData.transcript; const before = state.workingData; const list = words.merge(spans); if (!list.length) return false;
+        performEdit(label, () => {
+          const { buffer, seams } = Core.deleteRanges(before, list); const left = gone ? old.words.filter((_, i) => !gone.has(i)) : old.words;
+          return { buffer: Core.softenSeams(buffer, seams), selection: null, playhead: list[0][0], transcript: { ...old, words: words.removeTimes(left, list) } };
+        });
         return state.workingData !== before;
       },
-      undo() { $('undoBtn').click(); },
+      copy(from, to) {
+        const old = state.workingData.transcript; const lifted = words.lift(old.words, from, to, currentDuration());
+        return lifted && { ...lifted, sound: Core.copyRange(state.workingData, { start: lifted.span[0], end: lifted.span[1] }) };
+      },
+      // Puts a copy before word `at`. With `move`, the words it came from leave.
+      paste(clip, at, move) {
+        const old = state.workingData.transcript; const before = state.workingData; const { sampleRate } = before;
+        performEdit(move ? 'Move by text' : 'Paste by text', () => {
+          let list = old.words; let data = before; let seams = []; let index = at;
+          if (move) {
+            const [start, end] = clip.span; const cut = Core.deleteRanges(data, [[start, end]]); data = cut.buffer; seams = cut.seams;
+            list = words.removeTime(list.filter((_, i) => i < move[0] || i >= move[1]), start, end); if (at >= move[1]) index -= move[1] - move[0];
+          }
+          const time = words.place(list, index, data.channels[0].length / sampleRate); const pasted = Core.pasteBuffer(data, clip.sound, time); const start = Math.round(pasted.insertedSelection.start * sampleRate); const end = Math.round(pasted.insertedSelection.end * sampleRate);
+          return { buffer: Core.softenSeams(pasted.buffer, [...seams.map((seam) => (seam > start ? seam + end - start : seam)), start, end]), selection: null, playhead: start / sampleRate, transcript: { ...old, words: words.insertTime(list, start / sampleRate, (end - start) / sampleRate, clip.words) } };
+        });
+        return state.workingData !== before;
+      },
+      duration: () => currentDuration(),
+      // How loud a stretch is, in dB, to tell a silence from music or laughter.
+      loudness(from, to) { const { channels, sampleRate } = state.workingData; const a = Math.max(0, Math.round(from * sampleRate)); const b = Math.min(channels[0].length, Math.round(to * sampleRate)); let sum = 0; let count = 0; for (let i = a; i < b; i += 4) { sum += channels[0][i] ** 2; count++; } return count ? 10 * Math.log10(sum / count + 1e-12) : -120; },
+      undo() { $('undoBtn').click(); }, redo() { $('redoBtn').click(); }, canUndo: () => state.history.canUndo, canRedo: () => state.history.canRedo,
+      drive: Boolean(window.AudioEditorLoader.driveId), readyFor, deliver,
       seek: (time) => seekTo(time), play: () => { if (!engine.playing) togglePlayback(); }, pause: () => { if (engine.playing) togglePlayback(); }, playing: () => engine.playing, time: () => (engine.playing ? engine.currentOffset() : state.playhead),
       // Speed changes when things are heard in what is exported.
       heard: (list) => { const speed = Number(state.effects.speed) || 1; return speed === 1 ? list : list.map((word) => ({ ...word, a: word.a / speed, b: word.b / speed })); },
@@ -1508,6 +1594,14 @@
       toBuffer: (sound) => dataToNative(asBuffer(sound)),
       download: (blob, file) => triggerDownload(blob, file),
     };
+  }
+
+  // The tutorials need something open: what is there, the saved project, or the demo.
+  async function songForTutorial() {
+    const app = studioApp();
+    if (app) { if (!app.hasContent) await app.demo(); return app.hasContent; }
+    if (!state.workingBuffer) { if (!$('restoreCard').hidden) await $('restoreOpenBtn').onclick(); else await loadDemoSong(); }
+    return Boolean(state.workingBuffer);
   }
 
   async function loadDemoSong() {
@@ -1563,6 +1657,7 @@
     if (isBusy()) return showBusyMessage();
     const shape = wantedShape || $('videoFormat').value;
     const loudness = Number($('exportLoudness').value);
+    const place = $('exportPlace').value; if (!(await readyFor(place))) return;
     state.exporting = true; $('videoExportBtn').disabled = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1); setExportButton('videoExportBtn', 'busy', 'Export video');
     let exported = false;
     try {
@@ -1570,17 +1665,18 @@
       const preset = $('activePresetName').textContent || 'Custom';
       const metadata = collectMetadata();
       const title = metadata.title || Core.sanitizeBaseName($('exportFilename').value).replace(/-edited$/, '') || 'Audio Editor';
+      const signal = beginExport('video export');
       const result = await ExportApi.exportVideo({
         buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape, metadata, captions,
         settings: { sampleRate: 48000, channels: 2, loudness, cleanLimiter: state.cleanBass },
         colors: colors[0] && colors[1] ? colors : ['#8b5cf6', '#22d3ee'],
-        signal: beginExport('video export'), title, subtitle: metadata.artist ? metadata.artist : /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
+        signal, title, subtitle: metadata.artist ? metadata.artist : /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
         onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)),
       });
       const filename = Core.buildExportFilename($('exportFilename').value, 'mp4');
-      triggerDownload(result.blob, filename);
+      const went = await deliver(result.blob, filename, place, { signal, onProgress: (share) => setProcessing(true, 'Sending to Google Drive...', Math.round(share * 100)) });
       exported = true;
-      showMessage(`${filename} exported.`, 'success', 5000);
+      if (went !== 'fallback') showMessage(went === 'drive' ? `${filename} is in your Google Drive.` : `${filename} exported.`, 'success', 5000);
     } catch (error) {
       if (error.cancelled) showMessage('Export cancelled.', 'info', 2500);
       else showMessage(`Video export failed: ${friendlyError(error, 'Unknown encoder error.')}`, 'error', 0);
@@ -1767,6 +1863,7 @@
       // A problem reported before the studio opened belongs on its screen.
       const note = $('appMessage');
       if (!note.hidden && note.dataset.type === 'error' && Studio.current) { Studio.current.message(note.textContent, 'error', 0); note.hidden = true; }
+      if (Tour) Tour.studioReady();
     } catch (error) {
       state.editorMode = 'simple';
       document.body.classList.remove('studio-mode');
@@ -1790,7 +1887,12 @@
     setColors,
     setMode: (mode) => setEditorMode(mode, true),
     openProjects,
+    tutorials: () => Tour.openList(),
     openProjectFile,
+    importFromDrive,
+    readyFor,
+    deliver,
+    extractSound,
     hasDrive: Boolean(window.AudioEditorLoader.driveId),
     decodeFlac: (bytes) => decodeFlac(engine.context.rawContext, bytes),
     get ai() { return aiTools.studio; },
@@ -1873,18 +1975,20 @@
       settings = Core.validateExportSettings({ format, sampleRate: Number($('exportSampleRate').value), channels: Number($('exportChannels').value), bitDepth: Number($('exportBitDepth').value), bitrate: Number($('exportBitrate').value), loudness: Number($('exportLoudness').value) });
     } catch (error) { return showMessage(error.message, 'error'); }
     settings.cleanLimiter = state.cleanBass;
+    const place = $('exportPlace').value; if (!(await readyFor(place))) return;
     state.exporting = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1); setExportButton('downloadBtn', 'busy', 'Export audio');
     let exported = false;
     try {
-      const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, metadata: collectMetadata(), signal: beginExport('export'), onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
+      const signal = beginExport('export');
+      const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, metadata: collectMetadata(), signal, onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
       const filename = Core.buildExportFilename($('exportFilename').value, result.extension);
       $('exportFilename').value = filename;
-      triggerDownload(result.blob, filename);
+      const went = await deliver(result.blob, filename, place, { signal, onProgress: (share) => setProcessing(true, 'Sending to Google Drive...', Math.round(share * 100)) });
       exported = true;
       const peak = result.peak; const peakDb = Core.gainToDb(peak);
       $('peakValue').textContent = `${peakDb.toFixed(1)} dB`; $('clipIndicator').textContent = peak >= .999 ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', peak >= .999);
       const loudnessNote = result.loudness ? ` Loudness ${result.loudness.target} LUFS (was ${result.loudness.measured.toFixed(1)}).` : '';
-      showMessage(`${filename} exported successfully.${loudnessNote}`, 'success', 6000);
+      if (went !== 'fallback') showMessage(went === 'drive' ? `${filename} is in your Google Drive.` : `${filename} exported successfully.${loudnessNote}`, 'success', 6000);
     } catch (error) { if (error.cancelled) showMessage('Export cancelled.', 'info', 2500); else showMessage(`Export failed: ${friendlyError(error, 'Unknown encoder error.')}`, 'error', 0); }
     finally { Store.mark(''); state.exporting = false; $('downloadBtn').disabled = false; setProcessing(false, exported ? 'Audio exported' : ''); setExportButton('downloadBtn', exported ? 'done' : 'idle', 'Export audio'); }
   }
@@ -1998,6 +2102,8 @@
   function bindEditorMode() {
     $('demoSongBtn').addEventListener('click', loadDemoSong);
     $('projectOpenBtn').addEventListener('click', openProjects);
+    $('driveImportBtn').hidden = $('exportPlaceField').hidden = !window.AudioEditorLoader.driveId;
+    $('driveImportBtn').addEventListener('click', importFromDrive);
     $('projectSaveBtn').addEventListener('click', openProjects);
     $('narrationBtn').addEventListener('click', () => openLab('speech'));
     document.querySelectorAll('[data-lab]').forEach((button) => button.addEventListener('click', () => openLab(button.dataset.lab)));
@@ -2122,7 +2228,7 @@
     try { if (localStorage.getItem(CLEAN_BASS_STORAGE_KEY) === '1') setCleanBass(true, false); } catch (error) {}
     reportCrash();
     offerRestore();
-    guard('Tutorial', () => { Tour.init({ demo: loadDemoSong, hasSong: () => Boolean(state.workingBuffer), busy: () => isBusy() || Boolean(state.recorder && state.recorder.state === 'recording'), mode: savedMode, setMode: (mode) => setEditorMode(mode, true) }); });
+    guard('Tutorial', () => { Tour.init({ demo: loadDemoSong, hasSong: () => Boolean(state.workingBuffer), busy: () => isBusy() || Boolean(state.recorder && state.recorder.state === 'recording'), mode: () => (state.editorMode === 'studio' ? 'studio' : 'simple'), chosenMode: savedMode, setMode: (mode) => setEditorMode(mode, true), studio: studioApp, openLab, openProjects, tell, song: songForTutorial }); });
     // Back to where they were. Links with a preset always open Simple Mode,
     // and links from the landing page say which one they want.
     if (linkedMode) { history.replaceState(null, '', window.location.pathname + window.location.search); if (stored(ENVIRONMENT_KEY)) { try { localStorage.setItem(ENVIRONMENT_KEY, linkedMode); } catch (error) {} } }

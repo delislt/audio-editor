@@ -27,7 +27,8 @@ The first visit asks for the language, the environment and the look (full visual
 
 Both environments share the import and export formats, presets, AI models, themes and languages. The list below describes Simple Mode and the site.
 
-- Imports MP3, WAV, FLAC, M4A/AAC and OGG with drag and drop or a file picker.
+- Imports MP3, WAV, FLAC, M4A/AAC and OGG with drag and drop, a file picker or Google Drive.
+- Imports the sound of MP4, MOV, MKV, WebM and TS videos, on the device: the audio is copied without being encoded again, with a choice when there are several tracks, progress and cancel. Dolby sound and AVI are not supported.
 - Displays file name, duration, size and detected format.
 - Play, pause, stop, seek, monitor volume, back 10 seconds and forward 10 seconds.
 - Zoomable and horizontally scrollable waveform with touch, pen and mouse selection.
@@ -48,7 +49,7 @@ Both environments share the import and export formats, presets, AI models, theme
 - Optional loudness matching on export (-14, -16 or -9 LUFS, BS.1770 integrated loudness) with a lookahead limiter at -1 dBFS.
 - MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
 - AI panel, on the device: split a song into parts to mute, solo, mix or save (experimental), and remove noise from voice recordings. The model is chosen by hand or recommended for the device, with a warning before heavy ones. Audio is never uploaded; each model is downloaded once.
-- Transcript: Whisper turns speech into text with the time of each word. Click a word to go there, correct it, cut words and the audio goes with them, save TXT, SRT or VTT, or put the captions in the MP4 with your own size, place and colours. Many languages, found by itself or chosen. Singing works worse than speech, and the window says so.
+- Edit by text: Whisper turns speech into text with the time of each word, and the audio is then edited like a document. Click a word to go there; cut, copy, paste, delete or drag words and the audio follows; search; correct the text without touching the audio; undo and redo. It finds filler words, long pauses and repeated words, and removes only what is confirmed. Saves TXT, SRT or VTT, or puts the captions in the MP4 with your own size, place and colours. Works in both environments. Many languages, chosen or detected.
 - Audio to MIDI: Basic Pitch finds the notes of the song, the selection or the split parts and saves a `.mid`, one track each. Sensitivity, note limits, beat grid and a one-note-at-a-time option change the result without running the AI again.
 - Text to speech: Kokoro reads a text in Portuguese (Brazil) or English with nine voices. Listen first, then open it, insert it, mix it over the song, put it on the studio timeline or save a WAV.
 - Remove echo and Rebuild the highs, for voice recordings, with original and processed side by side before anything changes.
@@ -64,7 +65,7 @@ Both environments share the import and export formats, presets, AI models, theme
 - The open project (original file, edits, settings, metadata) is saved in IndexedDB and offered again after a reload or a crash.
 - Exports are encoded in a Web Worker with real progress and a Cancel button.
 - Device detection from processor threads, memory and the graphics card name, with a Device power setting to correct it. It decides which AI models are recommended.
-- A first-visit dialog for language, environment and look, and a short tutorial with balloons, replayable from Settings.
+- A first-visit dialog for language, environment and look, a short tutorial with balloons, and 13 tutorials in Settings, one for each area of both environments, that point at the real controls and can be skipped or repeated.
 - An AI model manager (author, licence, version, size, memory, limits, download, progress, delete) and a Diagnostics page with browser support, memory estimates and recent errors.
 - Works offline after the first visit (`sw.js`), and can be installed as an app. AI models work offline once downloaded.
 - English and Portuguese (Brazil), picked from the browser language. A choice in Settings or with the flag on the landing page is remembered. A new language is one file in `locales/` plus one line in `i18n.js`.
@@ -72,9 +73,9 @@ Both environments share the import and export formats, presets, AI models, theme
 
 ### Projects and Google Drive
 
-Both environments save a project file (`.aepj`) with the audio and every setting, which opens on any device. With a Google Cloud client set in `GOOGLE_CLIENT_ID` (`loader.js`), people can also keep projects in their own Google Drive. It is optional, free, has no server, and uses the `drive.file` permission, which only shows the files this site created. The [privacy page](https://delislt.github.io/audio-editor/privacy/) explains it.
+Both environments save a project file (`.aepj`) with the audio and every setting, which opens on any device. With a Google Cloud client set in `GOOGLE_CLIENT_ID` (`loader.js`), people can also keep projects in their own Google Drive, import audio and video from it, and save exports there. It is optional, free, has no server, and uses the `drive.file` permission, which only shows the files this site created. The [privacy page](https://delislt.github.io/audio-editor/privacy/) explains it.
 
-To set up the client: enable the Google Drive API in a Google Cloud project, publish an External consent screen with the scope `drive.file`, and create an OAuth client of type Web application with the site's origin. Add `http://localhost:4173` too for local tests. There is no secret to store.
+To set up the client: enable the Google Drive API and the Google Picker API in a Google Cloud project, publish an External consent screen with the scope `drive.file`, and create an OAuth client of type Web application with the site's origin. Add `http://localhost:4173` too for local tests. There is no secret to store.
 
 ## Architecture
 

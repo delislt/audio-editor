@@ -125,6 +125,36 @@
     return { sampleRate: buffer.sampleRate, channels };
   }
 
+  // Several stretches at once, in one pass: [[start, end], ...] in seconds, in
+  // order and apart from each other. `seams` are the frames where audio now
+  // meets audio it was not next to.
+  function deleteRanges(buffer, ranges) {
+    assertBufferData(buffer);
+    const length = bufferLength(buffer);
+    const cuts = ranges.map(([start, end]) => [clamp(Math.round(start * buffer.sampleRate), 0, length), clamp(Math.round(end * buffer.sampleRate), 0, length)]).filter(([start, end]) => end > start);
+    const left = length - cuts.reduce((total, [start, end]) => total + end - start, 0);
+    if (left <= 0) throw new Error('This operation would create an empty audio file.');
+    const seams = [];
+    const channels = buffer.channels.map((channel, index) => {
+      const output = new Float32Array(left); let from = 0; let at = 0;
+      cuts.forEach(([start, end]) => { output.set(channel.subarray(from, start), at); at += start - from; from = end; if (!index) seams.push(at); });
+      output.set(channel.subarray(from), at);
+      return output;
+    });
+    return { buffer: { sampleRate: buffer.sampleRate, channels }, seams };
+  }
+
+  // A dip of a few milliseconds at each seam, so it does not click. Changes the
+  // buffer it gets: only for audio that was just made.
+  function softenSeams(buffer, seams, seconds = 0.004) {
+    const width = Math.max(1, Math.round(buffer.sampleRate * seconds)); const length = bufferLength(buffer);
+    buffer.channels.forEach((channel) => seams.forEach((seam) => {
+      if (seam <= 0 || seam >= length) return;
+      for (let i = 0; i < width; i++) { const share = Math.sin((i + 0.5) / width * Math.PI / 2); if (seam + i < length) channel[seam + i] *= share; if (seam - 1 - i >= 0) channel[seam - 1 - i] *= share; }
+    }));
+    return buffer;
+  }
+
   function convertClipboardChannels(clipboard, targetChannelCount) {
     assertBufferData(clipboard);
     if (clipboard.channels.length === targetChannelCount) {
@@ -358,6 +388,14 @@
     const size = Math.max(0, Number(bytes) || 0);
     if (size < 1024 * 1024) return (size / 1024).toFixed(size < 10240 ? 1 : 0) + ' KB';
     return (size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+  }
+
+  // Videos, and containers that may hold one. Some systems call audio files such
+  // as .ogg a video, so the ending has the last word.
+  function isVideoFile(file) {
+    const name = String((file && file.name) || ''); const type = String((file && file.type) || '').toLowerCase();
+    if (/\.(mp3|wav|wave|ogg|oga|opus|m4a|aac|flac)$/i.test(name) || type.startsWith('audio/')) return false;
+    return type.startsWith('video/') || /\.(mp4|m4v|mov|qt|webm|mkv|ogv|3gp|3g2|ts|mts|m2ts|avi|wmv|flv)$/i.test(name);
   }
 
   function detectAudioFormat(file) {
@@ -1204,11 +1242,14 @@
     dbToGain,
     defaultEditedFilename,
     deleteRange,
+    deleteRanges,
+    softenSeams,
     detectAudioFormat,
     fadeBuffer,
     formatFileSize,
     gainToDb,
     getPeak,
+    isVideoFile,
     normalizeBuffer,
     normalizeSelection,
     parsePresetCollection,

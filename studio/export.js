@@ -36,6 +36,7 @@
     const rate = select({ label: 'Sample Rate', options: [['48000', '48 kHz'], ['44100', '44.1 kHz']], value: values.sampleRate, onChange: set('sampleRate') }); const depth = select({ label: 'Bit Depth', options: [['24', '24-bit'], ['16', '16-bit']], value: values.bitDepth, onChange: set('bitDepth') }); const bitrate = select({ label: 'Bitrate', options: ['320', '256', '192', '128'].map((value) => [value, `${value} kbps`]), value: values.bitrate, onChange: set('bitrate') });
     const channels = select({ label: 'Channels', options: [['2', 'Stereo'], ['1', 'Mono']], value: values.channels, onChange: set('channels') }); const loudness = select({ label: 'Loudness', options: [['0', 'Keep as is'], ['-14', '-14 LUFS (Spotify, YouTube)'], ['-16', '-16 LUFS (Apple Music, podcasts)'], ['-9', '-9 LUFS (club, loud)']], value: values.loudness, onChange: set('loudness') }); const shape = select({ label: 'Shape', options: [['vertical', 'Vertical 9:16'], ['square', 'Square 1:1'], ['landscape', 'Landscape 16:9']], value: values.shape, onChange: set('shape') });
     const master = toggle('Include the master effects and limiter', (value) => { values.master = value; }, values.master); const name = field({ label: 'Filename', value: app.host.core.sanitizeBaseName(app.project.metadata.title || app.project.name), maxlength: 120, onCommit: (value) => { name.set(value); } });
+    const place = app.host.hasDrive ? select({ label: 'Save to', options: [['device', 'This device'], ['drive', 'Google Drive']], value: 'device', onChange: (value) => { values.place = value; } }) : null; values.place = 'device';
     const note = el('p.st-hint');
     const sync = () => {
       const video = values.format === 'mp4'; const many = values.scope === 'tracks' || (values.scope === 'clips' && app.selection.size > 1);
@@ -44,8 +45,8 @@
       if (values.scope === 'clips') note.textContent = 'Clips keep their own fades and effects, without the track and the master.';
     };
     sync();
-    Ui.dialog({ title: 'Export', wide: true, body: el('div.st-export-form', {}, what, format, rate, depth, bitrate, channels, loudness, shape, name, master, note), actions: [['', 'Cancel'], ['go', 'Export', true]] }).then((answer) => {
-      if (answer !== 'go') return; try { root.localStorage.setItem(KEY, JSON.stringify({ ...values, scope: undefined })); } catch (error) {}
+    Ui.dialog({ title: 'Export', wide: true, body: el('div.st-export-form', {}, what, format, rate, depth, bitrate, channels, loudness, shape, place, name, master, note), actions: [['', 'Cancel'], ['go', 'Export', true]] }).then((answer) => {
+      if (answer !== 'go') return; try { root.localStorage.setItem(KEY, JSON.stringify({ ...values, scope: undefined, place: undefined })); } catch (error) {}
       run(app, { ...values, name: name.input.value.trim() || app.project.name }).catch((error) => { if (error.cancelled) app.message('Export cancelled.', 'info', 2500); else app.fail(error, 'Export failed.'); });
     });
   }
@@ -55,12 +56,14 @@
 
   async function run(app, values) {
     const project = M.copy(app.project); const end = M.projectEnd(project) || Math.max(0, ...project.tracks.filter((track) => track.frozen).map((track) => project.assets[track.frozen.assetId].frames)); const video = values.format === 'mp4'; const sampleRate = video ? 48000 : Number(values.sampleRate); const span = values.scope === 'range' ? app.range : values.scope === 'loop' ? { from: project.loop.start, to: project.loop.end } : { from: 0, to: end };
-    if (!(await fits(app, span.to - span.from))) return; if (app.dirty) await app.saveNow();
+    if (!(await fits(app, span.to - span.from)) || !(await app.host.readyFor(values.place))) return; if (app.dirty) await app.saveNow();
     const settings = { format: values.format, sampleRate, channels: video ? 2 : Number(values.channels), bitDepth: Number(values.bitDepth), bitrate: Number(values.bitrate), loudness: Number(values.loudness) }; const { cover, ...tags } = project.metadata; const metadata = app.host.core.normalizeMetadata({ ...tags, cover: coverBytes(cover) }); const { core, exporter } = app.host; const parts = [];
     const audio = project.tracks.filter((track) => track.type !== 'bus' && (track.clips.length || track.frozen));
     if (values.scope === 'tracks') audio.forEach((track, index) => parts.push({ name: `${String(index + 1).padStart(2, '0')} ${track.name}`, options: { only: new Set([track.id]), master: values.master ? undefined : false, from: 0, to: end }, project: soloed(project, track.id) }));
     else if (values.scope === 'clips') [...app.selection].map((id) => M.find(project, id)).filter(Boolean).sort((a, b) => a.clip.start - b.clip.start).forEach(({ track, clip }, index, all) => { const own = M.copy(project); const strip = M.trackOf(own, track.id); Object.assign(strip, { fx: [], automation: {}, gain: 0, frozen: null }); M.find(own, clip.id).clip.muted = false; parts.push({ name: all.length > 1 ? `${String(index + 1).padStart(2, '0')} ${clip.name}` : clip.name, options: { only: new Set([track.id]), clips: new Set([clip.id]), master: false, preFader: true, from: clip.start, to: M.clipEnd(clip) }, project: own }); });
     else { const group = values.scope === 'track' ? M.groupOf(project, M.trackOf(project, app.selectedTrack)).map((track) => track.id) : null; if (group) project.tracks.forEach((track) => { if (track.type !== 'bus') track.solo = group.includes(track.id); }); parts.push({ name: values.name, options: { from: span.from, to: span.to, tail: values.scope !== 'range' && values.scope !== 'loop', master: values.master ? undefined : false }, project }); }
+    // Resolves to false when it went to the device because Drive failed.
+    const hand = async (blob, name) => { if (values.place !== 'drive') { app.host.download(blob, name); return true; } return (await app.task('Sending to Google Drive', (report, signal) => app.host.deliver(blob, name, 'drive', { signal, onProgress: report }))) === 'drive'; };
     const files = await app.task('Exporting', async (report, signal) => {
       const made = [];
       for (let i = 0; i < parts.length; i++) {
@@ -71,9 +74,9 @@
       }
       return made;
     });
-    if (files.length > 1) { const names = new Set(); files.forEach((file) => { let { name } = file; let n = 2; while (names.has(name.toLowerCase())) name = file.name.replace(/(\.[^.]+)$/, ` ${n++}$1`); names.add(name.toLowerCase()); file.name = name; }); const blob = await app.task('Making the ZIP file', () => Zip.create(files)); app.host.download(blob, `${core.sanitizeBaseName(values.name)}.zip`); app.message(`${files.length} files exported.`, 'success', 5000); return; }
-    const [file] = files; app.host.download(file.blob, file.name); const clipped = file.peak >= 0.9999 && !file.loudness;
-    if (clipped && values.format !== 'mp4') app.message(`${file.name} was exported, but it clips. Lower the master or turn on its limiter, then export again.`, 'error', 0, { label: 'Turn on the limiter', run: () => app.edit('Master limiter', (own) => { own.master.limiter.enabled = true; }) }); else app.message(`${file.name} exported.`, 'success', 5000);
+    if (files.length > 1) { const names = new Set(); files.forEach((file) => { let { name } = file; let n = 2; while (names.has(name.toLowerCase())) name = file.name.replace(/(\.[^.]+)$/, ` ${n++}$1`); names.add(name.toLowerCase()); file.name = name; }); const blob = await app.task('Making the ZIP file', () => Zip.create(files)); if (await hand(blob, `${core.sanitizeBaseName(values.name)}.zip`)) app.message(`${files.length} files exported.`, 'success', 5000); return; }
+    const [file] = files; if (!(await hand(file.blob, file.name))) return; const clipped = file.peak >= 0.9999 && !file.loudness;
+    if (clipped && values.format !== 'mp4') app.message(`${file.name} was exported, but it clips. Lower the master or turn on its limiter, then export again.`, 'error', 0, { label: 'Turn on the limiter', run: () => app.edit('Master limiter', (own) => { own.master.limiter.enabled = true; }) }); else app.message(values.place === 'drive' ? `${file.name} is in your Google Drive.` : `${file.name} exported.`, 'success', 5000);
   }
 
   // One track with everything it passes through; the others are silent.

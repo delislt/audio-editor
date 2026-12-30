@@ -15,7 +15,7 @@ function fakeGoogle({ breaks = [], full = false } = {}) {
   const files = new Map(); const sessions = new Map(); const log = []; const prompts = [];
   let time = 0; let next = 1; let answer = null;
   const reply = (status, body, headers) => ({ ok: status < 300, status, headers: new Map(Object.entries(headers || {})), json: async () => body, blob: async () => body, body: null });
-  const show = (file) => ({ id: file.id, name: file.name, size: String(file.blob.size), modifiedTime: new Date(file.at).toISOString(), md5Checksum: `${file.at}`, trashed: Boolean(file.trashed), appProperties: file.appProperties });
+  const show = (file) => ({ id: file.id, name: file.name, mimeType: file.mimeType, size: String(file.blob.size), modifiedTime: new Date(file.at).toISOString(), md5Checksum: `${file.at}`, trashed: Boolean(file.trashed), appProperties: file.appProperties });
   const finish = async (session) => { const file = files.get(session.id) || { id: session.id }; Object.assign(file, session.meta, { blob: new Blob(session.parts), at: 1000 * next++ }); files.set(file.id, file); return { status: 200, range: null, text: JSON.stringify(show(file)) }; };
   const options = {
     clientId: 'test', now: () => time, wait: async () => {},
@@ -77,6 +77,12 @@ test('saves, lists, opens, updates, renames and bins', async () => {
   assert.equal((await drive.list()).length, 1);
   await drive.bin(first.id); assert.equal((await drive.list()).length, 0);
   assert.equal(await drive.look(first.id), null, 'a file in the bin counts as gone'); assert.equal(await drive.look('nothing'), null);
+});
+
+test('an exported file goes to Drive with its own name, and is not taken for a project', async () => {
+  const google = fakeGoogle(); const drive = Drive.create(google.options); await drive.connect();
+  const file = await drive.save({ name: 'mix final.mp3', blob: new Blob([await bytes(700).arrayBuffer()], { type: 'audio/mpeg' }) });
+  const kept = google.files.get(file.id); assert.equal(kept.name, 'mix final.mp3'); assert.equal(kept.mimeType, 'audio/mpeg'); assert.ok(!kept.appProperties);
 });
 
 test('an upload that breaks goes on from where it stopped', async () => {

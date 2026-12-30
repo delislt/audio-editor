@@ -1,7 +1,7 @@
 'use strict';
 
-// The AI tools that need a window of their own: transcript and captions, notes
-// to MIDI, text to speech, echo off, and highs of a voice. The same windows
+// The AI tools that need a window of their own: notes to MIDI, the text editor
+// (in ai-text.js, with the pieces made here), text to speech, echo off, and highs of a voice. The same windows
 // serve both environments. Each environment gives a `stage`, the only thing
 // that touches its audio (see createLabStage in script.js and
 // studio/lab.js); the models run through the `lab` part of ai-tools.js.
@@ -123,99 +123,8 @@
   }
 
   // ================================================================
-  // Transcript
+  // Captions in a video, for the text editor (ai-text.js)
   // ================================================================
-  const LANGUAGES = [['', 'Find the language'], ...[['pt', 'Português'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['ru', 'Русский'], ['uk', 'Українська'], ['tr', 'Türkçe'], ['ar', 'العربية'], ['hi', 'हिन्दी'], ['id', 'Indonesia'], ['vi', 'Tiếng Việt'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']].map(([id, name]) => [id, name, true])];
-  const languageName = (code) => { try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code); } catch (error) { return code; } };
-
-  function transcript(lab, stage) {
-    const view = frame('Transcript', 'Turns speech into text you can correct, cut and use as captions. It runs on this device.');
-    const options = read('audio-editor-lab-transcript', { language: '' });
-    const run = runner(lab, stage, view, 'transcribe', 'Transcribe', async (ui) => {
-      const pieces = stage.audio(); let count = 0;
-      for (const piece of pieces) {
-        const audio = await monoAt(lab, piece, 16000);
-        const result = await lab.job('transcribe', secondsOf(piece), ui, { audio, language: options.language }, [audio.buffer]);
-        if (!result) return;
-        const words = T.fromSegments(result.segments); count += words.length;
-        if (words.length) stage.saveTranscript(piece, { language: result.language, words });
-        if (result.sure < 0.5 && !options.language) view.message(`The language may be wrong: ${languageName(result.language)}. Choose it above and try again if so.`, 'info');
-      }
-      if (!count) view.message('No speech was found.', 'info'); else draw();
-    }, { icon: 'captions' });
-    const language = select('Language', LANGUAGES, options.language, (value) => { options.language = value; write('audio-editor-lab-transcript', options); });
-    const about = el('p.lab-about');
-    const text = el('div.lab-text', { tabIndex: 0, role: 'group', 'aria-label': 'Transcript. Arrow keys move, Shift selects, Enter plays, F2 corrects, Delete cuts.' });
-    const play = el('button.lab-play', { 'aria-label': 'Play', onclick: () => { if (stage.playing()) stage.pause(); else stage.play(); } }, icon('play'));
-    const where = el('output', { translate: 'no' }); const find = el('input', { type: 'search', placeholder: 'Find a word', 'aria-label': 'Find a word' });
-    const cut = button('Cut from the audio', () => cutSelection(), { icon: 'scissors' }); const fix = button('Correct', () => correct(), { icon: 'pencil' });
-    const undo = button('Undo', () => { stage.undo(); draw(); }, { icon: 'undo-2' });
-    const files = el('div.lab-row', {}, el('span', { text: 'Save as' }), [['txt', 'TXT'], ['srt', 'SRT'], ['vtt', 'VTT']].map(([id, name]) => el('button.lab-btn', { translate: 'no', text: name, onclick: () => saveFile(id) })), button('Copy text', async () => { try { await root.navigator.clipboard.writeText(T.toTxt(words)); view.message('Text copied.', 'success'); } catch (error) { view.message('This browser did not allow copying.', 'error'); } }, { icon: 'copy' }));
-    const tools = el('div.lab-tools', {}, el('div.lab-row', {}, play, where, fix, cut, undo, find));
-    const captions = captionPanel(stage, view, () => words);
-    const result = el('div.lab-result', {}, tools, text, files, captions);
-    view.body.append(el('div.lab-setup', {}, language, about), run, el('p.lab-note', { text: 'Singing is harder than speech: expect more mistakes. Splitting the vocals from the music first helps.' }), result);
-    let words = []; let spans = []; let anchor = -1; let focus = -1; let now = -1;
-
-    function draw() {
-      const data = stage.transcript(); words = data ? data.words : []; anchor = focus = now = -1; spans = [];
-      result.hidden = !words.length; run.setLabel(words.length ? 'Transcribe again' : 'Transcribe'); about.textContent = stage.about();
-      const code = data ? data.language : 'en'; text.lang = code;
-      text.replaceChildren(...T.lines(words).map(([from, to]) => {
-        const line = el('p', { translate: 'no' }, el('button.lab-time', { text: clock(words[from].a), 'aria-label': translate(`Play from ${clock(words[from].a)}`), onclick: (event) => { event.stopPropagation(); stage.seek(words[from].a); stage.play(); } }));
-        for (let i = from; i < to; i++) { const span = el('span', { text: i === from ? words[i].t.trimStart() : words[i].t, 'data-i': i }); spans[i] = span; line.append(span); }
-        return line;
-      }));
-      captions.refresh(); choose();
-    }
-    const range = () => (anchor < 0 ? null : [Math.min(anchor, focus), Math.max(anchor, focus) + 1]);
-    function choose(from, to) { if (from !== undefined) { anchor = from; focus = to === undefined ? from : to; } const chosen = range(); spans.forEach((span, i) => { const on = Boolean(chosen) && i >= chosen[0] && i < chosen[1]; if (span.classList.contains('on') !== on) span.classList.toggle('on', on); }); cut.disabled = fix.disabled = !chosen; if (chosen && spans[focus]) spans[focus].scrollIntoView({ block: 'nearest' }); }
-    const indexOf = (target) => { const span = target && target.closest && target.closest('span[data-i]'); return span && text.contains(span) ? Number(span.dataset.i) : -1; };
-    text.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('button, input') || event.button) return;
-      const i = indexOf(event.target); if (i < 0) { anchor = focus = -1; choose(); return; }
-      event.preventDefault(); text.focus({ preventScroll: true });
-      if (event.shiftKey && anchor >= 0) choose(anchor, i); else { choose(i); stage.seek(words[i].a); }
-      if (event.pointerType === 'touch') return; // dragging scrolls there; tap the last word instead
-      const move = (next) => { const j = indexOf(document.elementFromPoint(next.clientX, next.clientY)); if (j >= 0 && j !== focus) choose(anchor, j); };
-      const up = () => { root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', up); };
-      root.addEventListener('pointermove', move); root.addEventListener('pointerup', up);
-    });
-    text.addEventListener('dblclick', (event) => { const i = indexOf(event.target); if (i >= 0) { choose(i); correct(); } });
-    text.addEventListener('keydown', (event) => {
-      if (event.target !== text || !words.length) return;
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      if (step || event.key === 'Home' || event.key === 'End') { event.preventDefault(); const to = event.key === 'Home' ? 0 : event.key === 'End' ? words.length - 1 : Math.max(0, Math.min(words.length - 1, focus + step)); if (event.shiftKey && anchor >= 0) choose(anchor, to); else { choose(to); stage.seek(words[to].a); } } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); choose(0, words.length - 1); } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); stage.undo(); draw(); } else if ((event.key === 'Delete' || event.key === 'Backspace') && range()) { event.preventDefault(); cutSelection(); } else if (event.key === 'F2' && range()) { event.preventDefault(); correct(); } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); play.click(); } else if (event.key === 'Escape' && range()) { event.preventDefault(); anchor = focus = -1; choose(); }
-    });
-    function cutSelection() {
-      const chosen = range(); if (!chosen) return; const [from, to] = chosen;
-      if (to - from >= words.length) { view.message('Leave at least one word.', 'info'); return; }
-      const gone = T.textOf(words.slice(from, to)); if (!stage.cutWords(from, to)) return;
-      draw(); if (words.length) choose(Math.min(from, words.length - 1)); view.message(`Cut: ${gone.length > 60 ? `${gone.slice(0, 57)}...` : gone}`, 'success'); text.focus({ preventScroll: true });
-    }
-    // Writes over the selected words where they are.
-    function correct() {
-      const chosen = range(); if (!chosen) return; const [from, to] = chosen;
-      const input = el('textarea.lab-fix', { rows: to - from > 12 ? 3 : 1, 'aria-label': 'Correct the text' }); input.value = T.textOf(words.slice(from, to));
-      spans[from].before(input); for (let i = from; i < to; i++) spans[i].hidden = true; input.focus(); input.select();
-      let done = false;
-      const finish = (keep) => { if (done) return; done = true; const value = input.value.trim(); if (keep && value && value !== T.textOf(words.slice(from, to))) stage.retype(from, to, value); draw(); if (words.length) choose(Math.min(from, words.length - 1)); text.focus({ preventScroll: true }); };
-      input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); finish(true); } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); } });
-      input.addEventListener('blur', () => finish(true));
-    }
-    let found = -1;
-    find.addEventListener('keydown', (event) => { if (event.key !== 'Enter') return; event.preventDefault(); const wanted = find.value.trim().toLowerCase(); if (!wanted) return; const many = wanted.split(/\s+/).length; for (let k = 1; k <= words.length; k++) { const i = (found + k) % words.length; if (T.textOf(words.slice(i, i + many)).toLowerCase().includes(wanted)) { found = i; choose(i, Math.min(words.length, i + many) - 1); stage.seek(words[i].a); return; } } view.message('Not found.', 'info'); });
-    function saveFile(kind) { const body = kind === 'txt' ? T.toTxt(words) : kind === 'srt' ? T.toSrt(stage.heard(words)) : T.toVtt(stage.heard(words)); stage.download(new Blob([kind === 'txt' ? body : body], { type: kind === 'vtt' ? 'text/vtt;charset=utf-8' : 'text/plain;charset=utf-8' }), `${stage.name()}.${kind}`); view.message('Saved.', 'success'); }
-
-    let playing = null; const tick = () => {
-      if (!view.node.isConnected) return; root.requestAnimationFrame(tick); const on = stage.playing(); const time = stage.time(); if (on !== playing) { playing = on; play.replaceChildren(icon(on ? 'pause' : 'play')); play.setAttribute('aria-label', on ? 'Pause' : 'Play'); }
-      const label = clock(time); if (where.textContent !== label) where.textContent = label;
-      const next = on ? T.wordAt(words, time) : -1; if (next !== now) { if (spans[now]) spans[now].classList.remove('now'); now = next; if (spans[now]) { spans[now].classList.add('now'); const box = spans[now].getBoundingClientRect(); const area = text.getBoundingClientRect(); if (box.bottom > area.bottom - 12 || box.top < area.top) spans[now].scrollIntoView({ block: 'center' }); } }
-    };
-    draw(); root.requestAnimationFrame(tick);
-    view.closed.then(() => stage.pause());
-  }
-
   function captionPanel(stage, view, getWords) {
     const style = read('audio-editor-lab-captions', { size: 'm', place: 'bottom', look: 'box', color: '#ffffff', highlight: true, upper: false, words: 6, shape: 'vertical' });
     const canvas = el('canvas.lab-preview', { role: 'img', 'aria-label': 'How the captions look in the video' });
@@ -350,8 +259,9 @@
     view.body.append(el('p.lab-about', { text: stage.about() }), where, run, done); view.closed.then(() => { if (listen) listen.stop(); });
   }
 
-  const TOOLS = { transcript, notes, speech, room: (lab, stage) => repair(lab, stage, 'room'), highs: (lab, stage) => repair(lab, stage, 'highs') };
+  const TOOLS = { notes, speech, room: (lab, stage) => repair(lab, stage, 'room'), highs: (lab, stage) => repair(lab, stage, 'highs') };
   function show(tool, lab, stage) { if (open) return Promise.resolve(); TOOLS[tool](lab, stage); return open.closed; }
 
-  root.AudioEditorLab = { open: show };
+  // `kit` is for ai-text.js, which adds the text editor to `tools`.
+  root.AudioEditorLab = { open: show, tools: TOOLS, kit: { el, icon, button, select, slider, toggle, frame, runner, monoAt, secondsOf, captionPanel, translate, read, write, clock } };
 })(window);

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#121318">
   <script src="../theme.js?v=3"></script>
   <script src="../device.js?v=7"></script>
-  <script src="../i18n.js?v=18"></script>
+  <script src="../i18n.js?v=19"></script>
   <title>Dashboard - Audio Editor</title>
   <meta name="description" content="A free, open source audio editor with AI that runs on your device.">
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
@@ -17,7 +17,7 @@
   <link rel="manifest" href="../site.webmanifest?v=3">
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../styles.css?v=20261230-29">
+  <link rel="stylesheet" href="../styles.css?v=20261230-30">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -66,10 +66,10 @@
       <div class="restore-actions"><button class="text-btn" id="restoreDiscardBtn" type="button">Discard</button><button class="btn solid" id="restoreOpenBtn" type="button">Open project</button></div>
     </section>
 
-    <input class="file-input-native" type="file" id="fileInput" accept="audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/ogg,audio/x-m4a,audio/m4a,audio/mp4,audio/aac,audio/flac,audio/x-flac,audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1">
+    <input class="file-input-native" type="file" id="fileInput" accept="audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/ogg,audio/x-m4a,audio/m4a,audio/mp4,audio/aac,audio/flac,audio/x-flac,audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,video/*,.mkv,.mov,.m4v,.webm,.ts,.aepj" tabindex="-1">
     <label class="upload-section card-panel" id="uploadSection" for="fileInput" role="button" tabindex="0">
       <div class="upload-glow" aria-hidden="true"></div><div class="upload-icon-wrap"><i data-lucide="arrow-up-from-line"></i></div>
-      <div class="upload-copy"><h2>Drop your song here</h2><p class="upload-hint">Free, open source and 100% local. Even the AI runs on this device.</p><p class="upload-formats">MP3, WAV, FLAC, M4A/AAC or OGG</p></div>
+      <div class="upload-copy"><h2>Drop your song here</h2><p class="upload-hint">Free, open source and 100% local. Even the AI runs on this device.</p><p class="upload-formats">MP3, WAV, FLAC, M4A/AAC, OGG, or the sound of a video (MP4, MOV, MKV, WebM)</p></div>
       <span class="upload-btn btn solid" aria-hidden="true"><span>Choose audio</span><i data-lucide="arrow-up-right"></i></span>
     </label>
     <div class="record-row" id="recordRow">
@@ -77,6 +77,7 @@
       <button class="text-btn" id="demoSongBtn" type="button">Try it with a demo song</button>
       <button class="text-btn" id="narrationBtn" type="button">Make a narration from text</button>
       <button class="text-btn" id="projectOpenBtn" type="button">Open a project</button>
+      <button class="text-btn" id="driveImportBtn" type="button" hidden>Import from Google Drive</button>
       <span class="record-status" id="recordStatus" aria-live="polite"></span>
     </div>
 
@@ -166,7 +167,8 @@
           <summary><span><i data-lucide="scissors"></i><strong>Edit</strong><small>Cut, paste, fade and reverse</small></span><i data-lucide="chevron-down"></i></summary>
           <div class="panel-content">
             <div class="edit-actions"><button class="solid" id="trimBtn" type="button"><i data-lucide="crop"></i>Trim</button><button class="solid" id="cutBtn" type="button"><i data-lucide="scissors"></i>Cut</button><button class="solid" id="copyBtn" type="button"><i data-lucide="copy"></i>Copy</button><button class="solid" id="pasteBtn" type="button"><i data-lucide="clipboard-paste"></i>Paste</button><button class="solid" id="deleteBtn" type="button"><i data-lucide="trash-2"></i>Delete</button><button class="solid" id="fadeInBtn" type="button">Fade In</button><button class="solid" id="fadeOutBtn" type="button">Fade Out</button><button class="solid" id="reverseBtn" type="button"><i data-lucide="flip-horizontal-2"></i>Reverse</button><button class="solid" id="normalizeBtn" type="button"><i data-lucide="audio-lines"></i>Normalize</button><button class="solid" id="monoBtn" type="button"><i data-lucide="circle-dot"></i>Make mono</button></div>
-            <div class="add-track-row"><div><strong>Add another track</strong><small>Mix a second file over the audio, or insert it, starting at the playhead.</small></div><div class="add-track-controls"><label for="trackGain">Level <output id="trackGainValue">0 dB</output><span class="slider"><input id="trackGain" type="range" min="-24" max="6" step="0.5" value="0"></span></label><button class="btn solid" id="overlayTrackBtn" type="button"><i data-lucide="layers"></i>Mix over</button><button class="btn solid" id="insertTrackBtn" type="button"><i data-lucide="between-horizontal-start"></i>Insert</button></div><input class="file-input-native" type="file" id="trackFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1"></div>
+            <div class="add-track-row"><div><strong>Edit by text</strong><small>For podcasts, interviews and narration: cut, move and delete words, and the audio follows.</small></div><div class="add-track-controls"><button class="btn solid" type="button" data-lab="transcript"><i data-lucide="captions"></i>Open the text editor</button></div></div>
+            <div class="add-track-row"><div><strong>Add another track</strong><small>Mix a second file over the audio, or insert it, starting at the playhead.</small></div><div class="add-track-controls"><label for="trackGain">Level <output id="trackGainValue">0 dB</output><span class="slider"><input id="trackGain" type="range" min="-24" max="6" step="0.5" value="0"></span></label><button class="btn solid" id="overlayTrackBtn" type="button"><i data-lucide="layers"></i>Mix over</button><button class="btn solid" id="insertTrackBtn" type="button"><i data-lucide="between-horizontal-start"></i>Insert</button></div><input class="file-input-native" type="file" id="trackFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,video/*,.mkv,.mov,.m4v,.webm,.ts" tabindex="-1"></div>
             <div class="remove-silence-row"><label>Silence Threshold <span><output id="silenceThresholdValue">-45 dB</output><span class="slider"><input id="silenceThreshold" type="range" min="-70" max="-20" step="1" value="-45"></span></span></label><label>Minimum Silence <span><output id="silenceDurationValue">0.50 s</output><span class="slider"><input id="silenceDuration" type="range" min="0.2" max="3" step="0.1" value="0.5"></span></span></label><button class="btn solid" id="removeSilenceBtn" type="button">Remove Silence</button><small id="silenceEstimate">Analyze a track to estimate removable silence.</small></div>
           </div>
         </details>
@@ -197,7 +199,7 @@
               <div class="ai-denoise"><label for="denoiseAmount">Amount <output id="denoiseAmountValue">90%</output><span class="slider"><input id="denoiseAmount" type="range" min="10" max="100" step="5" value="90"></span></label><button class="btn solid" id="denoiseBtn" type="button"><i data-lucide="wind"></i>Remove noise</button></div>
             </div>
             <div class="ai-more" role="group" aria-label="More AI tools">
-              <button type="button" data-lab="transcript"><i data-lucide="captions"></i><span><strong>Transcript and captions</strong><small>Turns speech into text, cuts the audio by the text and makes captions.</small></span></button>
+              <button type="button" data-lab="transcript"><i data-lucide="captions"></i><span><strong>Edit by text</strong><small>Writes down the speech so you can cut, move and correct the audio like a document, and make captions.</small></span></button>
               <button type="button" data-lab="notes"><i data-lucide="music"></i><span><strong>Audio to MIDI</strong><small>Finds the notes of a melody or an instrument and saves a .mid file.</small></span></button>
               <button type="button" data-lab="speech"><i data-lucide="speech"></i><span><strong>Text to speech</strong><small>Reads a text aloud, in Portuguese or English.</small></span></button>
               <button type="button" data-lab="room"><i data-lucide="house"></i><span><strong>Remove echo</strong><small>Takes the sound of the room off a voice.</small></span></button>
@@ -266,7 +268,7 @@
           <summary><span><i data-lucide="download"></i><strong>Export</strong><small>Save the finished audio or a video</small></span><i data-lucide="chevron-down"></i></summary>
           <div class="panel-content export-panel">
             <fieldset class="format-options-v3"><legend>Format</legend><label><input type="radio" name="exportFormat" value="wav" checked><span><strong>WAV</strong><small>Maximum quality</small></span></label><label><input type="radio" name="exportFormat" value="mp3"><span><strong>MP3</strong><small>Compatible and smaller</small></span></label><label><input type="radio" name="exportFormat" value="flac"><span><strong>FLAC</strong><small>Lossless compression</small></span></label><label><input type="radio" name="exportFormat" value="m4a"><span><strong>M4A/AAC</strong><small>Efficient quality</small></span></label></fieldset>
-            <div class="export-settings-grid"><label for="exportSampleRate">Sample Rate<select id="exportSampleRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label><label for="exportChannels">Channels<select id="exportChannels"><option value="2">Stereo</option><option value="1">Mono</option></select></label><label id="bitDepthField" for="exportBitDepth">Bit Depth<select id="exportBitDepth"><option value="16">16-bit</option><option value="24">24-bit</option></select></label><label id="bitrateField" for="exportBitrate" hidden>Bitrate<select id="exportBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label><label for="exportLoudness">Loudness<select id="exportLoudness"><option value="0">Keep as is</option><option value="-14">-14 LUFS (Spotify, YouTube)</option><option value="-16">-16 LUFS (Apple Music, podcasts)</option><option value="-9">-9 LUFS (club, loud)</option></select></label><label class="filename-field" for="exportFilename">Filename<input id="exportFilename" type="text" value="audio-edited.wav" maxlength="120" autocomplete="off"></label></div>
+            <div class="export-settings-grid"><label for="exportSampleRate">Sample Rate<select id="exportSampleRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label><label for="exportChannels">Channels<select id="exportChannels"><option value="2">Stereo</option><option value="1">Mono</option></select></label><label id="bitDepthField" for="exportBitDepth">Bit Depth<select id="exportBitDepth"><option value="16">16-bit</option><option value="24">24-bit</option></select></label><label id="bitrateField" for="exportBitrate" hidden>Bitrate<select id="exportBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label><label for="exportLoudness">Loudness<select id="exportLoudness"><option value="0">Keep as is</option><option value="-14">-14 LUFS (Spotify, YouTube)</option><option value="-16">-16 LUFS (Apple Music, podcasts)</option><option value="-9">-9 LUFS (club, loud)</option></select></label><label id="exportPlaceField" for="exportPlace" hidden>Save to<select id="exportPlace"><option value="device">This device</option><option value="drive">Google Drive</option></select></label><label class="filename-field" for="exportFilename">Filename<input id="exportFilename" type="text" value="audio-edited.wav" maxlength="120" autocomplete="off"></label></div>
             <button class="download-btn btn solid tinted" id="downloadBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="download"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export audio</span></button>
             <div class="video-export"><div><strong>Video</strong><small>An MP4 with the animated spectrum in the preset colors, ready for Reels, TikTok or YouTube.</small></div><div class="video-export-controls"><label for="videoFormat">Shape<select id="videoFormat"><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><button class="btn solid" id="videoExportBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="clapperboard"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export video</span></button></div></div>
             <div class="video-export"><div><strong>Project</strong><small>Keeps the original, your edits and every setting in one file, to go on later or on another device.</small></div><div class="video-export-controls"><button class="btn solid" id="projectSaveBtn" type="button"><i data-lucide="folder-open"></i>Save project</button></div></div>
@@ -290,7 +292,7 @@
       <div class="setting"><div><label for="latencyInput">Recording delay</label><p>If recordings in the studio land late, write how many milliseconds to bring them forward. Negative values push them back.</p></div><input id="latencyInput" type="number" min="-500" max="500" step="1" value="0"></div>
       <div class="setting"><div><strong>AI models on this device</strong><p>Download them ahead of time, or free up space.</p></div><button class="compact-btn" id="managerBtn" type="button">Model manager</button></div>
       <div class="setting"><div><strong>Diagnostics</strong><p>What this browser supports, memory estimates and recent errors.</p></div><button class="compact-btn" id="diagnosticsBtn" type="button">Open</button></div>
-      <div class="setting"><div><strong>Tutorial</strong><p>Short tips that point at each part of the editor.</p></div><button class="compact-btn" id="tourBtn" type="button">See it again</button></div>
+      <div class="setting"><div><strong>Tutorial</strong><p>Step by step, on the real controls: Simple Mode, Studio Mode, AI, editing by text, projects and Google Drive.</p></div><button class="compact-btn" id="tourBtn" type="button">Choose a tutorial</button></div>
       <div class="setting"><div><strong>About Audio Editor</strong><p>Free and open source, made for the community. Editing and AI run on this device.</p><p class="about-links"><span>Created by <a class="social instagram" href="https://www.instagram.com/ar.fidelis/" target="_blank" rel="me noopener" aria-label="Instagram of the creator" title="Instagram of the creator"></a><a class="social github" href="https://github.com/delislt" target="_blank" rel="me noopener" aria-label="GitHub of the creator" title="GitHub of the creator"></a></span> <span>Code <a class="social github" href="https://github.com/delislt/audio-editor" target="_blank" rel="noopener" aria-label="Source on GitHub" title="Source on GitHub"></a></span></p></div></div>
       <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
     </form>
@@ -355,20 +357,20 @@
   </dialog>
 
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-  <script defer src="../loader.js?v=20"></script>
-  <script defer src="../icons.js?v=4"></script>
-  <script defer src="../audio-editor-core.js?v=20261230-2"></script>
+  <script defer src="../loader.js?v=21"></script>
+  <script defer src="../icons.js?v=5"></script>
+  <script defer src="../audio-editor-core.js?v=20261230-3"></script>
   <script defer src="../audio-engine.js?v=20261230-10"></script>
   <script defer src="../export-engine.js?v=20261230-21"></script>
   <script defer src="../project-store.js?v=1"></script>
   <script defer src="../motion.js?v=20261230-4"></script>
   <script defer src="../settings.js?v=5"></script>
-  <script defer src="../tour.js?v=3"></script>
+  <script defer src="../tour.js?v=4"></script>
   <script defer src="../ai-models.js?v=7"></script>
-  <script defer src="../ai-tools.js?v=16"></script>
+  <script defer src="../ai-tools.js?v=17"></script>
   <script defer src="../fine-drag.js?v=1"></script>
   <script defer src="../offline.js?v=1"></script>
-  <script defer src="../script.js?v=20261230-25"></script>
+  <script defer src="../script.js?v=20261230-26"></script>
 </body>
 </html>
 

@@ -135,10 +135,12 @@
 
     // Google's resumable upload: one request with everything and, if it breaks,
     // a question about how much arrived and another request with the rest.
+    // A project, or with `mode` empty any other file, under its own name.
     async function save({ id, name, mode, blob }, { onProgress, signal } = {}) {
-      const metadata = { ...(name ? { name: `${name}${ENDING}` } : {}), ...(id ? {} : { mimeType: 'application/octet-stream', appProperties: { app: 'audio-editor', mode } }) };
+      const type = (!mode && blob.type.split(';')[0]) || 'application/octet-stream';
+      const metadata = { ...(name ? { name: mode ? `${name}${ENDING}` : name } : {}), ...(id ? {} : { mimeType: type, ...(mode ? { appProperties: { app: 'audio-editor', mode } } : {}) }) };
       const { headers, body } = json(metadata);
-      const start = await request(`${UPLOAD}${id ? `/${encodeURIComponent(id)}` : ''}?uploadType=resumable&fields=${FIELDS}`, { method: id ? 'PATCH' : 'POST', headers: { ...headers, 'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': String(blob.size) }, body }, signal);
+      const start = await request(`${UPLOAD}${id ? `/${encodeURIComponent(id)}` : ''}?uploadType=resumable&fields=${FIELDS}`, { method: id ? 'PATCH' : 'POST', headers: { ...headers, 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(blob.size) }, body }, signal);
       const address = start.headers.get('Location');
       if (!address) throw failure('google', 'Google did not accept the upload. Try again.');
       const total = blob.size;
@@ -190,7 +192,7 @@
     const rename = (id, name) => change(id, { name: `${name}${ENDING}` });
     const bin = (id) => change(id, { trashed: true });
 
-    return { connect, disconnect, connected, who, list, look, save, open, rename, bin, get account() { return account; } };
+    return { connect, disconnect, connected, who, list, look, save, open, rename, bin, get account() { return account; }, get token() { return connected() ? token.value : ''; } };
   }
 
   return { create, SCOPE };

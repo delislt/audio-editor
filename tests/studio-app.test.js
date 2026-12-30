@@ -10,6 +10,7 @@ const I18n = require('../i18n.js');
 require('../locales/pt-BR.js');
 require('../locales/pt-BR.studio.js');
 require('../locales/pt-BR.lab.js');
+require('../locales/pt-BR.tour.js');
 
 const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
@@ -61,7 +62,7 @@ test('every text of the studio has its own translation', () => {
   I18n.useForTests('en');
 });
 
-['studio', 'lab'].forEach((pack) => test(`the ${pack} words keep their placeholders and are not repeated`, () => {
+['studio', 'lab', 'tour'].forEach((pack) => test(`the ${pack} words keep their placeholders and are not repeated`, () => {
   const entries = [...read(`locales/pt-BR.${pack}.js`).matchAll(/'((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)'/g)];
   const slots = (text) => (text.match(/\{\d\}/g) || []).sort().join();
   entries.forEach(([, key, value]) => assert.equal(slots(key), slots(value), key));

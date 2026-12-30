@@ -11,13 +11,15 @@
 
   function stage(app, tool) {
     const T = root.AudioEditorTranscript;
-    const chosen = () => [...app.selection].map((id) => M.find(app.project, id)).filter(usable).sort((a, b) => a.clip.start - b.clip.start);
+    let tracks = new Set();
+    // The selected clips or, once an edit left none of them, all on their tracks.
+    const chosen = () => { const found = [...app.selection].map((id) => M.find(app.project, id)).filter(usable); if (!found.length) app.project.tracks.filter((track) => tracks.has(track.id)).forEach((track) => track.clips.forEach((clip) => { const own = M.find(app.project, clip.id); if (usable(own)) found.push(own); })); return found.sort((a, b) => a.clip.start - b.clip.start); };
     if (tool !== 'speech') {
       if (!chosen().length) { app.message('Select a clip first.', 'info'); return null; }
       if (chosen().some(({ clip }) => !app.bank.buffer(clip.assetId))) { app.message('The audio of this clip is still loading.', 'error'); return null; }
       if (tool === 'transcript' && chosen().some(({ clip }) => clip.reverse)) { app.message('A reversed clip cannot be transcribed. Turn Reverse off first.', 'info'); return null; }
     }
-    const tracks = new Set(chosen().map(({ track }) => track.id));
+    tracks = new Set(chosen().map(({ track }) => track.id));
     const name = () => app.host.core.sanitizeBaseName(app.project.metadata.title || app.project.name);
     // The span of a clip to work on, on the timeline.
     const spanOf = (clip) => { const range = app.range; const from = range ? Math.max(clip.start, range.from) : clip.start; const to = range ? Math.min(M.clipEnd(clip), range.to) : M.clipEnd(clip); return to - from > 480 ? [from, to] : null; };
@@ -43,6 +45,10 @@
       found.forEach(([word, ref], i) => { if (!i || found[i - 1][1].asset !== ref.asset || word.a - found[i - 1][0].b > 1.5) word.n = 1; });
       return found.length ? { language, words: found.map(([word]) => word) } : null;
     }
+    const inside = () => [...tracks];
+    const end = () => Math.max(0, ...app.project.tracks.filter((track) => tracks.has(track.id)).flatMap((track) => track.clips.map(M.clipEnd))) / RATE;
+    // Four milliseconds of fade where two clips now meet, so the cut does not click.
+    const soften = (project, at) => project.tracks.filter((track) => tracks.has(track.id)).forEach((track) => track.clips.forEach((clip) => { const short = Math.min(192, clip.length >> 1); if (Math.abs(clip.start - at) < 3 && !clip.fadeIn) clip.fadeIn = short; if (Math.abs(M.clipEnd(clip) - at) < 3 && !clip.fadeOut) clip.fadeOut = short; }));
     const seconds = (value) => { const text = M.formatTime(value); return text.replace(/\.\d+$/, ''); };
 
     return {
@@ -61,12 +67,35 @@
         if (!first || first.asset !== last.asset || last.i - first.i !== to - from - 1) { app.message('Correct the words of one clip at a time.', 'info'); return; }
         app.edit('Correct the transcript', (project) => { const own = project.assets[first.asset].transcript; own.words = T.retype(own.words, first.i, last.i + 1, text, own.language); });
       },
-      cutWords(from, to) {
-        const data = transcript(); if (!data) return false; const inside = [...tracks]; const end = Math.max(...app.project.tracks.filter((track) => tracks.has(track.id)).flatMap((track) => track.clips.map(M.clipEnd)));
-        const span = T.span(data.words, from, to, end / RATE); if (!span) return false;
-        return Boolean(app.edit('Cut by text', (project) => M.removeRange(project, inside, span[0] * RATE, span[1] * RATE, true)));
+      cut(label, spans) {
+        const list = T.merge(spans); if (!list.length) return false;
+        return Boolean(app.edit(label, (project) => { let changed = 0; list.slice().reverse().forEach(([from, to]) => { changed += M.removeRange(project, inside(), from * RATE, to * RATE, true); }); let gone = 0; list.forEach(([from, to]) => { soften(project, Math.round((from - gone) * RATE)); gone += to - from; }); return changed; }));
       },
-      undo: () => app.run('undo'),
+      copy(from, to) {
+        const data = transcript(); const lifted = data && T.lift(data.words, from, to, end()); if (!lifted) return null;
+        const clips = M.copyRange(app.project, inside(), Math.round(lifted.span[0] * RATE), Math.round(lifted.span[1] * RATE)); return clips && { ...lifted, clips };
+      },
+      paste(clip, at, move) {
+        const data = transcript(); if (!data) return false;
+        return Boolean(app.edit(move ? 'Move by text' : 'Paste by text', (project) => {
+          let list = data.words; let index = at; let last = end(); const cutAt = clip.span[0];
+          if (move) { M.removeRange(project, inside(), clip.span[0] * RATE, clip.span[1] * RATE, true); list = T.removeTime(list.filter((_, i) => i < move[0] || i >= move[1]), clip.span[0], clip.span[1]); if (at >= move[1]) index -= move[1] - move[0]; last -= clip.span[1] - clip.span[0]; }
+          const time = Math.round(T.place(list, index, last) * RATE); const ids = M.paste(project, clip.clips, time, inside()[0], true);
+          soften(project, time); soften(project, time + clip.clips.length); if (move) soften(project, Math.round(cutAt * RATE) + (cutAt * RATE >= time ? clip.clips.length : 0));
+          return ids.length;
+        }));
+      },
+      duration: () => end(),
+      loudness(from, to) {
+        let sum = 0; let count = 0;
+        app.project.tracks.filter((track) => tracks.has(track.id)).forEach((track) => track.clips.forEach((clip) => {
+          const buffer = app.bank.buffer(clip.assetId); if (!buffer || clip.muted || clip.reverse) return; const a = Math.max(clip.start, from * RATE); const b = Math.min(M.clipEnd(clip), to * RATE); if (b <= a) return; const rate = M.clipRate(clip); const scale = buffer.sampleRate / RATE; const data = buffer.getChannelData(0);
+          for (let i = Math.floor((clip.offset + (a - clip.start) * rate) * scale), stop = Math.min(data.length, Math.floor((clip.offset + (b - clip.start) * rate) * scale)); i < stop; i += 4) { sum += data[i] ** 2; count++; }
+        }));
+        return count ? 10 * Math.log10(sum / count + 1e-12) : -120;
+      },
+      undo: () => app.run('undo'), redo: () => app.run('redo'), canUndo: () => app.history.past.length > 0, canRedo: () => app.history.future.length > 0,
+      drive: app.host.hasDrive, readyFor: (place) => app.host.readyFor(place), deliver: (...args) => app.host.deliver(...args),
       seek: (time) => app.seek(Math.round(time * RATE)), play() { if (!app.playing) app.run('play'); }, pause() { if (app.playing) app.run('play'); }, playing: () => Boolean(app.playing), time: () => app.position() / RATE,
       heard: (words) => words,
       video(captions, shape) { return root.StudioExport.run(app, { scope: 'all', format: 'mp4', sampleRate: '48000', bitDepth: '16', bitrate: '192', channels: '2', loudness: '0', master: true, shape, captions, name: name() }).catch((error) => { if (error.cancelled) app.message('Export cancelled.', 'info', 2500); else app.fail(error, 'Export failed.'); }); },

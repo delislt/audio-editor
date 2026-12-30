@@ -16,6 +16,8 @@
   function fromSegments(segments, offset = 0) {
     const words = [];
     segments.forEach((segment) => segment.forEach((word, i) => { const next = { t: word.text, a: round(word.start + offset), b: round(Math.max(word.start + 0.02, word.end) + offset) }; if (i === 0) next.n = 1; words.push(next); }));
+    // The first word may come without its space, which it needs if it is moved.
+    if (words.some((word) => /^\s/.test(word.t))) words.forEach((word) => { if (word.n && !/^\s/.test(word.t)) word.t = ` ${word.t}`; });
     if (words.length) words[0].n = 1;
     return words;
   }
@@ -97,9 +99,107 @@
   }
   const keepTime = (words, from, to) => removeTime(removeTime(words, to, Infinity), 0, from).map((word) => word);
 
+  // Several stretches of time at once: [[a, b], ...] in any order. Those that
+  // touch become one, so nothing is taken out twice.
+  function merge(spans) {
+    const out = [];
+    spans.filter((span) => span && span[1] > span[0]).map((span) => span.slice()).sort((x, y) => x[0] - y[0]).forEach((span) => { const last = out[out.length - 1]; if (last && span[0] <= last[1] + 0.005) last[1] = Math.max(last[1], span[1]); else out.push(span); });
+    return out;
+  }
+  const removeTimes = (words, spans) => merge(spans).reduceRight((list, [from, to]) => removeTime(list, from, to), words);
+
+  // ---------------- Moving and pasting ----------------
+  // Where something goes in before words[i]: in the silence next to it, never
+  // over a word.
+  function place(words, i, duration) {
+    const next = words[i]; const before = words[i - 1];
+    if (!next) return before ? round(Math.min(duration, before.b + 0.06)) : 0;
+    if (!before) return round(Math.max(0, next.a - 0.05));
+    const gap = next.a - before.b;
+    return round(gap <= 0 ? next.a : gap <= 0.3 ? before.b + gap / 2 : next.a - Math.min(0.08, gap / 4));
+  }
+  // The transcript after `seconds` of new audio went in at `at`, with its words.
+  function insertTime(words, at, seconds, added) {
+    const before = []; const after = [];
+    words.forEach((word) => { if ((word.a + word.b) / 2 < at) before.push({ ...word, b: round(Math.min(word.b, Math.max(at, word.a + 0.01))) }); else after.push({ ...word, a: round(Math.max(word.a, at) + seconds), b: round(Math.max(word.b, at + 0.01) + seconds) }); });
+    return [...before, ...added.map((word) => ({ ...word, a: round(word.a + at), b: round(word.b + at) })), ...after];
+  }
+  // words[from..to) as something to paste: its own times, and the stretch of
+  // audio they sit in.
+  function lift(words, from, to, duration) {
+    const stretch = span(words, from, to, duration); if (!stretch) return null;
+    return { span: stretch, words: words.slice(from, to).map((word) => ({ ...word, a: round(Math.max(0, word.a - stretch[0])), b: round(Math.min(stretch[1], word.b) - stretch[0]) })) };
+  }
+
+  // ---------------- Reading it as a document ----------------
+  // [from, to) pairs: sentences together until a pause, or until it is long.
+  function paragraphs(words) {
+    const out = [];
+    lines(words).forEach(([from, to]) => { const last = out[out.length - 1]; if (last && words[from].a - words[from - 1].b <= 1.2 && from - last[0] < 60) last[1] = to; else out.push([from, to]); });
+    return out;
+  }
+  const bare = (text) => text.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}'-]/gu, '');
+
+  // Every place where the text appears, as [from, to) pairs. Accents and
+  // punctuation do not matter.
+  function search(words, text) {
+    const fold = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}\s]/gu, '');
+    const wanted = fold(text).trim().replace(/\s+/g, ' '); if (!wanted) return [];
+    // One long text, and which word each letter came from.
+    let all = ''; const owner = [];
+    words.forEach((word, i) => { const own = fold(word.t).replace(/\s+/g, ' '); for (const letter of own) { if (letter === ' ' && (!all || all.endsWith(' '))) continue; all += letter; owner.push(i); } });
+    const found = [];
+    for (let at = all.indexOf(wanted); at >= 0; at = all.indexOf(wanted, at + wanted.length)) found.push([owner[at], owner[at + wanted.length - 1] + 1]);
+    return found;
+  }
+
+  // ---------------- Cleaning up speech ----------------
+  // Sounds of hesitation, which are never words, and words that are only
+  // sometimes empty. The second kind is shown, but the person has to pick it.
+  const SOUNDS = { pt: /^(?:h+[uãa]*m+|h+ã+|[aã]+h*n+|a+h{2,}|e+h+|[eé]{2,}h*|u+h+m*|u+m{2,}|h+m+|m{2,})$/, en: /^(?:u+h+|u+m+|e+r+m*|h+m+|m{2,}|a+h+|e+h+)$/, es: /^(?:e+h+|e{2,}|e+m+|h+m+|m{2,}|a+h+)$/, other: /^(?:u+h+m*|h+m+|m{2,}|e+h+m*|a+h{2,})$/ };
+  const EMPTY = {
+    pt: ['né', 'tipo', 'tipo assim', 'sabe', 'assim', 'então', 'aí', 'bom', 'é', 'ah', 'tá', 'quer dizer', 'digamos', 'digamos assim', 'vamos dizer', 'entendeu', 'enfim'],
+    en: ['like', 'you know', 'i mean', 'sort of', 'kind of', 'basically', 'actually', 'literally', 'so', 'well', 'right', 'okay'],
+    es: ['o sea', 'este', 'pues', 'bueno', 'digamos', 'sabes', 'en plan', 'entonces', 'tipo'],
+  };
+  function fillers(words, language) {
+    const sounds = SOUNDS[language] || SOUNDS.other; const phrases = (EMPTY[language] || []).map((text) => text.split(' ')).sort((x, y) => y.length - x.length);
+    const text = words.map((word) => bare(word.t)); const out = [];
+    for (let i = 0; i < words.length; i++) {
+      if (sounds.test(text[i])) { out.push({ kind: 'filler', from: i, to: i + 1, sure: true }); continue; }
+      const phrase = phrases.find((parts) => parts.every((part, k) => text[i + k] === part)); if (!phrase) continue;
+      // Set apart from the sentence, by a comma or a pause, on both sides.
+      const to = i + phrase.length; const before = words[i - 1]; const next = words[to]; const last = words[to - 1];
+      const open = !before || words[i].n || /[,.!?;:\u2026]$/.test(before.t.trim()) || words[i].a - before.b > 0.2; const close = !next || next.n || /[,.!?;:\u2026]$/.test(last.t.trim()) || next.a - last.b > 0.2;
+      if (open && close) { out.push({ kind: 'filler', from: i, to, sure: false }); i = to - 1; }
+    }
+    return out;
+  }
+
+  // The same words said twice in a row: the first time goes. Pairs people say on
+  // purpose are left for the person to pick.
+  const MEANT = /^(?:muito|não|sim|bem|quase|já|que|se|mais|logo|very|really|no|yes|had|that|so|bye|muy|más|\p{N}+)$/u;
+  function repeats(words) {
+    const text = words.map((word) => bare(word.t)); const out = [];
+    for (let i = 0; i < words.length;) {
+      let size = 0;
+      for (let n = Math.min(6, (words.length - i) >> 1); n > 0 && !size; n--) { let same = true; for (let k = 0; k < n && same; k++) same = Boolean(text[i + k]) && text[i + k] === text[i + n + k]; if (same && words[i + n].a - words[i + n - 1].b < 1.5 && !ends(words[i + n - 1])) size = n; }
+      if (size) { out.push({ kind: 'repeat', from: i, to: i + size, sure: size > 1 || !MEANT.test(text[i]) }); i += size; } else i++;
+    }
+    return out;
+  }
+
+  // Silences between words longer than `longest`; each one keeps `keep` seconds,
+  // half on each side.
+  function pauses(words, { longest = 1, keep = 0.4 } = {}) {
+    const out = [];
+    for (let i = 1; i < words.length; i++) { const from = words[i - 1].b; const to = words[i].a; if (to - from > longest) out.push({ kind: 'pause', at: i, gap: round(to - from), quiet: [from, to], span: [round(from + keep / 2), round(to - keep / 2)], sure: true }); }
+    return out;
+  }
+
   // ---------------- Captions ----------------
   // options: { words, letters, seconds }: the most a caption may hold.
-  const ends = (word) => /[.!?\u2026\u3002\uFF01\uFF1F]["'\u201D)]*$/.test(word.t);
+  function ends(word) { return /[.!?\u2026\u3002\uFF01\uFF1F]["'\u201D)]*$/.test(word.t); }
   function cues(words, options) {
     const { words: most, letters, seconds } = { words: 8, letters: 42, seconds: 5, ...options };
     const out = []; let current = [];
@@ -135,5 +235,5 @@
   // The word being said at `time`, or -1.
   function wordAt(words, time) { let low = 0; let high = words.length - 1; let found = -1; while (low <= high) { const middle = (low + high) >> 1; if (words[middle].a <= time) { found = middle; low = middle + 1; } else high = middle - 1; } return found >= 0 && time < words[found].b + 0.25 ? found : -1; }
 
-  return { fromSegments, clean, lines, textOf, retype, span, removeTime, keepTime, cues, stamp, wrap, toSrt, toVtt, toTxt, wordAt };
+  return { fromSegments, clean, lines, textOf, retype, span, removeTime, removeTimes, keepTime, merge, place, insertTime, lift, paragraphs, search, fillers, repeats, pauses, cues, stamp, wrap, toSrt, toVtt, toTxt, wordAt };
 });

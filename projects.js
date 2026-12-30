@@ -10,6 +10,9 @@
   const icon = (name) => { const holder = document.createElement('i'); holder.innerHTML = root.AudioEditorIcons.svg(name); return holder.firstChild; };
   const LINKS_KEY = 'audio-editor-drive-links';
   const GOOGLE = 'https://accounts.google.com/gsi/client';
+  const PICKER = 'https://apis.google.com/js/api.js';
+  // What Google's window offers: audio, video and project files.
+  const PICKED = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave', 'audio/flac', 'audio/x-flac', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/x-aac', 'audio/ogg', 'audio/opus', 'audio/webm', 'application/ogg', 'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/x-m4v', 'video/3gpp', 'video/3gpp2', 'video/mp2t', 'video/ogg', 'application/octet-stream'].join(',');
 
   function el(tag, props, ...children) {
     const [name, ...classes] = tag.split('.');
@@ -43,6 +46,8 @@
 
   let drive = null;
   let googleReady = null;
+  let pickerReady = null;
+  function theDrive() { if (!drive && Loader.driveId) drive = root.AudioEditorDrive.create({ clientId: Loader.driveId }); return drive; }
   function needGoogle() {
     if (!googleReady) {
       googleReady = new Promise((resolve, reject) => {
@@ -55,10 +60,58 @@
     return googleReady;
   }
 
+  function needPicker() {
+    if (!pickerReady) {
+      pickerReady = new Promise((resolve, reject) => {
+        const fail = () => { pickerReady = null; reject(new Error('Google could not be reached. Check your connection, or a blocker in this browser, and try again.')); };
+        const script = el('script', { src: PICKER });
+        script.onload = () => root.gapi.load('picker', { callback: resolve, onerror: fail });
+        script.onerror = () => { script.remove(); fail(); };
+        document.head.append(script);
+      });
+    }
+    return pickerReady;
+  }
+
+  // A small question before anything that needs Drive, because Google's window
+  // has to open from a click. Resolves to true once connected.
+  function ensure() {
+    if (theDrive().connected()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const status = el('p.pj-status', { role: 'status' });
+      const go = button('Connect Google Drive', async () => { status.textContent = ''; try { await drive.connect(); node.returnValue = 'ok'; node.close('ok'); } catch (error) { if (!error.cancelled) { status.textContent = error.message; status.dataset.kind = 'error'; } } }, { icon: 'cloud', main: true, disabled: true });
+      const node = el('dialog.app-dialog.pj-connect', { 'aria-labelledby': 'connectTitle' }, el('h2', { id: 'connectTitle', text: 'Connect Google Drive' }), el('p', { text: 'Google asks which account to use. This site only sees the files it creates in your Drive and the ones you choose.' }), status, el('div.pj-row', {}, go, button('Cancel', () => node.close(''))));
+      node.addEventListener('close', () => { node.remove(); resolve(node.returnValue === 'ok'); }, { once: true });
+      node.addEventListener('keydown', (event) => event.stopPropagation());
+      document.body.append(node); node.showModal();
+      needGoogle().then(() => { go.disabled = false; go.focus(); }, (error) => { status.textContent = error.message; status.dataset.kind = 'error'; });
+    });
+  }
+
+  // Google's own window to choose files. The site gets access to those only.
+  // No API key: the access of the person and the project number are enough.
+  // Resolves to [{ name, size, type, load(options) }], empty when cancelled.
+  async function pick({ multiple } = {}) {
+    if (!(await ensure())) return [];
+    await needPicker();
+    const { picker } = root.google; const translate = root.AudioEditorI18n;
+    const chosen = await new Promise((resolve) => {
+      const view = new picker.DocsView(picker.ViewId.DOCS).setIncludeFolders(true).setMimeTypes(PICKED).setMode(picker.DocsViewMode.LIST);
+      const builder = new picker.PickerBuilder().setAppId(Loader.driveId.split('-')[0]).setOAuthToken(drive.token).addView(view).setLocale(translate ? translate.language : 'en').setTitle(translate ? translate.t('Choose audio, video or a project') : '')
+        .setCallback((answer) => { if (answer.action === picker.Action.PICKED) resolve(answer.docs || []); else if (answer.action === picker.Action.CANCEL) resolve([]); });
+      if (multiple) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+      builder.build().setVisible(true);
+    });
+    return chosen.map((file) => ({ name: file.name, size: Number(file.sizeBytes) || 0, type: file.mimeType || '', load: (options) => drive.open(file.id, options) }));
+  }
+
+  // Any exported file, to the Drive of the person.
+  const send = (blob, name, options) => theDrive().save({ name, blob }, options);
+
   class Window {
     constructor(stage) {
       this.stage = stage; this.files = null; this.job = null; this.editing = ''; this.question = null; this.wanted = Boolean(Loader.driveId);
-      if (this.wanted && !drive) drive = root.AudioEditorDrive.create({ clientId: Loader.driveId });
+      theDrive();
       this.body = el('div.pj-body');
       this.status = el('p.pj-status', { role: 'status' });
       this.input = el('input', { type: 'file', accept: '.aepj', hidden: true, onchange: () => { const [file] = this.input.files; this.input.value = ''; if (file) this.openFile(file); } });
@@ -122,7 +175,7 @@
     }
 
     drivePart(busy) {
-      const about = el('p.pj-note', {}, el('span', { text: 'Optional. The files go straight to your own Drive, and this site only sees the ones it created there.' }), ' ', el('a', { href: new URL('privacy/', Loader.base).href, target: '_blank', rel: 'noopener', text: 'Privacy' }));
+      const about = el('p.pj-note', {}, el('span', { text: 'Optional. The files go straight to your own Drive, and this site only sees the ones it created there or that you choose.' }), ' ', el('a', { href: new URL('privacy/', Loader.base).href, target: '_blank', rel: 'noopener', text: 'Privacy' }));
       if (!drive.connected()) {
         return el('section.pj-part', {}, el('h3', { text: 'Google Drive' }), el('p', { text: 'Keep your projects in your own Google Drive and open them on another device.' }),
           this.googleError ? el('p.pj-status', { 'data-kind': 'error', text: this.googleError }) : null,
@@ -131,6 +184,7 @@
       const rows = !this.files ? [el('p', { text: 'Reading your projects...' })] : this.files.length ? [el('ul.pj-list', {}, this.files.map((file) => this.row(file, busy)))] : [el('p', { text: 'No projects in your Drive yet.' })];
       return el('section.pj-part', {}, el('h3', { text: 'Google Drive' }),
         el('p.pj-account', {}, el('span', { text: drive.account, translate: 'no' }), el('button.text-btn', { text: 'Disconnect', disabled: busy, onclick: () => { drive.disconnect(); this.files = null; this.say('Disconnected. Your projects are still in your Drive.'); this.draw(); } })),
+        el('div.pj-row', {}, button('Import audio or video', () => { this.node.close(); this.stage.importFromDrive(); }, { icon: 'cloud-download', disabled: busy })),
         ...rows, about);
     }
 
@@ -227,5 +281,5 @@
     }
   }
 
-  root.AudioEditorProjects = { open: (stage) => { if (!document.querySelector('dialog.projects')) return new Window(stage); return null; } };
+  root.AudioEditorProjects = { ensure, pick, send, open: (stage) => { if (!document.querySelector('dialog.projects')) return new Window(stage); return null; } };
 })(window);

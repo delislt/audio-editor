@@ -8,6 +8,7 @@ const I18n = require('../i18n.js');
 require('../locales/pt-BR.js');
 require('../locales/pt-BR.studio.js');
 require('../locales/pt-BR.lab.js');
+require('../locales/pt-BR.tour.js');
 const Models = require('../ai-models.js');
 
 const root = path.join(__dirname, '..');
@@ -15,12 +16,15 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 const decode = (text) => text.replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&middot;/g, '·').replace(/\s+/g, ' ').trim();
 
 // Written the same in both languages: names, units, keys and formats.
-const SAME = new Set(['English (US)', '@ar.fidelis', 'Google Drive', 'Shift', 'Audio Editor', 'v3.0', 'WAV', 'MP3', 'FLAC', 'M4A', 'M4A/AAC', 'MP4', 'RMS', 'Presets', 'Original', 'Normal', 'FX', 'Tags', 'Reverb', 'Mono', 'Fade In', 'Fade Out', 'Solo', 'Piano', 'Karaoke', 'Compressor', 'Experimental', 'Download', 'Instrumental', 'Slowed', 'Bitrate', 'Q', 'dB', 'Podcast', 'Nightcore', 'Slowcore', 'Lo-Fi', 'Vaporwave', 'Hyperpop', '8D', 'Tutorial', 'Vertical 9:16', '-14 LUFS (Spotify, YouTube)', '-16 LUFS (Apple Music, podcasts)']);
+const SAME = new Set(['Dolby Digital (AC-3)', 'Dolby Digital Plus (E-AC-3)', 'English (US)', '@ar.fidelis', 'Google Drive', 'Shift', 'Audio Editor', 'v3.0', 'WAV', 'MP3', 'FLAC', 'M4A', 'M4A/AAC', 'MP4', 'RMS', 'Presets', 'Original', 'Normal', 'FX', 'Tags', 'Reverb', 'Mono', 'Fade In', 'Fade Out', 'Solo', 'Piano', 'Karaoke', 'Compressor', 'Experimental', 'Download', 'Instrumental', 'Slowed', 'Bitrate', 'Q', 'dB', 'Podcast', 'Nightcore', 'Slowcore', 'Lo-Fi', 'Vaporwave', 'Hyperpop', '8D', 'Tutorial', 'Vertical 9:16', '-14 LUFS (Spotify, YouTube)', '-16 LUFS (Apple Music, podcasts)']);
 const NEUTRAL = /^(?:[^A-Za-z]*(?:dB|k?Hz|[KM]B|st|x|s|kbps|BPM|cents|%)?[^A-Za-z]*|J \/ L|Ctrl.*|\d+-bit|A# minor)$/;
+
+// Terms Brazilian producers use in English (Pitch, Pan, Mute...) are written out in the dictionary as they are.
+const WRITTEN = new Set(['', '.studio', '.lab', '.tour'].flatMap((pack) => [...read(`locales/pt-BR${pack}.js`).matchAll(/'((?:[^'\\]|\\.)*)': '/g)].map((match) => match[1].replace(/\\'/g, "'"))));
 
 function missing(texts) {
   I18n.useForTests('pt-BR');
-  return [...new Set(texts.map(decode))].filter((text) => text && !SAME.has(text) && !NEUTRAL.test(text) && I18n.t(text) === text);
+  return [...new Set(texts.map(decode))].filter((text) => text && !WRITTEN.has(text) && !SAME.has(text) && !NEUTRAL.test(text) && I18n.t(text) === text);
 }
 
 test('every text on both pages has a translation', () => {
@@ -34,7 +38,7 @@ test('every text on both pages has a translation', () => {
 });
 
 test('every message, label and error in the code has a translation', () => {
-  const files = ['script.js', 'settings.js', 'ai-tools.js', 'ai-lab.js', 'studio/lab.js', 'ai-worker.js', 'audio-editor-core.js', 'audio-engine.js', 'export-engine.js', 'loader.js', 'landing.js', 'encode-worker.js', 'tour.js', 'zip.js', 'project-file.js', 'drive.js', 'projects.js'];
+  const files = ['script.js', 'settings.js', 'ai-tools.js', 'ai-lab.js', 'studio/lab.js', 'ai-worker.js', 'audio-editor-core.js', 'audio-engine.js', 'export-engine.js', 'loader.js', 'landing.js', 'encode-worker.js', 'tour.js', 'zip.js', 'project-file.js', 'drive.js', 'projects.js', 'ai-text.js', 'media-import.js', 'tour-modules.js'];
   const calls = /(?:showMessage|setProcessing|setProgress|performEdit|performHeavyEdit|setSaveStatus|report|morphText|host\.message|host\.edit|currentSnapshot|friendlyError|withTimeout|row|new Error)\(|(?:textContent|innerHTML|title|text|confirm|cancel|label|description|name|message|detail)(?: =|:) |setAttribute\('aria-label',|\? |: |\|\| |return /;
   const ignore = /^(?:[a-z]|[A-Z]{2,}\b|Unknown library|IndexedDB|The (?:saved project is open|project could not)|A part of the saved|There is not enough space on this device\.$|Stopped\.|AI tools|Settings$|Effects$|Preset link|Escape|Enter$|Home$|End$|Arrow|Space$|Delete$|Backspace|Tab$|Audio Editor$|Fast$|Escape$|Okie Dokie|On now\$|Running on the (?:graphics card|processor)$|Shared preset$|Bearer )/;
   const found = [];
@@ -75,9 +79,9 @@ test('patterns keep numbers and names, and translate the parts they know', () =>
   I18n.useForTests('pt-BR');
   assert.equal(I18n.t('song (1).mp3 is ready.'), 'song (1).mp3 está pronto.');
   assert.equal(I18n.t('Reverse applied.'), 'Edição aplicada: Inverter.');
-  assert.equal(I18n.t('Export failed: There is no audio to export.'), 'A exportação falhou: Não há áudio para exportar.');
-  assert.equal(I18n.t('Splitting the song, about 3 minutes left. No graphics acceleration here, so this is slow.'), 'Separando a música, faltam cerca de 3 minutos. Sem aceleração por placa de vídeo, é mais lento.');
-  assert.equal(I18n.t('mix.mp3 exported successfully. Loudness -14 LUFS (was -9.8).'), 'mix.mp3 foi exportado. Volume em -14 LUFS (era -9.8).');
+  assert.equal(I18n.t('Export failed: There is no audio to export.'), 'Não foi possível exportar: Não há áudio para exportar.');
+  assert.equal(I18n.t('Splitting the song, about 3 minutes left. No graphics acceleration here, so this is slow.'), 'Separando a música, faltam cerca de 3 minutos. Sem placa de vídeo, demora mais.');
+  assert.equal(I18n.t('mix.mp3 exported successfully. Loudness -14 LUFS (was -9.8).'), 'mix.mp3 foi exportado. Loudness em -14 LUFS (antes: -9.8).');
   assert.equal(I18n.t(', edited with the studio\'s presets'), ', editada com os presets do estúdio');
   assert.equal(I18n.t('  Undo '), '  Desfazer ');
   assert.equal(I18n.t('-12.3 dB'), '-12.3 dB');
@@ -114,4 +118,10 @@ test('placeholders match on both sides of every translation', () => {
   entries.forEach(([, key, value]) => assert.equal(slots(key), slots(value), key));
   const keys = entries.map((entry) => entry[1]);
   assert.deepEqual(keys.filter((key, index) => keys.indexOf(key) !== index), [], 'repeated keys');
+});
+
+test('the Portuguese keeps one word for each thing', () => {
+  const values = ['', '.studio', '.lab', '.tour'].flatMap((pack) => [...read(`locales/pt-BR${pack}.js`).matchAll(/'(?:[^'\\]|\\.)*': '((?:[^'\\]|\\.)*)'/g)].map((match) => match[1]));
+  const avoid = /aparelho|linha do tempo|limitador|não deu para|tente de novo|estourando|Modo (?:simples|estúdio|desempenho)|\bganho\b/i;
+  assert.deepEqual(values.filter((text) => avoid.test(text.replace(/Modo (?:Simples|Estúdio|Desempenho)/g, ''))), []);
 });

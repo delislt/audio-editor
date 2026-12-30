@@ -223,7 +223,7 @@
   // ------------------------------------------------------------------
 
   const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-21', SCRIPT_URL).href : '';
+  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-22', SCRIPT_URL).href : '';
 
   function cancelledError() { return Object.assign(new Error('Export cancelled.'), { cancelled: true }); }
 

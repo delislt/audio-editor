@@ -25,7 +25,7 @@
 
   // Everything only Studio Mode needs, in the order it depends on. Simple Mode
   // never downloads any of it.
-  const STUDIO_VERSION = '20261230-31';
+  const STUDIO_VERSION = '20261230-32';
   const STUDIO = ['icons', 'model', 'dsp', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'lab', 'studio'];
   let studio = null;
   function needStudio() {
@@ -45,8 +45,8 @@
     return studio;
   }
   // The AI tools that open in a window of their own, in both environments.
-  const LAB_VERSION = '2';
-  const LAB = ['ai-transcript', 'ai-midi', 'ai-lab'];
+  const LAB_VERSION = '3';
+  const LAB = ['ai-transcript', 'ai-midi', 'ai-lab', 'ai-text'];
   let lab = null;
   function needLab() {
     if (!lab) {
@@ -60,7 +60,7 @@
     return lab;
   }
   // The Projects window: project files and Google Drive.
-  const PROJECTS_VERSION = '1';
+  const PROJECTS_VERSION = '2';
   const PROJECTS = ['project-file', 'drive', 'projects'];
   let projects = null;
   function needProjects() {
@@ -72,6 +72,20 @@
       projects.catch(() => { projects = null; });
     }
     return projects;
+  }
+  // The complete tutorials, with their words.
+  const TOUR = 'tour-modules.js?v=1';
+  let tour = null;
+  function needTour() {
+    if (!tour) { tour = Promise.all([root.AudioEditorI18n ? root.AudioEditorI18n.pack('tour') : null, inject(local(TOUR))]).then(() => root.AudioEditorTourModules); tour.catch(() => { tour = null; }); }
+    return tour;
+  }
+  // Taking the sound out of a video.
+  const VIDEO = 'media-import.js?v=1';
+  let video = null;
+  function needVideo() {
+    if (!video) { video = Promise.all([need('mediabunny'), inject(local(VIDEO))]).then(() => root.AudioEditorMedia); video.catch(() => { video = null; }); }
+    return video;
   }
   const loaded = new Set();
 
@@ -100,10 +114,10 @@
 
   // For an installed app: what loads on demand or inside workers. A test keeps
   // these versions equal to the ones in use.
-  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=6', 'studio/dsp-worker.js?v=20261230-31', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=16', 'locales/pt-BR.studio.js?v=6'];
-  const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|^resample|\.lab\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
-  const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), local(ZIP), `${local('projects.css')}?v=${PROJECTS_VERSION}`, ...PROJECTS.map((name) => `${local(`${name}.js`)}?v=${PROJECTS_VERSION}`), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
+  const INSIDE = ['encode-worker.js?v=20261230-22', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=7', 'locales/pt-BR.tour.js?v=7', 'studio/dsp-worker.js?v=20261230-32', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=17', 'locales/pt-BR.studio.js?v=7'];
+  const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|^resample|\.lab\.|\.tour\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
+  const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), local(ZIP), local(TOUR), local(VIDEO), `${local('projects.css')}?v=${PROJECTS_VERSION}`, ...PROJECTS.map((name) => `${local(`${name}.js`)}?v=${PROJECTS_VERSION}`), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
 
-  root.AudioEditorLoader = { need, needStudio, needLab, needProjects, driveId: GOOGLE_CLIENT_ID, base: local('./'), offlineFiles, workerFiles, urls: (name) => LIBRARIES[name].urls.slice() };
+  root.AudioEditorLoader = { need, needStudio, needLab, needProjects, needTour, needVideo, driveId: GOOGLE_CLIENT_ID, base: local('./'), offlineFiles, workerFiles, urls: (name) => LIBRARIES[name].urls.slice() };
   if (typeof module === 'object' && module.exports) module.exports = root.AudioEditorLoader;
 })(typeof window !== 'undefined' ? window : globalThis);
