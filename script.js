@@ -754,9 +754,11 @@
   }
 
   function tintPlayButton(color) {
-    if (!window.LiquidGlass || !/^#[0-9a-f]{6}$/i.test(String(color || ''))) return;
+    if (!/^#[0-9a-f]{6}$/i.test(String(color || ''))) return;
     ['playBtn', 'downloadBtn'].forEach((id) => {
-      try { window.LiquidGlass.apply($(id), { tint: color }); } catch (error) {}
+      $(id).dataset.glassTint = color;
+      $(id).style.setProperty('--lg-tint', color);
+      if (!Device.lite && window.LiquidGlass) { try { window.LiquidGlass.apply($(id), { tint: color }); } catch (error) {} }
     });
   }
 

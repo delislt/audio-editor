@@ -55,7 +55,7 @@ Both environments share the import and export formats, presets, AI models, theme
 - An animated lava-lamp background in the active preset's colours (static when Reduce Motion is on).
 - Clean bass (experimental, off by default): an AudioWorklet lookahead limiter (`limiter-worklet.js`) replaces the standard limiter and adds headroom when EQ boosts are high. It applies to playback and export, is remembered per browser, and falls back to the standard limiter where AudioWorklet is unavailable.
 - Real WAV 16/24-bit, MP3, FLAC and M4A/AAC output with sample-rate, channel, bitrate and filename settings.
-- Performance Mode: automatic on phones and weak computers, or set by hand in Settings. Simpler visuals, fewer screen updates and smaller memory budgets; exported audio is not affected.
+- Performance Mode: automatic on phones and weak computers, or set by hand in Settings. Solid colours instead of Liquid Glass, simpler visuals, fewer screen updates and smaller memory budgets; exported audio is not affected.
 - The open project (original file, edits, settings, metadata) is saved in IndexedDB and offered again after a reload or a crash.
 - Exports are encoded in a Web Worker with real progress and a Cancel button.
 - Device detection from processor threads, memory and the graphics card name, with a Device power setting to correct it. It decides which AI models are recommended.

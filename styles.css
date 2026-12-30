@@ -3781,10 +3781,16 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
     radial-gradient(70% 40% at 20% 100%, color-mix(in srgb, var(--vibe-primary) 24%, transparent), transparent 72%);
 }
 .perf-lite .edge-glow { display: none; }
-.perf-lite .lg-ready > .lg-layers > .lg-fill { background: var(--raised); }
-.perf-lite .lg-ready[data-lg-tinted] > .lg-layers > .lg-fill { background: var(--lg-tint); }
-.perf-lite .workspace-nav.glass > .lg-layers > .lg-fill, .perf-lite .processing-overlay.glass > .lg-layers > .lg-fill, .perf-lite .preset-toast.glass > .lg-layers > .lg-fill { background: var(--bg); }
-.perf-lite .lg-slider-knob.lg-ready > .lg-layers > .lg-fill, .perf-lite .lg-switch-knob.lg-ready > .lg-layers > .lg-fill { background: #fff; }
+/* Solid colours in place of the glass, which device.js takes away. */
+.perf-lite .glass { background: color-mix(in srgb, var(--text) 11%, var(--raised)) !important; box-shadow: none !important; }
+.perf-lite button.glass:hover:not(:disabled), .perf-lite .upload-section:hover .upload-btn { background: color-mix(in srgb, var(--text) 19%, var(--raised)) !important; }
+.perf-lite button.glass:active:not(:disabled) { background: color-mix(in srgb, var(--text) 26%, var(--raised)) !important; }
+.perf-lite button.glass:disabled { opacity: 1; background: var(--raised) !important; color: color-mix(in srgb, var(--text) 38%, var(--raised)); cursor: not-allowed; }
+.perf-lite .glass[data-glass-tint] { background: color-mix(in srgb, var(--lg-tint, #8b5cf6) 80%, #15111f) !important; color: #fff; }
+.perf-lite button.glass[data-glass-tint]:hover:not(:disabled) { background: color-mix(in srgb, var(--lg-tint, #8b5cf6) 66%, #15111f) !important; }
+.perf-lite button.glass[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--vibe-primary) !important; }
+.perf-lite :is(.workspace-nav, .processing-overlay, .preset-toast, .st-transport-main).glass { background: var(--raised) !important; box-shadow: 0 0 0 1px var(--control-border) !important; }
+.perf-lite :is(.lg-slider-knob, .lg-switch-knob) { scale: 1 !important; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .16); }
 .perf-lite .upload-icon-wrap::before { animation: none; }
 
 /* The saved language is loading: show the page once, already translated. */

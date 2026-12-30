@@ -141,16 +141,37 @@
     },
   };
 
+  // Liquid Glass is for the full look only. In Performance Mode nothing keeps a
+  // glass layer: styles.css paints the same elements in solid colours, and only
+  // the library's plain slider and switch behaviour stays.
+  let started = false;
+  let watcher = null;
+  const each = (scope, selector, run) => { if (scope.matches && scope.matches(selector)) run(scope); if (scope.querySelectorAll) scope.querySelectorAll(selector).forEach(run); };
+  function flatten(scope) {
+    const { components, destroy } = root.LiquidGlass;
+    each(scope, '.lg-slider', components.slider);
+    each(scope, '.lg-switch', components.switch);
+    each(scope, '.lg-ready', destroy);
+  }
+  function glass(lite) {
+    if (!root.LiquidGlass) return;
+    if (watcher) { watcher.disconnect(); watcher = null; }
+    if (!lite) {
+      root.LiquidGlass.init({ mode: 'auto' });
+      root.document.querySelectorAll('.lg-slider-knob:not(.lg-ready), .lg-switch-knob:not(.lg-ready)').forEach((knob) => root.LiquidGlass.apply(knob, { variant: 'clear', refraction: 3, magnify: 1.15 }));
+      return;
+    }
+    flatten(root.document);
+    watcher = new root.MutationObserver((changes) => changes.forEach(({ addedNodes }) => addedNodes.forEach((node) => { if (node.nodeType === 1 && node.isConnected) flatten(node); })));
+    watcher.observe(root.document.body, { childList: true, subtree: true });
+  }
+
   function apply() {
     const lite = api.lite;
     const html = root.document && root.document.documentElement;
     if (html) {
       html.classList.toggle('perf-lite', lite);
-      // Glass becomes a flat surface: no live blur or refraction to repaint.
-      if (root.LiquidGlass) {
-        root.LiquidGlass.defaults.mode = lite ? 'fallback' : 'auto';
-        root.document.querySelectorAll('.lg-ready').forEach((node) => { const glass = root.LiquidGlass.get(node); if (glass) glass.update({ mode: lite ? 'fallback' : 'auto' }); });
-      }
+      if (started) glass(lite);
     }
     listeners.forEach((listener) => listener(lite));
   }
@@ -160,8 +181,8 @@
     apply();
     // Someone who works in the studio should not see the other editor first.
     try { if (localStorage.getItem('audio-editor-environment') === 'studio' && !/[#&](?:use|preset|mode=simple)/.test(root.location.hash)) root.document.documentElement.classList.add('studio-wait'); } catch (error) {}
-    // The glass starts here, once its script is in, with the right mode.
-    root.document.addEventListener('DOMContentLoaded', () => { if (root.LiquidGlass) root.LiquidGlass.init({ mode: api.lite ? 'fallback' : 'auto' }); });
+    // The glass starts here, once its script is in, and only when it is used.
+    root.document.addEventListener('DOMContentLoaded', () => { started = true; glass(api.lite); });
   }
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

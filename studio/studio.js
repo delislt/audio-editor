@@ -127,7 +127,7 @@
     // ------------------------------------------------------------------
     async enter() {
       this.active = true; this.node.hidden = false; document.body.classList.add('studio-mode');
-      if (root.LiquidGlass) { try { this.node.querySelectorAll('.glass:not(.lg-ready)').forEach((node) => root.LiquidGlass.apply(node, { mode: this.lite ? 'fallback' : 'auto' })); } catch (error) {} }
+      if (root.LiquidGlass && !this.lite) { try { this.node.querySelectorAll('.glass:not(.lg-ready)').forEach((node) => root.LiquidGlass.apply(node, { mode: 'auto' })); } catch (error) {} }
       this.loop(); this.fillEmpty(); this.refresh(); this.timeline.fit();
       await this.loadRecent();
       // Reloading the page goes on where it stopped, unless heavy work is what
