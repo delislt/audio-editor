@@ -181,7 +181,7 @@ Do not repeat these without new evidence.
 - WebGPU was not tested with the real files of Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. The first three ran on the processor.
 - Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
 - Nobody has judged by ear the echo removal and the rebuilt highs.
-- `GOOGLE_CLIENT_ID` is still empty, so Google Drive is off on the live site. It was only tested against a simulated Google, never with a real account.
+- Google Drive was only tested against a simulated Google, never with a real account.
 - Simple Mode keeps one autosaved project. Its edited audio goes uncompressed into the project file (about 20 MB per stereo minute at 44.1 kHz), and the parts split by the AI and the undo history stay out.
 - Drive saving is manual; nothing is sent in the background.
 - Shift does not cover the points of the EQ graph and of automation.

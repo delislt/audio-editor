@@ -17,7 +17,7 @@
   // public by design: Google only accepts it from the addresses registered for
   // it. While it is empty, nothing about Drive shows up. Never put a client
   // secret here.
-  const GOOGLE_CLIENT_ID = '';
+  const GOOGLE_CLIENT_ID = '811167110467-skftnrcc5vd539octkn2fba1j045844i.apps.googleusercontent.com';
 
   // The .aepj writer and reader, shared by both environments.
   const ZIP = 'zip.js?v=1';
