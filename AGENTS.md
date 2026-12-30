@@ -14,7 +14,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 
 ## Repository map
 
-- `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are eight bars of "Okie Dokie" by Scandinavianz (credited in the footer; keep the credit) rendered through the export graph with factory presets.
+- `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are eight bars of "Okie Dokie" by Scandinavianz (credited in the footer; keep the credit) rendered through the export graph with factory presets. The page says the editor is free, open source, local and has AI: only list AI tools that exist. The creator's credit (@ar.fidelis) stays here, at the end of the dashboard and in Settings.
 - `ai-tools.js`: AI panel (song splitting, voice noise removal), part mixer and its pure helpers. It only touches the editor through the host object made by `createAiTools()` in `script.js`.
 - `ai-models.js`: every AI model offered, with its files, needs, limits and the rules for recommending or warning. Only real published models that were run in the editor belong here. Files are pinned to a revision with their SHA-256.
 - `ai-worker.js`: downloads, checks, caches (Cache API) and runs the models off the page, with WebGPU or WebAssembly. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.

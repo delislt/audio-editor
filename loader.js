@@ -15,7 +15,7 @@
 
   // Everything only Studio Mode needs, in the order it depends on. Simple Mode
   // never downloads any of it.
-  const STUDIO_VERSION = '20261230-29';
+  const STUDIO_VERSION = '20261230-30';
   const STUDIO = ['icons', 'model', 'dsp', 'zip', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'lab', 'studio'];
   let studio = null;
   function needStudio() {
@@ -76,7 +76,7 @@
 
   // For an installed app: what loads on demand or inside workers. A test keeps
   // these versions equal to the ones in use.
-  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=4', 'studio/dsp-worker.js?v=20261230-29', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=12', 'locales/pt-BR.studio.js?v=4'];
+  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=5', 'studio/dsp-worker.js?v=20261230-30', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=13', 'locales/pt-BR.studio.js?v=5'];
   const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|^resample|\.lab\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
   const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
 

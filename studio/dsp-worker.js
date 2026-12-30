@@ -2,7 +2,7 @@
 
 // Work that would freeze the page: pitch and time changes, resampling for
 // export, silence search, tempo and key. One job at a time, in order.
-importScripts('../audio-editor-core.js?v=20261230-2', 'dsp.js?v=20261230-29');
+importScripts('../audio-editor-core.js?v=20261230-2', 'dsp.js?v=20261230-30');
 
 const { StudioDsp: Dsp, AudioEditorCore: Core } = self;
 const buffers = (channels) => channels.map((channel) => channel.buffer);

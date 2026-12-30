@@ -3861,3 +3861,8 @@ html:not(.perf-lite) .tour-ring, html:not(.perf-lite) .tour-balloon { animation:
   .upload-section.has-file .upload-btn { width: auto; margin: 0; }
   .upload-section.has-file ~ .record-row .text-btn { display: none; }
 }
+
+/* Credits */
+.app-credit { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; padding: 22px 12px 6px; color: var(--text-muted); font-size: .86rem; text-align: center; }
+.app-credit a, .about-links a { color: var(--text); font-weight: 600; text-underline-offset: 3px; }
+.setting .about-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }

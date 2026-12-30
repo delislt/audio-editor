@@ -117,7 +117,7 @@
     // What the timeline shows before there is any audio.
     fillEmpty() {
       const song = this.host.simpleSong(); const { empty } = this.timeline;
-      empty.replaceChildren(icon('audio-waveform'), el('h2', { text: 'Drop your audio here' }), el('p', { text: 'Several files at once, on as many tracks as you need. Your audio never leaves this device.' }),
+      empty.replaceChildren(icon('audio-waveform'), el('h2', { text: 'Drop your audio here' }), el('p', { text: 'Several files at once, on as many tracks as you need. Free, open source and 100% local, AI included.' }),
         el('div.st-row', {}, el('button.st-primary', { text: 'Choose audio', onclick: () => this.run('import') }), song ? Ui.button(`Bring ${song.name} from Simple Mode`, () => this.bringSong()) : null, Ui.button('Try it with a demo', () => this.demo()), Ui.button('Record', () => this.run('record'), { icon: 'mic' })),
         !this.project.tracks.length && !Object.keys(this.project.assets).length && this.recent.filter((item) => item.id !== this.project.id && item.clips).length ? el('div.st-recent', {}, el('h3', { text: 'Continue a project' }), this.recent.filter((item) => item.id !== this.project.id && item.clips).slice(0, 4).map((item) => el('button', { onclick: () => this.openProject(item.id) }, el('strong', { text: item.name, translate: 'no' }), el('small', { text: `${new Date(item.savedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, translate: 'no' })))) : '');
     }
