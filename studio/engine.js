@@ -243,7 +243,7 @@
       // Half a sample short: a length that lands a hair after its last sample
       // plays one more, on top of the next clip, and a cut would click.
       source.start(when, sound.offset + into / RATE * sound.rate, Math.max(0.5, to - from - 0.5) / RATE * sound.rate);
-      const voice = { clip, trackId: track.id, source, level, shape, shift, semitones: assets.semitones(clip), base: shift ? assets.semitones(clip) - sound.missing : 0, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
+      const voice = { clip, trackId: track.id, source, level, shape, shift, semitones: assets.semitones(clip), base: shift ? assets.semitones(clip) - sound.missing : 0, made: shift ? sound.stretch : clip.stretch, pace: shift ? sound.stretch / clip.stretch : 1, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
       this.voices.add(voice);
       return voice;
     }
@@ -512,7 +512,7 @@
     tune(id) {
       const find = () => { const found = M.find(this.project, id); return found && found.clip; };
       const clip = find(); if (!clip) return;
-      const recipe = this.assets.recipe(clip); const key = recipe ? recipe.key : ''; const old = this.tunes.get(id);
+      const recipe = this.assets.recipe(clip); const key = `${recipe ? recipe.key : ''}|${clip.speed}`; const old = this.tunes.get(id);
       if (old && old.key === key) return;
       if (old) clearTimeout(old.timer);
       const job = { key }; this.tunes.set(id, job);
@@ -526,10 +526,40 @@
     // Starts clips again from where they are.
     restart(ids, onlyShifted) {
       if (!this.playing || !this.mix) return;
-      if (onlyShifted && ![...this.mix.voices].some((voice) => ids.has(voice.clip.id) && voice.shift && !voice.stopped)) { this.tick(); return; }
+      if (onlyShifted && ![...this.mix.voices].some((voice) => ids.has(voice.clip.id) && (voice.shift || voice.loose) && !voice.stopped)) { this.tick(); return; }
       this.mix.silence(null, ids);
       this.segments.forEach((segment) => ids.forEach((id) => segment.played.delete(id)));
       this.tick();
+    }
+
+    // The speed or the stretch of clips that are sounding: the source changes
+    // pace where it is, and the shifter holds the pitch. Starting again at every
+    // step of the slider would leave only silence. `tune` puts the clip back in
+    // its exact place when the slider rests. False when that is not enough.
+    glide(track, frame) {
+      const [frozen, before] = JSON.parse(this.scores[track.id] || '[null,[]]'); const [still, after] = JSON.parse(Mix.score(track));
+      if (JSON.stringify(frozen) !== JSON.stringify(still) || before.length !== after.length) return false;
+      // Length, fades, speed and stretch.
+      const rest = (list) => JSON.stringify(list.map((value, i) => ([4, 5, 6, 9, 10].includes(i) ? 0 : value)));
+      const moved = [];
+      for (let i = 0; i < after.length; i++) {
+        if (JSON.stringify(before[i]) === JSON.stringify(after[i])) continue;
+        if (rest(before[i]) !== rest(after[i]) || (before[i][9] === after[i][9] && before[i][10] === after[i][10])) return false;
+        const clip = track.clips[i]; const voice = [...this.mix.voices].find((item) => item.clip.id === clip.id && !item.stopped && item.from <= this.ctx.currentTime);
+        if (!voice || frame < clip.start || frame >= M.clipEnd(clip) || (!voice.shift && before[i][10] !== after[i][10])) return false;
+        moved.push([voice, clip]);
+      }
+      const now = this.ctx.currentTime;
+      moved.forEach(([voice, clip]) => {
+        const pace = voice.shift ? voice.made / clip.stretch : 1;
+        // A shifted voice keeps the pitch of the stretch; speed moves it, as a tape does.
+        if (voice.shift) { voice.base += 12 * Math.log2(pace / voice.pace); voice.pace = pace; voice.shift.set({ semitones: this.assets.semitones(clip) - voice.base }); }
+        voice.source.playbackRate.setTargetAtTime(clip.speed * pace, now, 0.01);
+        voice.shape.gain.cancelScheduledValues(now); voice.shape.gain.setTargetAtTime(1, now, 0.01);
+        voice.clip = clip; voice.loose = true; voice.semitones = this.assets.semitones(clip); voice.until = now + clip.length / RATE;
+        this.tune(clip.id);
+      });
+      return true;
     }
 
     // Called after every edit. Only what changed is touched.
@@ -556,8 +586,9 @@
         this.tune(voice.clip.id);
       });
       if (again.size) { this.mix.silence(null, again); this.segments.forEach((segment) => again.forEach((id) => segment.played.delete(id))); }
-      const changed = project.tracks.filter((track) => this.scores[track.id] !== Mix.score(track));
-      changed.forEach((track) => { this.scores[track.id] = Mix.score(track); });
+      const frame = this.frameAt(now);
+      const changed = project.tracks.filter((track) => this.scores[track.id] !== Mix.score(track) && !this.glide(track, frame));
+      project.tracks.forEach((track) => { this.scores[track.id] = Mix.score(track); });
       if (changed.length) {
         this.mix.silence(changed.map((track) => track.id));
         const ids = new Set(changed.flatMap((track) => this.mix.clipsOf(track).map((clip) => clip.id)));

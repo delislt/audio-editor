@@ -44,6 +44,15 @@ test('a clip that is still being worked out sounds through the nearest version',
   assert.equal(bank.nearly(clip).missing, -2);
 });
 
+test('a stretched clip sounds at once: the file at the new pace, with its pitch put back', async () => {
+  const { bank, clip, jobs } = studio();
+  M.setTiming(clip, { stretch: 2 });
+  const live = bank.nearly(clip); assert.equal(live.rate, 0.5); assert.equal(live.missing, 12, 'half the pace is an octave down');
+  M.setTiming(clip, { speed: 2 }); assert.equal(bank.nearly(clip).rate, 1); assert.equal(bank.nearly(clip).missing, 12, 'speed moves the pitch on purpose');
+  M.setTiming(clip, { speed: 1 }); clip.reverse = true; const done = bank.tune(clip); await rest(); jobs[0].finish(); await done;
+  M.setTiming(clip, { stretch: 1 }); assert.equal(bank.nearly(clip).rate, 2); assert.equal(bank.nearly(clip).missing, -12);
+});
+
 test('an export never waits for work that playback may drop', async () => {
   const { bank, clip, jobs } = studio();
   clip.pitch = 2; bank.tune(clip).catch(() => {}); await rest();

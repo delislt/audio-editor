@@ -1062,6 +1062,34 @@
     }
   }
 
+  // A file with presets and, from the studio, effect chains, to keep or to take
+  // to another device. What comes in is cleaned like a shared link.
+  function serializePresetFile(presets, chains) {
+    return JSON.stringify({ app: 'audio-editor-presets', version: PRESET_SCHEMA_VERSION, presets: (presets || []).map(({ name, effects }) => ({ name, effects: sanitizeEffectValues(effects) })), chains: chains || [] }, null, 2);
+  }
+  // Returns { presets, chains }, or null when it is not one of these files.
+  function parsePresetFile(text) {
+    let data; try { data = JSON.parse(text); } catch (error) { return null; }
+    if (!data || data.app !== 'audio-editor-presets' || data.version !== PRESET_SCHEMA_VERSION) return null;
+    const label = (value) => String(typeof value === 'string' ? value : '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 48);
+    const list = (value) => (Array.isArray(value) ? value : []).filter((item) => item && typeof item === 'object' && label(item.name)).slice(0, 500);
+    const fxOf = (value) => (Array.isArray(value) ? value : []).filter((fx) => fx && /^[a-z]{1,24}$/i.test(fx.type) && fx.params && typeof fx.params === 'object').slice(0, 32).map((fx) => ({ type: fx.type, enabled: fx.enabled !== false, params: fx.params }));
+    return {
+      presets: list(data.presets).filter((item) => item.effects && typeof item.effects === 'object').map((item) => createPresetRecord(label(item.name), sanitizeEffectValues(item.effects))),
+      chains: list(data.chains).map((item) => ({ name: label(item.name), fx: fxOf(item.fx) })).filter((item) => item.fx.length),
+    };
+  }
+  // Adds to a list without repeating what is there and without two equal names.
+  function mergeNamed(own, added, content) {
+    const all = own.slice(); let count = 0;
+    added.forEach((item) => {
+      if (all.some((other) => other.name === item.name && JSON.stringify(content(other)) === JSON.stringify(content(item)))) return;
+      let { name } = item; for (let n = 2; all.some((other) => other.name === name); n++) { const end = ` (${n})`; name = item.name.slice(0, 48 - end.length) + end; }
+      all.push({ ...item, name }); count += 1;
+    });
+    return { all, count };
+  }
+
   // ------------------------------------------------------------------
   // Metadata tags (title, artist, album, cover…) for exported files
   // ------------------------------------------------------------------
@@ -1260,6 +1288,9 @@
     sanitizeBaseName,
     selectionToFrames,
     serializePresetCollection,
+    serializePresetFile,
+    parsePresetFile,
+    mergeNamed,
     timeToX,
     trimBuffer,
     validateExportSettings,

@@ -788,6 +788,27 @@
     try { localStorage.setItem(PRESET_STORAGE_KEY, Core.serializePresetCollection(state.userPresets)); } catch (error) { showMessage('The preset could not be saved in this browser.', 'error'); }
   }
 
+  // Presets as a file. The effect chains saved in the studio go along.
+  const CHAIN_STORAGE_KEY = 'audio-editor-effect-chains';
+  function savedChains() { try { const list = JSON.parse(localStorage.getItem(CHAIN_STORAGE_KEY)); return Array.isArray(list) ? list : []; } catch (error) { return []; } }
+  function exportPresets(only) {
+    const chains = only ? [] : savedChains(); const presets = only ? [only] : state.userPresets;
+    if (!presets.length && !chains.length) { tell('Save a preset first.', 'info'); return; }
+    triggerDownload(new Blob([Core.serializePresetFile(presets, chains)], { type: 'application/json' }), `${only ? Core.sanitizeBaseName(only.name) : 'audio-editor'}-presets.json`);
+  }
+  async function readPresetFile(file) {
+    const found = file && file.size < 5e6 ? Core.parsePresetFile(await file.text()) : null;
+    if (!found || !(found.presets.length || found.chains.length)) { tell('This file has no Audio Editor presets.'); return; }
+    const presets = Core.mergeNamed(state.userPresets, found.presets, (item) => Core.sanitizeEffectValues(item.effects)); const chains = Core.mergeNamed(savedChains(), found.chains, (item) => item.fx);
+    try { localStorage.setItem(PRESET_STORAGE_KEY, Core.serializePresetCollection(presets.all)); if (chains.count) localStorage.setItem(CHAIN_STORAGE_KEY, JSON.stringify(chains.all)); } catch (error) { tell('The presets could not be saved in this browser.'); return; }
+    state.userPresets = presets.all; renderUserPresets(); Icons.createIcons(); if (studioApp()) studioApp().refresh();
+    const total = presets.count + chains.count; tell(!total ? 'You already have these presets.' : total === 1 ? '1 preset imported.' : `${total} presets imported.`, total ? 'success' : 'info');
+  }
+  function importPresets() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,application/json';
+    input.addEventListener('change', () => { if (input.files[0]) readPresetFile(input.files[0]); }); input.click();
+  }
+
   function renderUserPresets() {
     const list = $('myPresetsList'); list.innerHTML = '';
     if (!state.userPresets.length) { list.innerHTML = '<p class="empty-presets">No saved presets yet.</p>'; return; }
@@ -806,6 +827,7 @@
         rename.hidden = true;
         remove.hidden = true;
         share.hidden = true;
+        file.hidden = true;
         let finished = false;
         const finish = (save) => {
           if (finished) return;
@@ -832,7 +854,8 @@
       remove.addEventListener('click', () => { state.userPresets = state.userPresets.filter((item) => item.id !== preset.id); saveUserPresets(); renderUserPresets(); Icons.createIcons(); });
       const share = document.createElement('button'); share.type = 'button'; share.className = 'icon-action'; share.setAttribute('aria-label', `Copy share link for ${preset.name}`); share.innerHTML = '<i data-lucide="link"></i>';
       share.addEventListener('click', () => copyPresetLink(preset.name, preset.effects));
-      row.append(apply, share, rename, remove); list.appendChild(row);
+      const file = document.createElement('button'); file.type = 'button'; file.className = 'icon-action'; file.setAttribute('aria-label', `Export ${preset.name}`); file.innerHTML = '<i data-lucide="download"></i>'; file.addEventListener('click', () => exportPresets(preset));
+      row.append(apply, share, file, rename, remove); list.appendChild(row);
     });
   }
 
@@ -1244,7 +1267,7 @@
     const id = ++analysisId;
     try {
       if (!analysisWorker) {
-        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-22', window.location.href));
+        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-23', window.location.href));
         analysisWorker.onerror = () => { analysisWorker = null; showAnalysis(null, null); };
         analysisWorker.onmessage = ({ data }) => {
           if (data.id !== analysisId) return;
@@ -1406,7 +1429,7 @@
   // ---------------- Projects: files and Google Drive ----------------
   // Both environments use the same window (projects.js).
   const studioApp = () => (state.editorMode === 'studio' && window.AudioEditorStudio ? window.AudioEditorStudio.current : null);
-  function tell(text) { const app = studioApp(); if (app) app.message(text, 'error', 0); else showMessage(text, 'error', 0); }
+  function tell(text, kind = 'error') { const app = studioApp(); const time = kind === 'error' ? 0 : 5000; if (app) app.message(text, kind, time); else showMessage(text, kind, time); }
 
   async function openProjects() {
     const app = studioApp();
@@ -1791,6 +1814,7 @@
     $('trackGain').addEventListener('input', (event) => { if (!event.isTrusted) return; const value = Number($('trackGain').value); Motion.odometer($('trackGainValue'), `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`); });
     $('monoBtn').addEventListener('click', () => performHeavyEdit('Make mono', () => ({ buffer: Core.toMono(state.workingData), selection: state.selection, playhead: state.playhead })));
     $('sharePresetBtn').addEventListener('click', () => copyPresetLink($('presetNameInput').value.trim() || ($('activePresetName').textContent || 'My sound'), state.effects));
+    $('exportPresetsBtn').addEventListener('click', () => exportPresets()); $('importPresetsBtn').addEventListener('click', importPresets);
     $('videoExportBtn').addEventListener('click', () => exportCurrentVideo());
     window.addEventListener('resize', () => { if (state.spectrumLevels) renderSpectrum(state.spectrumLevels); });
   }
@@ -1883,6 +1907,8 @@
     mark: (what) => Store.mark(what),
     autosave: () => autosave.enabled,
     userPresets: () => state.userPresets,
+    exportPresets: () => exportPresets(),
+    importPresets,
     colors: () => state.vibeColors.map((color, index) => (/^#[0-9a-f]{6}$/i.test(color) ? color : ['#8b5cf6', '#22d3ee'][index])),
     setColors,
     setMode: (mode) => setEditorMode(mode, true),

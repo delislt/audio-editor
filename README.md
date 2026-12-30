@@ -38,7 +38,7 @@ Both environments share the import and export formats, presets, AI models, theme
 - Fine tuning in cents, processing gain, Bass/Mid/Treble and five configurable advanced EQ bands.
 - Reverb, echo, pan, 8D orbit, vocal boost, stereo width, distortion, high-pass, low-pass, compressor and limiter.
 - 25 complete factory presets, including Club Bathroom and four progressively slowed profiles tuned for cleaner ambience.
-- Versioned custom presets stored locally with save, apply, rename and delete actions.
+- Versioned custom presets stored locally with save, apply, rename and delete actions. They can be exported to a file, all or one, and imported on another device, together with the studio's effect chains.
 - Output metering with peak, RMS and clipping indication after the processing chain.
 - Full-track automatic clipping protection that adjusts processing gain only when necessary and enables a -1 dB limiter.
 - A workspace menu for the editor panels; on a phone it sits at the bottom with a play button.

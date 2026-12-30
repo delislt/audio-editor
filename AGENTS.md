@@ -41,6 +41,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `i18n.js`, `locales/`, `flags/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
 - `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
 - `locales/pt-BR.studio.js`, `locales/pt-BR.lab.js`, `locales/pt-BR.tour.js`: words only the studio, the AI windows or the tutorials use.
+- Preset files (`.json`, `app: 'audio-editor-presets'`): made and read by `serializePresetFile`, `parsePresetFile` and `mergeNamed` in `audio-editor-core.js`; `exportPresets` and `importPresets` in `script.js` serve both environments and take the studio's effect chains along.
 - `fine-drag.js`: Shift makes any range input move finer while dragged. It sets the value in the capture phase, before other listeners.
 - `sw.js`, `offline.js`: offline use. Pages come from the network first; files with `?v=` are saved for good, so a changed file must always get a new version. A test checks that each file is asked for with a single version everywhere, including the lists in `loader.js`.
 - `settings.js`: Settings, confirmation and diagnostics dialogs.
@@ -182,6 +183,7 @@ Additional criteria by change type:
 Do not repeat these without new evidence.
 
 - Processing a full pitched version for every slider step: the steps queue up and the clip goes silent. The studio plays a live shifter first and works out only the latest value.
+- Restarting a clip at every step of the speed or time stretch slider: each start is cut by the next, so nothing sounds. `glide()` in `studio/engine.js` changes the pace of what is playing, with the live shifter holding the pitch, and `tune` swaps in the fine version when the slider rests. `nearly()` in `assets.js` must always have something to play.
 - Ending a clip's source exactly at its last frame: one extra sample plays at cuts. The source lasts half a sample less.
 - `DelayNode` with an automatic channel count: it loses its tail when the input changes between mono and stereo. Use `FX.delayOf`.
 - `OfflineAudioContext` to change the sample rate: dull highs, and mirror sounds that fool the models.

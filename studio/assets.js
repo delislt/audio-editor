@@ -7,7 +7,7 @@
   const M = root.StudioModel;
   const Dsp = root.StudioDsp;
   const base = document.currentScript.src;
-  const WORKER_URL = new URL('dsp-worker.js?v=20261230-32', base).href;
+  const WORKER_URL = new URL('dsp-worker.js?v=20261230-33', base).href;
   const BLOCK = 5 * M.RATE; // changed versions cover whole 5-second blocks
   const bytesOf = (buffer) => (buffer ? buffer.length * buffer.numberOfChannels * 4 : 0);
   const channelsOf = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
@@ -117,17 +117,20 @@
       return { buffer: version.buffer, offset: Math.max(0, from) / M.RATE * recipe.stretch, rate: clip.speed };
     }
 
-    // What can already sound for a clip that is still being worked out: a version
-    // that only differs in pitch, and how many semitones are missing.
+    // What can already sound for a clip that is still being worked out: the file,
+    // or a version made for other settings, at the pace the clip needs now. The
+    // pace moves the pitch too, so `missing` says how many semitones a live
+    // shifter has to put back.
     nearly(clip) {
       const item = this.items.get(clip.assetId); const recipe = this.recipe(clip);
       if (!item || !item.buffer || !recipe) return null;
-      if (Math.abs(clip.stretch - 1) < 1e-6 && !clip.reverse) return { buffer: item.buffer, offset: clip.offset / M.RATE, rate: clip.speed, missing: recipe.semitones };
-      const end = `|${clip.stretch.toFixed(5)}|${clip.reverse ? 1 : 0}`; const from = clip.offset; const to = clip.offset + M.sourceLength(clip);
-      const version = this.versions.find((other) => other.buffer && other.assetId === clip.assetId && other.key.endsWith(end) && other.from <= from + 1 && other.to >= to - 1);
-      if (!version) return null;
-      const start = clip.reverse ? version.to - to : from - version.from;
-      return { buffer: version.buffer, offset: Math.max(0, start) / M.RATE * clip.stretch, rate: clip.speed, missing: Math.round((recipe.semitones - version.semitones) * 100) / 100 };
+      const from = clip.offset; const to = clip.offset + M.sourceLength(clip); const same = (stretch) => Math.abs(stretch - clip.stretch) < 1e-6;
+      const fits = this.versions.filter((other) => other.buffer && other.assetId === clip.assetId && other.reverse === Boolean(clip.reverse) && other.from <= from + 1 && other.to >= to - 1);
+      const version = fits.find((other) => same(other.stretch)) || (clip.reverse ? fits[fits.length - 1] : null);
+      if (!version && clip.reverse) return null;
+      const made = version || { stretch: 1, semitones: 0, from: 0 };
+      const pace = made.stretch / clip.stretch; const start = clip.reverse ? made.to - to : from - made.from;
+      return { buffer: version ? version.buffer : item.buffer, offset: Math.max(0, start) / M.RATE * made.stretch, rate: clip.speed * pace, stretch: made.stretch, missing: Math.round((recipe.semitones - made.semitones - 12 * Math.log2(pace)) * 100) / 100 };
     }
 
     pending(clip) { const recipe = this.recipe(clip); return Boolean(recipe && !this.version(clip, recipe)); }
@@ -171,7 +174,7 @@
       const first = Math.round(from / M.RATE * rate);
       const last = Math.min(item.buffer.length, Math.round(to / M.RATE * rate));
       const channels = channelsOf(item.buffer).map((channel) => channel.slice(first, last));
-      const version = { key: recipe.key, semitones: recipe.semitones, live: Boolean(workshop), assetId: clip.assetId, from, to, buffer: null, used: ++this.tick };
+      const version = { key: recipe.key, semitones: recipe.semitones, stretch: recipe.stretch, reverse: Boolean(recipe.reverse), live: Boolean(workshop), assetId: clip.assetId, from, to, buffer: null, used: ++this.tick };
       version.promise = (workshop || this.workshop).run('process', { channels, options: { semitones: recipe.semitones, stretch: recipe.stretch, reverse: recipe.reverse, sampleRate: rate } }, channels.map((channel) => channel.buffer), onProgress)
         .then((result) => {
           const buffer = this.options.context().createBuffer(result.channels.length, result.channels[0].length, rate);

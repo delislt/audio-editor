@@ -69,11 +69,11 @@
 
     presets() {
       const { app } = this; const t = root.AudioEditorI18n.t; const match = (text, query) => !query || text.toLowerCase().includes(query) || t(text).toLowerCase().includes(query);
-      return this.search('Search presets', (query) => {
+      return [el('div.st-browser-actions', {}, button('Import', () => app.host.importPresets(), { icon: 'folder-open', title: 'Import presets' }), button('Export', () => app.host.exportPresets(), { icon: 'download', title: 'Export presets' })), ...this.search('Search presets', (query) => {
         const factory = Object.entries(app.host.presets).filter(([id, preset]) => id !== 'normal' && match(preset.label, query)); const own = app.host.userPresets().filter((preset) => match(preset.name, query));
         const add = (id, name, note, color, mine) => this.row({ name, own: mine, note, color, drag: ['preset', id], run: () => app.applyPreset(id), runIcon: 'check', runLabel: 'Apply to the selected clip or track' });
         return [own.length ? el('h3', { text: 'My Presets' }) : null, ...own.map((preset) => add(`own:${preset.id}`, preset.name, '', '#9a9ea9', true)), el('h3', { text: 'Factory presets' }), ...factory.map(([id, preset]) => add(id, preset.label, preset.description, preset.colors[0])), factory.length ? null : el('p.st-hint', { text: 'Nothing found.' })].filter(Boolean);
-      });
+      })];
     }
 
     effects() {

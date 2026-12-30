@@ -140,6 +140,16 @@ test('filename handling sanitizes invalid characters and avoids duplicate extens
   assert.equal(core.buildExportFilename('take.final.m4a', 'flac'), 'take.final.flac');
 });
 
+test('presets go to a file and come back clean, without repeating what is there', () => {
+  const mine = core.createPresetRecord('Meu som', { speed: 0.8, reverb: 30 }); const chain = { name: 'Voz', fx: [{ type: 'tone', enabled: true, params: { bass: 2 } }] };
+  const file = core.serializePresetFile([mine], [chain]); const back = core.parsePresetFile(file);
+  assert.deepEqual([back.presets[0].name, back.presets[0].effects, back.chains], ['Meu som', { speed: 0.8, reverb: 30 }, [chain]]); assert.notEqual(back.presets[0].id, mine.id);
+  const content = (item) => item.effects; assert.equal(core.mergeNamed([mine], back.presets, content).count, 0);
+  back.presets[0].effects.reverb = 5; assert.deepEqual(core.mergeNamed([mine], back.presets, content).all.map((item) => item.name), ['Meu som', 'Meu som (2)']);
+  assert.equal(core.parsePresetFile('{"presets":[]}'), null); assert.equal(core.parsePresetFile('x'), null);
+  assert.deepEqual(core.parsePresetFile(JSON.stringify({ app: 'audio-editor-presets', version: 1, presets: [{ name: 'a', effects: { speed: 'x', '<b>': 1, pitch: 2 } }, { name: '' }, null], chains: 3 })).presets.map((item) => item.effects), [{ pitch: 2 }]);
+});
+
 test('preset serialization is versioned and rejects incompatible data', () => {
   const preset = core.createPresetRecord('Mine', { speed: 0.8, pitch: -2 });
   const json = core.serializePresetCollection([preset]);
