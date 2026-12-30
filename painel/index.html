@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
+  <script src="../theme.js?v=1"></script>
   <title>Painel - Audio Editor</title>
   <meta name="description" content="Edit, shape and export audio in your browser.">
   <script src="https://unpkg.com/lucide@1.27.0/dist/umd/lucide.js"></script>
@@ -231,9 +232,6 @@
 
   <div class="preset-toast glass" id="presetToast" data-glass-appearance="dark" data-glass-refraction="16" aria-live="polite" aria-atomic="true"><span class="preset-toast-icon"><i data-lucide="sparkles"></i></span><span><small>Preset applied</small><strong id="presetToastName">Normal</strong></span></div>
 
-  <script>
-  (function(){const button=document.querySelector('[data-theme-toggle]');const root=document.documentElement;let theme=root.getAttribute('data-theme')||'dark';function update(){root.setAttribute('data-theme',theme);root.setAttribute('data-glass-appearance',theme==='dark'?'dark':'light');if(button)button.setAttribute('aria-label',theme==='dark'?'Switch to light mode':'Switch to dark mode')}update();if(button)button.addEventListener('click',function(){theme=theme==='dark'?'light':'dark';update()})})();
-  </script>
   <script src="https://unpkg.com/@wasm-audio-decoders/flac@0.2.10/dist/flac-decoder.min.js" charset="UTF-8" integrity="sha384-tciqShB7iuowinoNxgDdys4blXjmhgoOs2OuG0oXoxPlQtuAqPnaFiZy5w17NvVT" crossorigin="anonymous"></script>
   <script src="../vendor/mediabunny-1.53.0/mediabunny.min.js"></script>
   <script src="../vendor/mediabunny-1.53.0/mediabunny-aac-encoder.min.js"></script>

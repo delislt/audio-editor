@@ -45,3 +45,10 @@ test('demo clips exist for every tab and ids are unique', () => {
 test('landing motion respects Reduce Motion', () => {
   assert.match(read('landing.css'), /prefers-reduced-motion: reduce/);
 });
+
+test('both pages share one saved theme and the landing offers the toggle', () => {
+  assert.match(landing, /<script src="theme\.js\?v=\d+"><\/script>[\s\S]*landing\.css/);
+  assert.match(studio, /<script src="\.\.\/theme\.js\?v=\d+"><\/script>[\s\S]*styles\.css/);
+  [landing, studio].forEach((html) => assert.equal([...html.matchAll(/data-theme-toggle/g)].length, 1));
+  assert.match(read('landing.css'), /\[data-theme="light"\] \{[\s\S]*?--bg: #e7e9ee/);
+});
