@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+require('../audio-editor-core.js');
 const Export = require('../export-engine.js');
 const Engine = require('../audio-engine.js');
 
@@ -39,6 +40,21 @@ test('WAV encoder writes real 24-bit PCM payload size', async () => {
   assert.equal(view.getUint16(34, true), 24);
   assert.equal(view.getUint32(40, true), 12);
   assert.equal(bytes.length, 56);
+});
+
+test('WAV encoder pads odd-sized 24-bit mono data before metadata', async () => {
+  const input = fakeAudioBuffer([new Float32Array([0, 1, -1])], 48000);
+  for (const metadata of [{ title: 'Odd', artist: 'Test' }, undefined]) {
+    const blob = Export.encodeWav(input, 24, metadata);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    assert.equal(view.getUint32(40, true), 9);
+    assert.equal(bytes[53], 0);
+    assert.equal(view.getUint32(4, true), bytes.length - 8);
+    assert.equal(bytes.length % 2, 0);
+    if (metadata) assert.equal(String.fromCharCode(...bytes.subarray(54, 58)), 'LIST');
+    else assert.equal(bytes.length, 54);
+  }
 });
 
 test('effect tail and output metadata reflect the selected format', () => {

@@ -68,10 +68,11 @@
     const channels = audioBuffer.numberOfChannels;
     const frameCount = audioBuffer.length;
     const dataBytes = frameCount * channels * bytesPerSample;
-    const output = new ArrayBuffer(44 + dataBytes);
+    const padding = dataBytes % 2;
+    const output = new ArrayBuffer(44 + dataBytes + padding);
     const view = new DataView(output);
     writeAscii(view, 0, 'RIFF');
-    view.setUint32(4, 36 + dataBytes, true);
+    view.setUint32(4, 36 + dataBytes + padding, true);
     writeAscii(view, 8, 'WAVE');
     writeAscii(view, 12, 'fmt ');
     view.setUint32(16, 16, true);
