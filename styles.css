@@ -3743,3 +3743,5 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
   .stem-row > output { grid-column: 3; grid-row: 2; }
   .stem-buttons { grid-column: 2 / 4; grid-row: 1; }
 }
+
+.record-row .text-btn { padding: 12px 6px; font-size: .88rem; }

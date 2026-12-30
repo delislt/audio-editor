@@ -109,9 +109,9 @@ test('audio storage and zoomed waveform avoid full-size duplicate allocations', 
 });
 
 test('polished workspace navigation and tempo shortcuts remain connected', () => {
-  ['basicPanel', 'editPanel', 'advancedPanel', 'historyPanel', 'metadataPanel', 'exportPanel']
+  ['basicPanel', 'editPanel', 'aiPanel', 'advancedPanel', 'historyPanel', 'metadataPanel', 'exportPanel']
     .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
-  assert.equal([...html.matchAll(/data-panel-target=/g)].length, 6);
+  assert.equal([...html.matchAll(/data-panel-target=/g)].length, 7);
   assert.equal([...html.matchAll(/data-speed-value=/g)].length, 4);
   assert.match(script, /function bindWorkspaceNavigation\(/);
   assert.match(script, /function syncSpeedShortcuts\(/);
