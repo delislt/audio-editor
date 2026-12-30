@@ -364,7 +364,7 @@
   'Echo and highs': 'Eco e agudos', 'Dries a room out of a recording and rebuilds lost highs in a voice.': 'Tira o eco da sala de uma gravação e recria agudos perdidos de uma voz.',
   'Free and open source, for the community': 'Gratuito e de código aberto, para a comunidade',
   'Every feature is free, with no paid plan and no watermark. The code is public under the MIT license: read it, use it, improve it.': 'Todos os recursos são gratuitos, sem plano pago e sem marca d\'água. O código é público, sob a licença MIT: leia, use, melhore.',
-  'Created by': 'Criado por', 'Audio Editor, created by': 'Audio Editor, criado por', 'See the code on GitHub': 'Ver o código no GitHub',
+  'Created by': 'Criado por', 'Audio Editor, created by': 'Audio Editor, criado por', 'See the code': 'Veja o código', 'Instagram of the creator': 'Instagram do criador',
   'A free, open source audio editor with AI that runs on your device.': 'Um editor de áudio gratuito e de código aberto, com IA que roda no seu aparelho.',
   'Free and open source, made for the community.': 'Gratuito e de código aberto, feito para a comunidade.',
   'About Audio Editor': 'Sobre o Audio Editor', 'Free and open source, made for the community. Editing and AI run on this device.': 'Gratuito e de código aberto, feito para a comunidade. A edição e a IA rodam neste aparelho.',
