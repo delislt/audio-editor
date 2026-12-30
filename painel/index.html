@@ -17,7 +17,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261230-1">
+  <link rel="stylesheet" href="../styles.css?v=20261230-2">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -170,9 +170,9 @@
         <details id="aiPanel" class="editor-panel glass-card ai-panel">
           <summary><span><i data-lucide="mic-vocal"></i><strong>AI</strong><small>Split a song, remove noise</small></span><i data-lucide="chevron-down"></i></summary>
           <div class="panel-content">
-            <div class="ai-progress" id="aiProgress" hidden><span id="aiStatus" role="status"></span><progress id="aiBar" max="100" aria-label="AI progress"></progress><button class="glass-btn glass compact-btn" data-glass-interactive id="aiCancelBtn" type="button">Cancel</button></div>
+            <div class="ai-progress" id="aiProgress" hidden><span><span id="aiStatus" role="status"></span><small id="aiResources"></small></span><progress id="aiBar" max="100" aria-label="AI progress"></progress><button class="glass-btn glass compact-btn" data-glass-interactive id="aiCancelBtn" type="button">Cancel</button></div>
             <div class="ai-tool" id="splitIntro">
-              <div><strong>Split vocals and instruments <small class="experimental-badge">Experimental</small></strong><p>Turns the song into four parts you can mute, solo or save. Best on a computer: a phone may be slow or run out of memory.</p><p class="ai-note"><span id="modelNote"></span> <button class="text-btn" id="modelRemoveBtn" type="button" hidden>Remove it</button></p><p class="ai-note" id="splitStale" hidden>The audio changed after the last split. Undo to get that mix back, or split it again.</p></div>
+              <div><strong>Split vocals and instruments <small class="experimental-badge">Experimental</small></strong><p>Turns the song into parts you can mute, solo or save.</p><p class="ai-model">AI model: <strong id="splitModelName" translate="no"></strong> <small id="splitModelLevel"></small> <button class="text-btn" id="splitModelBtn" type="button" aria-label="Change the AI model for splitting songs">Change</button><span class="ai-note" id="splitModelNote"></span></p><p class="ai-note" id="splitStale" hidden>The audio changed after the last split. Undo to get that mix back, or split it again.</p></div>
               <button data-glass-interactive class="glass-btn glass" id="splitBtn" type="button"><i data-lucide="split"></i>Split the song</button>
             </div>
             <div class="stem-mixer" id="stemMixer" hidden>
@@ -181,12 +181,14 @@
                 <div class="stem-row" data-stem="vocals"><strong>Vocals</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Vocals level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute vocals">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo vocals">Solo</button><button class="stem-save" type="button" aria-label="Save vocals as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
                 <div class="stem-row" data-stem="drums"><strong>Drums</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Drums level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute drums">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo drums">Solo</button><button class="stem-save" type="button" aria-label="Save drums as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
                 <div class="stem-row" data-stem="bass"><strong>Bass</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Bass level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute bass">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo bass">Solo</button><button class="stem-save" type="button" aria-label="Save bass as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="guitar" hidden><strong>Guitar</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Guitar level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute guitar">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo guitar">Solo</button><button class="stem-save" type="button" aria-label="Save guitar as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="piano" hidden><strong>Piano</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Piano level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute piano">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo piano">Solo</button><button class="stem-save" type="button" aria-label="Save piano as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
                 <div class="stem-row" data-stem="other"><strong>Everything else</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Everything else level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute everything else">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo everything else">Solo</button><button class="stem-save" type="button" aria-label="Save everything else as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
               </div>
               <p class="ai-note">The export uses the mix you hear. The save button on each part gives you that part alone, without effects.</p>
             </div>
             <div class="ai-tool">
-              <div><strong>Remove noise from a voice</strong><p>Cleans hiss, fans and street noise from a recording. Made for speech: it damages music.</p></div>
+              <div><strong>Remove noise from a voice</strong><p>Cleans hiss, fans and street noise from a recording. Made for speech: it damages music.</p><p class="ai-model">AI model: <strong id="denoiseModelName" translate="no"></strong> <small id="denoiseModelLevel"></small> <button class="text-btn" id="denoiseModelBtn" type="button" aria-label="Change the AI model for removing noise">Change</button><span class="ai-note" id="denoiseModelNote"></span></p></div>
               <div class="ai-denoise"><label for="denoiseAmount">Amount <output id="denoiseAmountValue">90%</output><span class="lg-slider"><input id="denoiseAmount" type="range" min="10" max="100" step="5" value="90"></span></label><button data-glass-interactive class="glass-btn glass" id="denoiseBtn" type="button"><i data-lucide="wind"></i>Remove noise</button></div>
             </div>
           </div>
@@ -272,10 +274,21 @@
       <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
     </form>
   </dialog>
-  <dialog class="app-dialog" id="confirmDialog" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+  <dialog class="app-dialog model-dialog" id="modelDialog" aria-labelledby="modelDialogTitle">
+    <form method="dialog">
+      <h2 id="modelDialogTitle">AI model</h2>
+      <p>Every model runs on this device. Quality, speed and memory are estimates.</p>
+      <ul class="model-device" id="modelDevice" aria-label="This device"></ul>
+      <div class="model-list" id="modelList" role="radiogroup" aria-labelledby="modelDialogTitle"></div>
+      <p class="ai-note" id="modelMissing" hidden>There is no heavier model for noise that runs well in a browser yet.</p>
+      <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
+    </form>
+  </dialog>
+  <dialog class="app-dialog" id="confirmDialog" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText confirmDetail">
     <form method="dialog">
       <h2 id="confirmTitle"></h2>
       <p id="confirmText"></p>
+      <p class="confirm-detail" id="confirmDetail"></p>
       <div class="dialog-actions"><button class="dialog-secondary" id="confirmCancelBtn" value="cancel"></button><button class="dialog-primary" id="confirmOkBtn" value="ok"></button></div>
     </form>
   </dialog>
@@ -289,9 +302,10 @@
   <script defer src="../export-engine.js?v=20261230-1"></script>
   <script defer src="../project-store.js?v=1"></script>
   <script defer src="../motion.js?v=20261230-1"></script>
-  <script defer src="../settings.js?v=1"></script>
-  <script defer src="../ai-tools.js?v=2"></script>
-  <script defer src="../script.js?v=20261230-1"></script>
+  <script defer src="../settings.js?v=2"></script>
+  <script defer src="../ai-models.js?v=1"></script>
+  <script defer src="../ai-tools.js?v=3"></script>
+  <script defer src="../script.js?v=20261230-2"></script>
 </body>
 </html>
 

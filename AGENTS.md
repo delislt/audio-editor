@@ -14,8 +14,10 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 
 - `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are eight bars of "Okie Dokie" by Scandinavianz (credited in the footer; keep the credit) rendered through the export graph with factory presets.
 - `ai-tools.js`: AI panel (song splitting, voice noise removal), part mixer and its pure helpers. It only touches the editor through the host object made by `createAiTools()` in `script.js`.
-- `ai-worker.js`: runs the models off the page. The splitting model (HTDemucs, MIT, about 172 MB) comes from Hugging Face at a pinned revision, is checked by SHA-256 and kept in the Cache API. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
-- `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`: unmodified, do not edit.
+- `ai-models.js`: every AI model offered, with its files, needs, limits and the rules for recommending or warning. Only real published models that were run in the editor belong here. Files are pinned to a revision with their SHA-256.
+- `ai-worker.js`: downloads, checks, caches (Cache API) and runs the models off the page, with WebGPU or WebAssembly. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
+- `ai-dsp.js`: transforms and section joining around the models, tested in Node.
+- `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`, `vendor/deepfilternet-web-0.1.0`: unmodified, do not edit.
 - `device.js`: detects what the device can handle and owns Performance Mode (`html.perf-lite`), loaded in `<head>` on both pages. Memory budgets for undo, imports and AI come from here.
 - `loader.js`: heavy libraries (lamejs, FLAC decoder, Mediabunny) load on first use through `AudioEditorLoader.need(name)`. Do not add them back as script tags.
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.

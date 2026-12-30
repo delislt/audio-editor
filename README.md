@@ -26,7 +26,7 @@ Live site: https://delislt.github.io/audio-editor/
 - Microphone recording straight into a new session.
 - Optional loudness matching on export (-14, -16 or -9 LUFS, BS.1770 integrated loudness) with a lookahead limiter at -1 dBFS.
 - MP4 video export (vertical, square or landscape) with an animated spectrum in the preset colours, via WebCodecs and Mediabunny.
-- AI panel, on the device: split a song into vocals, drums, bass and the rest (experimental, HTDemucs by Meta via demucs-web and ONNX Runtime Web), then mute, solo, mix or save each part. Uses WebGPU when available. Also removes noise from voice recordings (RNNoise). Audio is never uploaded; the splitting model is downloaded once, about 172 MB.
+- AI panel, on the device: split a song into parts to mute, solo, mix or save (experimental), and remove noise from voice recordings. The model is chosen by hand or recommended for the device, with a warning before heavy ones. Audio is never uploaded; each model is downloaded once.
 - Landing page at `/` with a playable preset demo; the editor lives at `/painel/`. `/painel/#use=<preset key>` opens it with a factory preset applied.
 - Preset search, and ten interface transitions in `motion.js` (edge glow, arc paths, squash and stretch, text morph, stagger, genie, icon swap, odometer, icon to search bar, ring to checkbox). Reduce Motion turns them off.
 - Metadata editor: title, artist, album, album artist, genre, year, track, comment and cover art, read from the imported file and written to MP3 (ID3v2.3), WAV (LIST/INFO and id3 chunks), FLAC, M4A and MP4 video exports.
@@ -52,6 +52,17 @@ The processing order is:
 `Source → Time/Pitch → Simple/Advanced EQ → Filters → Vocal processing → Stereo width/Pan → Distortion → Echo/Reverb → Gain → Compressor/Limiter → Meter → Monitor output`
 
 Player volume is monitor-only and is intentionally excluded from exports. Processing Gain is included.
+
+## AI models
+
+| Level | Splitting | Parts | Download | Runs on |
+| --- | --- | --- | --- | --- |
+| Lightweight | [Spleeter](https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16) (Deezer, MIT) | 2 | 39 MB | CPU |
+| Balanced | [HTDemucs](https://huggingface.co/timcsy/demucs-web-onnx) (Meta, MIT) | 4 | 172 MB | GPU or CPU |
+| Advanced | [HTDemucs 6 parts](https://huggingface.co/yanivbl/stem-splitter-htdemucs-6s) (Meta, MIT) | 6 | 216 MB | GPU or CPU |
+| Professional | [Mel-Band RoFormer](https://huggingface.co/audiojs/mel-roformer) (Kimberley Jensen, MIT) | 2 | 464 MB | GPU only |
+
+Noise removal: RNNoise (Lightweight, included) and [DeepFilterNet 3](https://github.com/lofcz/DeepFilterNet) (Balanced, 34 MB). Meta released the HTDemucs code under MIT and does not state a separate licence for the weights.
 
 ## Dependencies
 

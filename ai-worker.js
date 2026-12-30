@@ -1,15 +1,30 @@
-// Runs the AI tools away from the page: song splitting (HTDemucs, by Meta,
-// through ONNX Runtime Web) and voice clean-up (RNNoise). Audio only moves
-// between the page and this worker. The splitting model is the one thing that
-// comes from the network, once, and it is checked before use and then cached.
+// Runs the AI models away from the page (see ai-models.js for the list). Audio
+// only moves between the page and this worker. Model files are the one thing
+// that comes from the network, once: they are checked before use and cached.
+// Stopping the worker gives all of its memory back.
+importScripts('ai-models.js?v=1', 'ai-dsp.js?v=1');
+
+const { MODELS } = self.AudioEditorModels;
+const Dsp = self.AudioEditorDsp;
 const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
-const MODEL_URL = 'https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx';
-const MODEL_SHA256 = 'e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077';
 const MODEL_CACHE = 'audio-editor-ai-v1';
-const MODEL_BYTES = 172e6;
 
 const post = (type, detail, transfer) => self.postMessage({ type, ...detail }, transfer || []);
 
+// ---- Memory in use: every WebAssembly heap made from here on is counted ----
+const heaps = [];
+const memoryInUse = () => heaps.reduce((sum, heap) => sum + heap.buffer.byteLength, 0);
+const RealMemory = WebAssembly.Memory;
+WebAssembly.Memory = new Proxy(RealMemory, { construct(Target, args) { const heap = new Target(...args); heaps.push(heap); return heap; } });
+const realInstantiate = WebAssembly.instantiate;
+WebAssembly.instantiate = async function (...args) {
+  const result = await realInstantiate.apply(WebAssembly, args);
+  const { exports } = result.instance || result;
+  if (exports && exports.memory instanceof RealMemory && !heaps.includes(exports.memory)) heaps.push(exports.memory);
+  return result;
+};
+
+// ---- Model files ----
 async function digest(bytes) {
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), (value) => value.toString(16).padStart(2, '0')).join('');
@@ -19,164 +34,212 @@ async function openCache() {
   try { return await caches.open(MODEL_CACHE); } catch (error) { return null; }
 }
 
-async function loadModel() {
+async function loadFile(file, before, total) {
   const cache = await openCache();
-  const saved = cache && await cache.match(MODEL_URL);
-  if (saved) {
-    post('progress', { stage: 'loading' });
-    const bytes = await saved.arrayBuffer();
-    if (await digest(bytes) === MODEL_SHA256) return bytes;
-    await cache.delete(MODEL_URL);
-  }
-  post('progress', { stage: 'download', loaded: 0, total: MODEL_BYTES });
+  const saved = cache && await cache.match(file.url);
+  if (saved) { post('progress', { stage: 'loading' }); return new Uint8Array(await saved.arrayBuffer()); }
+  post('progress', { stage: 'download', loaded: before, total });
   let response;
-  try { response = await fetch(MODEL_URL); } catch (error) { response = null; }
+  try { response = await fetch(file.url); } catch (error) { response = null; }
   if (!response || !response.ok) throw new Error('The AI model could not be downloaded. Check your connection and try again.');
-  const total = Number(response.headers.get('Content-Length')) || MODEL_BYTES;
+  // Written straight into its final place: a large model never exists twice.
+  let bytes = new Uint8Array(Number(response.headers.get('Content-Length')) || file.bytes);
   const reader = response.body.getReader();
-  const chunks = [];
   let loaded = 0;
   let reported = 0;
   for (;;) {
     let part;
     try { part = await reader.read(); } catch (error) { throw new Error('The AI model download was interrupted. Try again.'); }
     if (part.done) break;
-    chunks.push(part.value);
+    if (loaded + part.value.length > bytes.length) { const larger = new Uint8Array(Math.max(loaded + part.value.length, Math.round(bytes.length * 1.2))); larger.set(bytes.subarray(0, loaded)); bytes = larger; }
+    bytes.set(part.value, loaded);
     loaded += part.value.length;
-    if (loaded - reported > 1e6) { reported = loaded; post('progress', { stage: 'download', loaded, total: Math.max(total, loaded) }); }
+    if (loaded - reported > 1e6) { reported = loaded; post('progress', { stage: 'download', loaded: before + loaded, total: Math.max(total, before + loaded) }); }
   }
-  const bytes = new Uint8Array(loaded);
-  let offset = 0;
-  while (chunks.length) { const chunk = chunks.shift(); bytes.set(chunk, offset); offset += chunk.length; }
+  if (loaded !== bytes.length) bytes = bytes.slice(0, loaded);
   post('progress', { stage: 'loading' });
-  if (await digest(bytes) !== MODEL_SHA256) throw new Error('The AI model arrived damaged. Try again.');
+  if (await digest(bytes) !== file.sha256) throw new Error('The AI model arrived damaged. Try again.');
   if (cache) {
-    try { await cache.put(MODEL_URL, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } })); } catch (error) { /* no room: it downloads again next time */ }
+    try { await cache.put(file.url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } })); } catch (error) { /* no room: it downloads again next time */ }
   }
-  return bytes.buffer;
+  return bytes;
 }
 
+// ---- ONNX Runtime ----
 async function hasGpu() {
-  try { return Boolean(self.navigator.gpu && await self.navigator.gpu.requestAdapter()); } catch (error) { return false; }
+  try { const adapter = self.navigator.gpu && await self.navigator.gpu.requestAdapter(); return Boolean(adapter && !adapter.isFallbackAdapter && !(adapter.info && adapter.info.isFallbackAdapter)); } catch (error) { return false; }
 }
 
-async function split({ left, right }) {
-  const [ort, demucs, { CONSTANTS }] = await Promise.all([
-    import(`${ORT_BASE}ort.webgpu.min.mjs`).catch(() => { throw new Error('The AI engine could not be downloaded. Check your connection and try again.'); }),
-    import('./vendor/demucs-web-1.0.2/processor.js'),
-    import('./vendor/demucs-web-1.0.2/constants.js'),
-  ]);
+const OUT_OF_MEMORY = 'This device does not have enough memory for this AI model.';
+
+async function startModel(model) {
+  let ort;
+  try { ort = await import(`${ORT_BASE}ort.webgpu.min.mjs`); } catch (error) { throw new Error('The AI engine could not be downloaded. Check your connection and try again.'); }
   ort.env.wasm.wasmPaths = ORT_BASE;
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(8, self.navigator.hardwareConcurrency || 1) : 1;
   ort.env.logLevel = 'error';
-  const model = await loadModel();
-  const create = (provider) => ort.InferenceSession.create(new Uint8Array(model), { executionProviders: [provider], graphOptimizationLevel: 'basic' });
-  let backend = await hasGpu() ? 'webgpu' : 'wasm';
-  let session;
-  try { session = await create(backend); } catch (error) {
-    if (backend === 'wasm') throw new Error('This device does not have enough memory for the AI model.');
+  let backend = model.gpu !== 'unused' && await hasGpu() ? 'webgpu' : 'wasm';
+  if (model.gpu === 'required' && backend !== 'webgpu') throw new Error('This AI model needs a graphics card that the browser can use (WebGPU).');
+  const sessions = {};
+  // The file is dropped as soon as the session has it.
+  const open = async (provider) => {
+    let before = 0;
+    for (const file of model.files) {
+      const bytes = await loadFile(file, before, model.bytes);
+      before += file.bytes;
+      post('progress', { stage: 'loading' });
+      sessions[file.name] = await ort.InferenceSession.create(bytes, { executionProviders: [provider], graphOptimizationLevel: 'basic', enableCpuMemArena: false });
+    }
+  };
+  const isDownloadError = (error) => /download|damaged/.test(error.message);
+  const fallBack = async (error) => {
+    if (backend === 'wasm' || model.gpu === 'required') throw isDownloadError(error) ? error : new Error(OUT_OF_MEMORY);
     backend = 'wasm';
-    session = await create(backend);
-  }
+    Object.values(sessions).forEach((session) => { try { session.release(); } catch (problem) {} });
+    try { await open(backend); } catch (problem) { throw isDownloadError(problem) ? problem : new Error(OUT_OF_MEMORY); }
+  };
+  try { await open(backend); } catch (error) { if (isDownloadError(error)) throw error; await fallBack(error); }
 
-  const SEGMENT = CONSTANTS.TRAINING_SAMPLES;
-  const stride = Math.floor(SEGMENT * 0.75);
-  const length = left.length;
-  const starts = [0];
-  while (starts[starts.length - 1] + SEGMENT < length) starts.push(starts[starts.length - 1] + stride);
-  // The fourth part is whatever these three leave behind, so the parts always
-  // add up to the original song.
-  const wanted = [['drums', 0], ['bass', 1], ['vocals', 3]];
-  const out = wanted.map(() => [new Float32Array(length), new Float32Array(length)]);
-  const weights = new Float32Array(length);
-
-  async function infer(input) {
-    const feeds = { [session.inputNames[0]]: new ort.Tensor('float32', input.waveform, [1, 2, SEGMENT]) };
-    if (session.inputNames.length > 1) feeds[session.inputNames[1]] = new ort.Tensor('float32', input.magSpec, [1, 4, CONSTANTS.MODEL_SPEC_BINS, CONSTANTS.MODEL_SPEC_FRAMES]);
-    return session.run(feeds);
-  }
-
-  post('progress', { stage: 'split', done: 0, count: starts.length, backend });
-  for (let index = 0; index < starts.length; index++) {
-    const start = starts[index];
-    const size = Math.min(SEGMENT, length - start);
-    const input = demucs.prepareModelInput(left.subarray(start, start + size), right.subarray(start, start + size));
-    const began = performance.now();
+  let worked = false;
+  // `inputs` are [data, shape] pairs in the order the model lists them.
+  async function run(name, ...inputs) {
+    const go = () => { const session = sessions[name]; return session.run(Object.fromEntries(inputs.slice(0, session.inputNames.length).map(([data, dims], i) => [session.inputNames[i], new ort.Tensor('float32', data, dims)]))); };
     let result;
-    try { result = await infer(input); } catch (error) {
-      if (backend === 'wasm' || index > 0) throw new Error('The AI stopped on this device. Close other tabs, or try a shorter track.');
-      backend = 'wasm';
-      session = await create(backend);
-      result = await infer(input);
+    try { result = await go(); } catch (error) {
+      // A graphics card that fails on the very first section gets a second chance on the processor.
+      if (worked) throw new Error('The AI stopped on this device. Close other tabs, or try a shorter track.');
+      try { await fallBack(error); result = await go(); } catch (problem) { throw new Error(OUT_OF_MEMORY); }
     }
-    let time = null;
-    let frequency = null;
-    for (const name of session.outputNames) {
-      const tensor = result[name];
-      if (tensor.dims.length === 4 && tensor.dims[2] === 2) time = tensor.data;
-      else if (tensor.dims.length === 5) frequency = tensor.data;
-    }
-    if (!time) throw new Error('The AI model gave an unexpected result.');
-    const spectra = frequency ? demucs.standaloneMask(frequency) : null;
-    const window = new Float32Array(size);
-    const ramp = SEGMENT - stride;
-    for (let i = 0; i < size; i++) {
-      const fadeIn = index === 0 ? 1 : Math.min(1, (i + 1) / ramp);
-      const fadeOut = index === starts.length - 1 ? 1 : Math.min(1, (size - i) / ramp);
-      window[i] = Math.min(fadeIn, fadeOut);
-      weights[start + i] += window[i];
-    }
-    wanted.forEach(([, source], slot) => {
-      const wave = spectra ? demucs.standaloneIspec(spectra[source], SEGMENT) : null;
-      const base = source * 2 * SEGMENT;
-      const [outLeft, outRight] = out[slot];
-      for (let i = 0; i < size; i++) {
-        outLeft[start + i] += (time[base + i] + (wave ? wave.left[i] : 0)) * window[i];
-        outRight[start + i] += (time[base + SEGMENT + i] + (wave ? wave.right[i] : 0)) * window[i];
-      }
-    });
-    post('progress', { stage: 'split', done: index + 1, count: starts.length, backend, seconds: (performance.now() - began) / 1000 });
+    worked = true;
+    return result;
   }
-  const stems = {};
-  const transfer = [];
-  wanted.forEach(([name], slot) => {
-    out[slot].forEach((channel) => { for (let i = 0; i < length; i++) channel[i] /= weights[i] || 1; transfer.push(channel.buffer); });
-    stems[name] = out[slot];
-  });
-  post('split', { stems, backend }, transfer);
+  return { run, sessions, get backend() { return backend; } };
 }
 
-// RNNoise listens to 48 kHz frames of 480 samples in 16-bit scale.
-async function denoise({ channels }) {
-  const { Rnnoise } = await import('./vendor/rnnoise-wasm-2025.1.5/rnnoise.js');
-  const rnnoise = await Rnnoise.load();
-  const size = rnnoise.frameSize;
+const free = (result) => Object.values(result).forEach((tensor) => { try { tensor.dispose(); } catch (error) {} });
+
+// ---- Splitting ----
+async function split({ modelId, left, right }) {
+  const model = MODELS[modelId];
+  const engine = await startModel(model);
+  let began = performance.now();
+  let peak = memoryInUse();
+  const report = (done, count) => {
+    const now = performance.now();
+    peak = Math.max(peak, memoryInUse());
+    post('progress', { stage: 'split', done, count, backend: engine.backend, seconds: done ? (now - began) / 1000 : 0, memory: memoryInUse() });
+    began = now;
+  };
+  report(0, 0);
+  const start = performance.now();
+  let stems;
+  if (modelId === 'spleeter') {
+    stems = await Dsp.spleeter({ left, right }, async (magnitudes) => {
+      const answer = {};
+      for (const name of ['vocals', 'accompaniment']) {
+        const result = await engine.run(name, [magnitudes, [2, 1, Dsp.SPLEETER.frames, Dsp.SPLEETER.bins]]);
+        answer[name] = result[engine.sessions[name].outputNames[0]].data;
+      }
+      return answer;
+    }, report);
+  } else if (modelId === 'roformer') {
+    const { bins, frames } = Dsp.ROFORMER;
+    stems = await Dsp.roformer({ left, right }, async (spectrum) => {
+      const result = await engine.run('model', [spectrum, [1, 4, bins, frames]]);
+      const { data } = result[engine.sessions.model.outputNames[0]];
+      if (data.length !== spectrum.length) throw new Error('The AI model gave an unexpected result.');
+      const copy = data.slice();
+      free(result);
+      return copy;
+    }, report);
+  } else {
+    const { segment } = Dsp.DEMUCS;
+    // The last part is whatever the others leave behind, so the parts always
+    // add up to the original song.
+    const wanted = model.parts.filter((name) => name !== 'other').map((name) => [name, model.order[name]]);
+    const sources = Object.keys(model.order).length;
+    // The four-part export also wants the spectrum as a second input.
+    const { prepareModelInput } = await import('./vendor/demucs-web-1.0.2/processor.js');
+    stems = await Dsp.demucs({ left, right }, wanted, async (a, b) => {
+      const { waveform, magSpec } = prepareModelInput(a, b);
+      const result = await engine.run('model', [waveform, [1, 2, segment]], [magSpec, [1, 4, Dsp.DEMUCS.n / 2, Math.ceil(segment / Dsp.DEMUCS.hop)]]);
+      let time = null; let frequency = null; let bins = 0; let frames = 0;
+      for (const name of engine.sessions.model.outputNames) {
+        const { dims, data } = result[name];
+        if (dims.length === 4 && dims[1] === sources && dims[2] === 2) time = data;
+        else if (dims.length === 5 && dims[1] === sources) { frequency = data; [, , , bins, frames] = dims; }
+      }
+      if (!time) throw new Error('The AI model gave an unexpected result.');
+      return { time, frequency, bins, frames };
+    }, report);
+  }
+  const transfer = [];
+  Object.values(stems).forEach((channels) => channels.forEach((channel) => transfer.push(channel.buffer)));
+  post('split', { stems, backend: engine.backend, seconds: (performance.now() - start) / 1000, peak }, transfer);
+}
+
+// ---- Voice clean-up: 48 kHz, one short frame at a time ----
+async function denoise({ modelId, channels }) {
+  const engine = modelId === 'deepfilter' ? await deepFilter() : await rnnoise();
+  const { size, delay } = engine;
+  const count = Math.ceil((channels[0].length + delay) / size);
   const frame = new Float32Array(size);
-  const count = Math.ceil(channels[0].length / size) + 2;
+  const start = performance.now();
   const cleaned = channels.map((channel, index) => {
-    const state = rnnoise.createDenoiseState();
+    const state = engine.open();
     const output = new Float32Array(channel.length);
     for (let f = 0; f < count; f++) {
-      const start = f * size;
-      for (let i = 0; i < size; i++) frame[i] = (channel[start + i] || 0) * 32767;
-      state.processFrame(frame);
-      const target = start - DENOISE_DELAY;
-      for (let i = 0; i < size; i++) if (target + i >= 0 && target + i < output.length) output[target + i] = frame[i] / 32767;
-      if (f % 400 === 0) post('progress', { stage: 'denoise', done: index * count + f, count: channels.length * count });
+      const at = f * size;
+      for (let i = 0; i < size; i++) frame[i] = channel[at + i] || 0;
+      const result = state.process(frame);
+      const target = at - delay;
+      for (let i = 0; i < size; i++) if (target + i >= 0 && target + i < output.length) output[target + i] = result[i];
+      if (f % 400 === 0) post('progress', { stage: 'denoise', done: index * count + f, count: channels.length * count, memory: memoryInUse() });
     }
-    state.destroy();
+    state.close();
     return output;
   });
-  post('denoise', { channels: cleaned }, cleaned.map((channel) => channel.buffer));
+  post('denoise', { channels: cleaned, backend: 'wasm', seconds: (performance.now() - start) / 1000, peak: memoryInUse() }, cleaned.map((channel) => channel.buffer));
 }
-// RNNoise answers two frames late; shifting it back keeps the timing.
-const DENOISE_DELAY = 960;
+
+// RNNoise works in 16-bit scale and answers two frames late.
+async function rnnoise() {
+  const { Rnnoise } = await import('./vendor/rnnoise-wasm-2025.1.5/rnnoise.js');
+  const library = await Rnnoise.load();
+  return {
+    size: library.frameSize, delay: 960,
+    open() {
+      const state = library.createDenoiseState();
+      const scaled = new Float32Array(library.frameSize);
+      return {
+        process(frame) { for (let i = 0; i < frame.length; i++) scaled[i] = frame[i] * 32767; state.processFrame(scaled); for (let i = 0; i < frame.length; i++) scaled[i] /= 32767; return scaled; },
+        close() { state.destroy(); },
+      };
+    },
+  };
+}
+
+// DeepFilterNet 3 looks ahead, so it answers late too.
+async function deepFilter() {
+  const [file] = MODELS.deepfilter.files;
+  const bytes = await loadFile(file, 0, file.bytes);
+  const { DeepFilter } = await import('./vendor/deepfilternet-web-0.1.0/index.js');
+  const module = await WebAssembly.compile(bytes);
+  let filter;
+  const open = () => DeepFilter.create({ wasmUrl: { module_or_path: module } });
+  try { filter = await open(); } catch (error) { throw new Error(OUT_OF_MEMORY); }
+  const first = filter;
+  const pool = [first, await open()];
+  return { size: first.frameLength, delay: DEEPFILTER_DELAY, open() { const state = pool.shift(); return { process: (frame) => state.process(frame), close() { state.destroy(); } }; } };
+}
+const DEEPFILTER_DELAY = 1440;
 
 self.addEventListener('message', async (event) => {
   try {
     if (event.data.type === 'split') await split(event.data);
     else await denoise(event.data);
   } catch (error) {
-    post('error', { message: error && error.message ? error.message : 'The AI could not finish.' });
+    const message = error && error.message ? error.message : 'The AI could not finish.';
+    post('error', { message: error instanceof RangeError || /allocation|out of memory/i.test(message) ? OUT_OF_MEMORY : message });
   }
 });

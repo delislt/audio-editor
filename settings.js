@@ -11,6 +11,7 @@
     if (typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(`${options.title}\n\n${options.text}`));
     $('confirmTitle').textContent = options.title;
     $('confirmText').textContent = options.text;
+    $('confirmDetail').textContent = options.detail || '';
     $('confirmOkBtn').textContent = options.confirm || 'Continue';
     $('confirmCancelBtn').textContent = options.cancel || 'Cancel';
     dialog.returnValue = '';

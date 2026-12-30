@@ -1049,6 +1049,7 @@
     const what = Store.takeCrash();
     if (!what) return;
     Device.forceLite();
+    if (what === 'ai') aiTools.backToRecommended();
     showMessage(`The page closed while ${CRASH_WORK[what] || 'working'}, probably because this device ran out of memory. Performance Mode is on for this visit.`, 'error', 0);
   }
 
@@ -1320,6 +1321,8 @@
       },
       end() { state.aiRunning = false; Store.mark(''); },
       message: showMessage,
+      confirm: Dialogs.confirm,
+      save: () => Promise.race([saveNow(), new Promise((resolve) => setTimeout(resolve, 8000))]),
       edit(label, data) { performEdit(label, () => ({ buffer: data, selection: state.selection, playhead: state.playhead })); },
       // Fader moves replace the audio in place. Only the first one after a split
       // adds an undo step, so one undo brings the full song back.
@@ -1862,7 +1865,7 @@
     engine = new EngineApi.AudioEngine({ onMeter: showMeter });
     engine.setEffectState(state.effects);
     guard('AI tools', () => { aiTools = createAiTools(); });
-    if (!aiTools) aiTools = { refresh() {}, load() {} };
+    if (!aiTools) aiTools = { refresh() {}, load() {}, backToRecommended() {} };
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
     try { setEditorMode(localStorage.getItem(UI_MODE_STORAGE_KEY), false); } catch (error) { setEditorMode('studio', false); }
     guard('Presets', () => { renderFactoryPresets(); renderUserPresets(); });
