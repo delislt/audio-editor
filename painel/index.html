@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#121318">
   <script src="../theme.js?v=3"></script>
   <script src="../device.js?v=7"></script>
-  <script src="../i18n.js?v=15"></script>
+  <script src="../i18n.js?v=16"></script>
   <title>Dashboard - Audio Editor</title>
   <meta name="description" content="A free, open source audio editor with AI that runs on your device.">
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
@@ -17,7 +17,7 @@
   <link rel="manifest" href="../site.webmanifest?v=3">
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../styles.css?v=20261230-26">
+  <link rel="stylesheet" href="../styles.css?v=20261230-27">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -76,6 +76,7 @@
       <button class="btn solid record-btn" id="recordBtn" type="button" aria-pressed="false"><span class="record-dot" aria-hidden="true"></span><span class="morph-label" id="recordLabel">Record from microphone</span></button>
       <button class="text-btn" id="demoSongBtn" type="button">Try it with a demo song</button>
       <button class="text-btn" id="narrationBtn" type="button">Make a narration from text</button>
+      <button class="text-btn" id="projectOpenBtn" type="button">Open a project</button>
       <span class="record-status" id="recordStatus" aria-live="polite"></span>
     </div>
 
@@ -268,11 +269,12 @@
             <div class="export-settings-grid"><label for="exportSampleRate">Sample Rate<select id="exportSampleRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label><label for="exportChannels">Channels<select id="exportChannels"><option value="2">Stereo</option><option value="1">Mono</option></select></label><label id="bitDepthField" for="exportBitDepth">Bit Depth<select id="exportBitDepth"><option value="16">16-bit</option><option value="24">24-bit</option></select></label><label id="bitrateField" for="exportBitrate" hidden>Bitrate<select id="exportBitrate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label><label for="exportLoudness">Loudness<select id="exportLoudness"><option value="0">Keep as is</option><option value="-14">-14 LUFS (Spotify, YouTube)</option><option value="-16">-16 LUFS (Apple Music, podcasts)</option><option value="-9">-9 LUFS (club, loud)</option></select></label><label class="filename-field" for="exportFilename">Filename<input id="exportFilename" type="text" value="audio-edited.wav" maxlength="120" autocomplete="off"></label></div>
             <button class="download-btn btn solid tinted" id="downloadBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="download"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export audio</span></button>
             <div class="video-export"><div><strong>Video</strong><small>An MP4 with the animated spectrum in the preset colors, ready for Reels, TikTok or YouTube.</small></div><div class="video-export-controls"><label for="videoFormat">Shape<select id="videoFormat"><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><button class="btn solid" id="videoExportBtn" type="button"><span class="icon-swap" data-show="idle"><i data-lucide="clapperboard"></i><i data-lucide="loader-circle"></i><i data-lucide="check"></i></span><span class="morph-label">Export video</span></button></div></div>
+            <div class="video-export"><div><strong>Project</strong><small>Keeps the original, your edits and every setting in one file, to go on later or on another device.</small></div><div class="video-export-controls"><button class="btn solid" id="projectSaveBtn" type="button"><i data-lucide="folder-open"></i>Save project</button></div></div>
           </div>
         </details>
       </div>
     </main>
-    <footer class="app-credit"><span>Free and open source, made for the community.</span><span>Created by <a href="https://www.instagram.com/ar.fidelis/" target="_blank" rel="me noopener" translate="no">@ar.fidelis</a></span><a href="https://github.com/delislt/audio-editor" target="_blank" rel="noopener">Source on GitHub</a></footer>
+    <footer class="app-credit"><span>Free and open source, made for the community.</span><span>Created by <a href="https://www.instagram.com/ar.fidelis/" target="_blank" rel="me noopener" translate="no">@ar.fidelis</a></span><a href="https://github.com/delislt/audio-editor" target="_blank" rel="noopener">Source on GitHub</a><a href="../privacy/">Privacy</a></footer>
   </div>
 
   <div class="preset-toast solid" id="presetToast" aria-live="polite" aria-atomic="true"><span class="preset-toast-icon"><i data-lucide="sparkles"></i></span><span><small>Preset applied</small><strong id="presetToastName">Normal</strong></span></div>
@@ -353,8 +355,8 @@
   </dialog>
 
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-  <script defer src="../loader.js?v=16"></script>
-  <script defer src="../icons.js?v=3"></script>
+  <script defer src="../loader.js?v=17"></script>
+  <script defer src="../icons.js?v=4"></script>
   <script defer src="../audio-editor-core.js?v=20261230-2"></script>
   <script defer src="../audio-engine.js?v=20261230-10"></script>
   <script defer src="../export-engine.js?v=20261230-21"></script>
@@ -366,7 +368,7 @@
   <script defer src="../ai-tools.js?v=16"></script>
   <script defer src="../fine-drag.js?v=1"></script>
   <script defer src="../offline.js?v=1"></script>
-  <script defer src="../script.js?v=20261230-24"></script>
+  <script defer src="../script.js?v=20261230-25"></script>
 </body>
 </html>
 

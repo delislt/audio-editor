@@ -83,7 +83,7 @@
 
     projects() {
       const { app } = this;
-      return [el('div.st-browser-actions', {}, button('New', () => app.run('new'), { icon: 'file-plus' }), button('Open file', () => app.run('openFile'), { icon: 'folder-open' })),
+      return [el('div.st-browser-actions', {}, button('New', () => app.run('new'), { icon: 'file-plus' }), button('Open file', () => app.run('openFile'), { icon: 'folder-open' }), app.host.hasDrive ? button('Google Drive', () => app.run('drive'), { icon: 'cloud' }) : null),
         ...(app.recent.length ? app.recent.map((item) => this.row({ name: item.name, own: true, note: `${new Date(item.savedAt).toLocaleString(root.document.documentElement.lang, { dateStyle: 'short', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, noteOwn: true, icon: item.id === app.project.id ? 'circle-dot' : 'layers', run: item.id === app.project.id ? null : () => app.openProject(item.id), runIcon: 'folder-open', runLabel: 'Open project', menu: () => app.projectMenu(item) })) : [el('p.st-hint', { text: 'Projects saved on this device are listed here.' })]),
         el('p.st-hint', { text: 'The browser may erase its storage. Keep a copy of important projects with File, Save project file.' })];
     }

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Dsp = require('../studio/dsp.js');
-const Zip = require('../studio/zip.js');
+const Zip = require('../zip.js');
 
 const RATE = 48000;
 const sine = (hz, seconds, level = 0.5) => Float32Array.from({ length: Math.round(RATE * seconds) }, (_, i) => level * Math.sin(2 * Math.PI * hz * i / RATE));

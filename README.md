@@ -70,6 +70,12 @@ Both environments share the import and export formats, presets, AI models, theme
 - English and Portuguese (Brazil), picked from the browser language. A choice in Settings or with the flag on the landing page is remembered. A new language is one file in `locales/` plus one line in `i18n.js`.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
 
+### Projects and Google Drive
+
+Both environments save a project file (`.aepj`) with the audio and every setting, which opens on any device. With a Google Cloud client set in `GOOGLE_CLIENT_ID` (`loader.js`), people can also keep projects in their own Google Drive. It is optional, free, has no server, and uses the `drive.file` permission, which only shows the files this site created. The [privacy page](https://delislt.github.io/audio-editor/privacy/) explains it.
+
+To set up the client: enable the Google Drive API in a Google Cloud project, publish an External consent screen with the scope `drive.file`, and create an OAuth client of type Web application with the site's origin. Add `http://localhost:4173` too for local tests. There is no secret to store.
+
 ## Architecture
 
 - `audio-editor-core.js` contains browser-independent buffer editing, selection, history, filename, preset and validation logic.

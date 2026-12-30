@@ -13,10 +13,20 @@
   };
   const pending = {};
 
+  // The Google Cloud client of this site, for projects in Google Drive. It is
+  // public by design: Google only accepts it from the addresses registered for
+  // it. While it is empty, nothing about Drive shows up. Never put a client
+  // secret here.
+  const GOOGLE_CLIENT_ID = '';
+
+  // The .aepj writer and reader, shared by both environments.
+  const ZIP = 'zip.js?v=1';
+  const needZip = () => (loaded.has('zip') ? Promise.resolve() : inject(local(ZIP)).then(() => loaded.add('zip')));
+
   // Everything only Studio Mode needs, in the order it depends on. Simple Mode
   // never downloads any of it.
-  const STUDIO_VERSION = '20261230-30';
-  const STUDIO = ['icons', 'model', 'dsp', 'zip', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'lab', 'studio'];
+  const STUDIO_VERSION = '20261230-31';
+  const STUDIO = ['icons', 'model', 'dsp', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'lab', 'studio'];
   let studio = null;
   function needStudio() {
     if (!studio) {
@@ -28,7 +38,7 @@
         document.head.appendChild(link);
       });
       const words = root.AudioEditorI18n ? root.AudioEditorI18n.pack('studio') : null;
-      const scripts = STUDIO.reduce((chain, name) => chain.then(() => (loaded.has(name) ? null : inject(`${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`).then(() => loaded.add(name)))), Promise.resolve());
+      const scripts = STUDIO.reduce((chain, name) => chain.then(() => (loaded.has(name) ? null : inject(`${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`).then(() => loaded.add(name)))), needZip());
       studio = Promise.all([style, words, scripts]).then(() => root.AudioEditorStudio);
       studio.catch(() => { studio = null; });
     }
@@ -48,6 +58,20 @@
       lab.catch(() => { lab = null; });
     }
     return lab;
+  }
+  // The Projects window: project files and Google Drive.
+  const PROJECTS_VERSION = '1';
+  const PROJECTS = ['project-file', 'drive', 'projects'];
+  let projects = null;
+  function needProjects() {
+    if (!projects) {
+      const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = `${local('projects.css')}?v=${PROJECTS_VERSION}`;
+      const style = new Promise((resolve, reject) => { link.onload = resolve; link.onerror = () => { link.remove(); reject(new Error('A part of the editor could not be downloaded. Check your connection and try again.')); }; });
+      document.head.appendChild(link);
+      projects = Promise.all([style, PROJECTS.reduce((chain, name) => chain.then(() => (loaded.has(name) ? null : inject(`${local(`${name}.js`)}?v=${PROJECTS_VERSION}`).then(() => loaded.add(name)))), needZip())]).then(() => root.AudioEditorProjects);
+      projects.catch(() => { projects = null; });
+    }
+    return projects;
   }
   const loaded = new Set();
 
@@ -76,10 +100,10 @@
 
   // For an installed app: what loads on demand or inside workers. A test keeps
   // these versions equal to the ones in use.
-  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=5', 'studio/dsp-worker.js?v=20261230-30', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=13', 'locales/pt-BR.studio.js?v=5'];
+  const INSIDE = ['encode-worker.js?v=20261230-21', 'limiter-worklet.js?v=20261230-10', 'ai-worker.js?v=14', 'resample-worker.js?v=1', 'ai-whisper.js?v=1', 'ai-midi.js?v=1', 'ai-speech.js?v=1', 'ai-highs.js?v=3', 'vendor/basic-pitch-0.4.0/nmp.onnx?v=1', 'vendor/denoise-dereverb-0.6.1/dereverb.js', 'locales/pt-BR.lab.js?v=6', 'studio/dsp-worker.js?v=20261230-31', 'studio/worklets.js?v=20261230-20', 'locales/pt-BR.js?v=14', 'locales/pt-BR.studio.js?v=6'];
   const workerFiles = (inStudio) => INSIDE.filter((name) => !/^ai-|^resample|\.lab\.|^vendor/.test(name) && (inStudio || !name.includes('studio'))).map(local);
-  const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
+  const offlineFiles = () => [...Object.values(LIBRARIES).flatMap((library) => library.urls), ...INSIDE.map(local), local(ZIP), `${local('projects.css')}?v=${PROJECTS_VERSION}`, ...PROJECTS.map((name) => `${local(`${name}.js`)}?v=${PROJECTS_VERSION}`), `${local('ai-lab.css')}?v=${LAB_VERSION}`, ...LAB.map((name) => `${local(`${name}.js`)}?v=${LAB_VERSION}`), `${local('studio/studio.css')}?v=${STUDIO_VERSION}`, ...STUDIO.map((name) => `${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`)];
 
-  root.AudioEditorLoader = { need, needStudio, needLab, offlineFiles, workerFiles, urls: (name) => LIBRARIES[name].urls.slice() };
+  root.AudioEditorLoader = { need, needStudio, needLab, needProjects, driveId: GOOGLE_CLIENT_ID, base: local('./'), offlineFiles, workerFiles, urls: (name) => LIBRARIES[name].urls.slice() };
   if (typeof module === 'object' && module.exports) module.exports = root.AudioEditorLoader;
 })(typeof window !== 'undefined' ? window : globalThis);

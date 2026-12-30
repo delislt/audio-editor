@@ -27,10 +27,14 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `loader.js`: heavy libraries (lamejs, FLAC decoder, Mediabunny) load on first use through `AudioEditorLoader.need(name)`. Do not add them back as script tags.
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
 - `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
+- `zip.js`, `project-file.js`: the `.aepj` container for both environments, and the project file of Simple Mode (`simple.json`, the original file, and the edited audio as raw 32-bit floats only when it differs). The studio's file has a `project.json` instead and is made in `studio/store.js`. `kindOf` tells them apart.
+- `drive.js`: projects in the Google Drive of the person, with the scope `drive.file` only, straight from the browser. The token lives in memory. Tested in Node with a fake Drive (`tests/drive.test.js`).
+- `projects.js`, `projects.css`: the Projects window, loaded by `AudioEditorLoader.needProjects()`, for both environments through the `stage` made by `openProjects()` in `script.js`. `localStorage` keeps which Drive file belongs to each project and its checksum, so a copy changed elsewhere is never replaced without asking.
+- `privacy/index.html`: privacy page, required by Google's consent screen. Update it when a new service is used or anything new is stored.
 - `project-store.js`: IndexedDB autosave of the open project and the crash marker.
 - `tour.js`: first visit. Asks for language, environment and look once, then, in Simple Mode, points balloons at the real controls (part one on entering, part two when a song is open). Settings can replay it.
 - `i18n.js`, `locales/`, `flags/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
-- `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `zip.js`, `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
+- `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
 - `locales/pt-BR.studio.js`, `locales/pt-BR.lab.js`: words only the studio, or only the AI windows, use.
 - `fine-drag.js`: Shift makes any range input move finer while dragged. It sets the value in the capture phase, before other listeners.
 - `sw.js`, `offline.js`: offline use. Pages come from the network first; files with `?v=` are saved for good, so a changed file must always get a new version. A test checks that each file is asked for with a single version everywhere, including the lists in `loader.js`.
@@ -73,6 +77,7 @@ Do not open `index.html` only through a `file://` URL when validating changes; u
 
 - `studio/` files: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`.
 - `ai-lab.js`, `ai-lab.css`, `ai-transcript.js`, `ai-midi.js`: `LAB_VERSION` in `loader.js`.
+- `project-file.js`, `drive.js`, `projects.js`, `projects.css`: `PROJECTS_VERSION` in `loader.js`; `zip.js`: `ZIP` in the same file.
 - `locales/pt-BR.studio.js` and `locales/pt-BR.lab.js` share one version, in `i18n.js` and `loader.js`.
 - Workers, worklets and languages: the file that loads them and the `INSIDE` list in `loader.js`.
 - Everything else: the pages in `index.html` and `painel/index.html`.
@@ -106,7 +111,8 @@ There are currently no repository commands for build, lint, formatting, type che
 - Simple Mode keeps its layout. Structural interface changes belong in the studio.
 - Performance Mode never lowers export quality.
 - Models download only after the person asks.
-- Preserve local-only processing: do not add uploads, telemetry, or backend calls without explicit product direction.
+- Preserve local-only processing: do not add uploads, telemetry, or backend calls without explicit product direction. The only upload is a project the person sends to their own Google Drive.
+- Google Drive is optional and nothing depends on it. Google's script loads only when the Projects window opens. `GOOGLE_CLIENT_ID` in `loader.js` is public and may be committed; a client secret never. While it is empty, every mention of Drive in the editor stays hidden.
 - Maintain pointer, touch, keyboard, and narrow-screen behavior for UI changes.
 
 ## Dependencies and generated files
@@ -175,7 +181,9 @@ Do not repeat these without new evidence.
 - WebGPU was not tested with the real files of Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. The first three ran on the processor.
 - Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
 - Nobody has judged by ear the echo removal and the rebuilt highs.
-- Simple Mode has no project file: it keeps one autosaved project. Only the studio has `.aepj`.
+- `GOOGLE_CLIENT_ID` is still empty, so Google Drive is off on the live site. It was only tested against a simulated Google, never with a real account.
+- Simple Mode keeps one autosaved project. Its edited audio goes uncompressed into the project file (about 20 MB per stereo minute at 44.1 kHz), and the parts split by the AI and the undo history stay out.
+- Drive saving is manual; nothing is sent in the background.
 - Shift does not cover the points of the EQ graph and of automation.
 - When the browser has no storage left, a model runs but is not kept, and the text still says it downloads the first time only.
 - The AI uses one processor thread, because the pages are not cross-origin isolated.

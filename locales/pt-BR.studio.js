@@ -3,7 +3,7 @@
 // Português (Brasil), words only the studio uses. The rest is in pt-BR.js.
 (typeof window !== 'undefined' ? window : globalThis).AudioEditorI18n.add('pt-BR', {
   // ---- Top bar and menus ----
-  'Untitled project': 'Projeto sem nome', 'Rename project': 'Renomear projeto', 'Project name': 'Nome do projeto', 'Menu': 'Menu', 'Menus': 'Menus', 'File': 'Arquivo', 'View': 'Ver', 'Close': 'Fechar',
+  'Untitled project': 'Projeto sem nome', 'Rename project': 'Renomear projeto', 'Menu': 'Menu', 'Menus': 'Menus', 'File': 'Arquivo', 'View': 'Ver', 
   'New project': 'Novo projeto', 'Open project file (.aepj)': 'Abrir arquivo de projeto (.aepj)', 'Save as': 'Salvar como', 'Save project file (.aepj)': 'Salvar arquivo de projeto (.aepj)', 'Tags and cover': 'Dados e capa', 'Tags': 'Dados',
   'Undo: {0}': 'Desfazer: {0}', 'Redo: {0}': 'Refazer: {0}', 'Undone': 'Desfeito', 'Redone': 'Refeito',
   'Paste and push the rest': 'Colar e empurrar o resto', 'Duplicate': 'Duplicar', 'Delete and close the gap': 'Excluir e fechar o espaço', 'Select all': 'Selecionar tudo',
@@ -43,7 +43,7 @@
   'Master limiter': 'Limitador do master', 'Limiter ceiling': 'Teto do limitador', 'The limiter keeps the mix from clipping. It does nothing while the mix stays under the ceiling.': 'O limitador evita que a mixagem estoure. Ele não faz nada enquanto a mixagem fica abaixo do teto.',
 
   // ---- Files, presets, projects ----
-  'Files': 'Arquivos', 'Effects': 'Efeitos', 'Projects': 'Projetos', 'Import audio': 'Importar áudio', 'Imported files': 'Arquivos importados', 'Recordings': 'Gravações', 'Recording': 'Gravação', 'Parts made by the AI': 'Partes feitas pela IA', 'Rendered audio': 'Áudio renderizado',
+  'Files': 'Arquivos', 'Effects': 'Efeitos', 'Import audio': 'Importar áudio', 'Imported files': 'Arquivos importados', 'Recordings': 'Gravações', 'Recording': 'Gravação', 'Parts made by the AI': 'Partes feitas pela IA', 'Rendered audio': 'Áudio renderizado',
   'Files you import, record or make with the AI are listed here. Drag them to the timeline.': 'Os arquivos que você importa, grava ou cria com a IA aparecem aqui. Arraste para a linha do tempo.',
   'Add to the timeline at the playhead': 'Colocar na linha do tempo, no cursor', 'Add to the timeline': 'Colocar na linha do tempo', 'More options': 'Mais opções', 'Select its clips': 'Selecionar os clipes dele', 'Remove from project': 'Remover do projeto', 'Remove file': 'Remover arquivo', 'Remove': 'Remover',
   'Remove this file?': 'Remover este arquivo?', 'Its clips leave the timeline too. You can undo this.': 'Os clipes dele também saem da linha do tempo. Você pode desfazer.',
@@ -54,22 +54,21 @@
   'Bring {0} from Simple Mode': 'Trazer {0} do Modo simples', 'Bring the song': 'Trazer a música', 'Try it with a demo': 'Testar com um exemplo', 'Continue a project': 'Continuar um projeto', 'The demo song could not be loaded.': 'Não foi possível carregar a música de exemplo.',
   'Import {0} files': 'Importar {0} arquivos', 'How should they go on the timeline?': 'Como eles devem entrar na linha do tempo?', 'One after another': 'Um depois do outro', 'One track each': 'Uma faixa para cada', 'Importing audio': 'Importando áudio', 'Importing {0}': 'Importando {0}', 'Import anyway': 'Importar mesmo assim',
   '{0} could not be opened. The file may be damaged, or this browser does not support its format.': 'Não foi possível abrir {0}. O arquivo pode estar danificado, ou este navegador não aceita o formato.',
-  'Opening the audio': 'Abrindo o áudio', 'Opening the project': 'Abrindo o projeto', 'Making the project file': 'Criando o arquivo do projeto', 'Project saved on this device.': 'Projeto salvo neste aparelho.', 'Project file saved. It opens on any device, with all the audio.': 'Arquivo do projeto salvo. Ele abre em qualquer aparelho, com todo o áudio.',
-  'Save as a new project': 'Salvar como novo projeto', 'You are now working on the copy.': 'Agora você está trabalhando na cópia.', 'This project could not be opened.': 'Não foi possível abrir este projeto.', '{0} audio files of this project are missing. Their clips stay silent.': 'Faltam {0} arquivos de áudio deste projeto. Os clipes deles ficam mudos.',
+  'Opening the audio': 'Abrindo o áudio', 'Opening the project': 'Abrindo o projeto', 'Project saved on this device.': 'Projeto salvo neste aparelho.', 
+  'Save as a new project': 'Salvar como novo projeto', 'You are now working on the copy.': 'Agora você está trabalhando na cópia.', '{0} audio files of this project are missing. Their clips stay silent.': 'Faltam {0} arquivos de áudio deste projeto. Os clipes deles ficam mudos.',
   'This project is not saved': 'Este projeto não está salvo', 'If you go on, its changes are lost.': 'Se continuar, as mudanças serão perdidas.', 'Go on without saving': 'Continuar sem salvar', '{0} Keep a copy with File, Save project file.': '{0} Guarde uma cópia em Arquivo, Salvar arquivo de projeto.',
   'This browser does not keep projects here. Save a project file instead.': 'Este navegador não guarda projetos aqui. Salve um arquivo de projeto.', 'There is not enough space on this device.': 'Não há espaço suficiente neste aparelho.', 'The project could not be saved.': 'Não foi possível salvar o projeto.', 'This project is no longer on this device.': 'Este projeto não está mais neste aparelho.',
-  'This project file is damaged or incomplete.': 'Este arquivo de projeto está danificado ou incompleto.', 'This file is not an Audio Editor project.': 'Este arquivo não é um projeto do Audio Editor.', 'This file is damaged or is not an Audio Editor project.': 'Este arquivo está danificado ou não é um projeto do Audio Editor.', 'This is too large for one file (over 4 GB).': 'Isto é grande demais para um arquivo (mais de 4 GB).',
   'Switch to Simple Mode': 'Mudar para o Modo simples', 'Your project stays saved here, with all its tracks. Simple Mode edits one file at a time, so you can also take something with you.': 'Seu projeto continua salvo aqui, com todas as faixas. O Modo simples edita um arquivo por vez, então você também pode levar algo com você.',
   'Take the selected clip': 'Levar o clipe selecionado', 'Take a copy of the mix': 'Levar uma cópia da mixagem', 'Just switch': 'Só mudar', 'Preparing the clip': 'Preparando o clipe', 'Preparing the mix': 'Preparando a mixagem',
 
   // ---- Messages ----
-  'Wait for the current task to finish, or cancel it.': 'Espere a tarefa atual terminar, ou cancele.', 'Something went wrong. Try again.': 'Algo deu errado. Tente de novo.', 'Cancelled.': 'Cancelado.', 'Progress': 'Progresso', 'Stop the recording first.': 'Pare a gravação primeiro.',
+  'Wait for the current task to finish, or cancel it.': 'Espere a tarefa atual terminar, ou cancele.', 'Cancelled.': 'Cancelado.', 'Stop the recording first.': 'Pare a gravação primeiro.',
   'The mix is clipping. Lower some tracks, or turn on the master limiter.': 'A mixagem está estourando. Abaixe algumas faixas, ou ligue o limitador do master.', 'Turn on': 'Ligar', 'Turn on the limiter': 'Ligar o limitador',
   'Select an audio track first.': 'Selecione uma faixa de áudio primeiro.', 'This track is empty.': 'Esta faixa está vazia.', 'Select some clips first.': 'Selecione alguns clipes primeiro.', 'Select a clip first.': 'Selecione um clipe primeiro.', 'The audio of this clip is still loading.': 'O áudio deste clipe ainda está carregando.',
   'Audio processing stopped. Try again.': 'O processamento de áudio parou. Tente de novo.', 'Stopped.': 'Parado.',
 
   'This device ran out of memory for this step.': 'Este aparelho ficou sem memória nesta etapa.', 'This device ran out of memory for this step. Your project is still open. Freeze tracks, remove unused files or close other tabs.': 'Este aparelho ficou sem memória nesta etapa. Seu projeto continua aberto. Congele faixas, remova arquivos sem uso ou feche outras abas.',
-  'This project was made with a newer version of Audio Editor. Reload the page and try again.': 'Este projeto foi feito em uma versão mais nova do Audio Editor. Recarregue a página e tente de novo.', 'The audio of {0} is missing, so the project file would be incomplete.': 'Falta o áudio de {0}, então o arquivo do projeto ficaria incompleto.',
+  'The audio of {0} is missing, so the project file would be incomplete.': 'Falta o áudio de {0}, então o arquivo do projeto ficaria incompleto.',
   'The browser may erase its storage. Keep a copy of important projects with File, Save project file.': 'O navegador pode apagar o que guarda. Mantenha uma cópia dos projetos importantes em Arquivo, Salvar arquivo de projeto.',
   'This is a lot of audio for this device': 'Isto é muito áudio para este aparelho', 'These files need about {0} MB of memory once open, on top of the {1} MB in use. The page may become slow or close.': 'Estes arquivos precisam de uns {0} MB de memória depois de abertos, além dos {1} MB em uso. A página pode ficar lenta ou fechar.',
 

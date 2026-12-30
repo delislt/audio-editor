@@ -1,0 +1,231 @@
+'use strict';
+
+// The Projects window, the same in both environments: a project file on this
+// device and, when the person wants it, projects in their own Google Drive.
+// It never touches a project by itself: script.js gives it a `stage`.
+// Loaded by AudioEditorLoader.needProjects() the first time it opens.
+(function (root) {
+  const { document } = root;
+  const Loader = root.AudioEditorLoader;
+  const icon = (name) => { const holder = document.createElement('i'); holder.innerHTML = root.AudioEditorIcons.svg(name); return holder.firstChild; };
+  const LINKS_KEY = 'audio-editor-drive-links';
+  const GOOGLE = 'https://accounts.google.com/gsi/client';
+
+  function el(tag, props, ...children) {
+    const [name, ...classes] = tag.split('.');
+    const node = document.createElement(name || 'div');
+    if (classes.length) node.className = classes.join(' ');
+    Object.entries(props || {}).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === false) return;
+      if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else if (key === 'text') node.textContent = value;
+      else if (key in node && !['type', 'translate'].includes(key)) node[key] = value;
+      else node.setAttribute(key, value === true ? '' : value);
+    });
+    children.flat().forEach((child) => { if (child) node.append(child); });
+    if (name === 'button' && !node.hasAttribute('type')) node.type = 'button';
+    return node;
+  }
+  const button = (label, onclick, props) => el(`button.pj-btn${props && props.main ? '.main' : ''}`, { onclick, disabled: props && props.disabled }, props && props.icon ? icon(props.icon) : null, el('span', { text: label }));
+  const size = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
+  const when = (time) => new Date(time).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
+
+  // Which Drive file each project of this browser goes to, and how it was the
+  // last time: { key: { id, mark, name, at } }.
+  function links() { try { return JSON.parse(root.localStorage.getItem(LINKS_KEY)) || {}; } catch (error) { return {}; } }
+  function link(key, file, name) {
+    if (!key) return;
+    const all = links();
+    if (file) all[key] = { id: file.id, mark: file.mark, name, at: Date.now() }; else delete all[key];
+    const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 200);
+    try { root.localStorage.setItem(LINKS_KEY, JSON.stringify(Object.fromEntries(kept))); } catch (error) {}
+  }
+
+  let drive = null;
+  let googleReady = null;
+  function needGoogle() {
+    if (!googleReady) {
+      googleReady = new Promise((resolve, reject) => {
+        const script = el('script', { src: GOOGLE });
+        script.onload = resolve;
+        script.onerror = () => { script.remove(); googleReady = null; reject(new Error('Google could not be reached. Check your connection, or a blocker in this browser, and try again.')); };
+        document.head.append(script);
+      });
+    }
+    return googleReady;
+  }
+
+  class Window {
+    constructor(stage) {
+      this.stage = stage; this.files = null; this.job = null; this.editing = ''; this.question = null; this.wanted = Boolean(Loader.driveId);
+      if (this.wanted && !drive) drive = root.AudioEditorDrive.create({ clientId: Loader.driveId });
+      this.body = el('div.pj-body');
+      this.status = el('p.pj-status', { role: 'status' });
+      this.input = el('input', { type: 'file', accept: '.aepj', hidden: true, onchange: () => { const [file] = this.input.files; this.input.value = ''; if (file) this.openFile(file); } });
+      this.node = el('dialog.app-dialog.projects', { 'aria-labelledby': 'projectsTitle' },
+        el('div.pj-head', {}, el('h2', { id: 'projectsTitle', text: 'Projects' }), el('button.pj-close', { onclick: () => this.node.close(), 'aria-label': 'Close' }, icon('x'))), this.body, this.status, this.input);
+      this.node.addEventListener('click', (event) => { if (event.target === this.node && !this.job) this.node.close(); });
+      this.node.addEventListener('cancel', (event) => { if (this.job) { event.preventDefault(); this.job.controller.abort(); } });
+      this.node.addEventListener('close', () => { if (this.job) this.job.controller.abort(); this.node.remove(); });
+      this.leaving = (event) => { if (this.job && this.job.sending) event.preventDefault(); };
+      document.body.append(this.node);
+      this.draw(); this.node.showModal();
+      if (this.wanted) {
+        needGoogle().then(() => { this.google = true; this.draw(); if (drive.connected()) this.refresh(); }, (error) => { this.googleError = error.message; this.draw(); });
+      }
+    }
+
+    say(text, kind) { this.status.textContent = text || ''; this.status.dataset.kind = kind || ''; }
+    fail(error) {
+      if (error && error.cancelled) { this.say(''); return; }
+      root.AudioEditorDevice.logError(String((error && error.message) || error));
+      this.say((error && error.message) || 'Something went wrong. Try again.', 'error');
+    }
+
+    // One thing at a time, with progress and Cancel.
+    async work(label, action, sending) {
+      if (this.job) return undefined;
+      const job = { label, share: null, controller: new AbortController(), sending };
+      this.job = job; this.say(''); this.draw(); root.addEventListener('beforeunload', this.leaving);
+      const step = (share, text) => { job.share = share; if (text) job.label = text; this.paint(); };
+      try { return await action(step, job.controller.signal); } catch (error) { this.fail(error); return undefined; } finally { this.job = null; root.removeEventListener('beforeunload', this.leaving); if (this.node.isConnected) this.draw(); }
+    }
+    paint() {
+      const { job } = this; if (!job || !this.bar) return;
+      const percent = job.share === null ? '' : ` ${Math.round(job.share * 100)}%`;
+      this.barText.textContent = job.label; this.barMore.textContent = percent;
+      if (job.share === null) this.bar.removeAttribute('value'); else this.bar.value = job.share;
+    }
+
+    // ---------------- What is on screen ----------------
+    draw() {
+      const focus = document.activeElement && this.node.contains(document.activeElement) ? document.activeElement.dataset.keep : '';
+      const project = this.stage.current(); const busy = Boolean(this.job || this.question);
+      const parts = [];
+      parts.push(el('section.pj-part', {},
+        el('h3', { text: 'This project' }),
+        project ? el('p.pj-name', { text: project.name, translate: 'no' }) : el('p', { text: 'Nothing is open yet. Open a project here, or start with a song.' }),
+        el('div.pj-row', {},
+          project && this.wanted ? button('Save to Google Drive', () => this.save(), { main: true, icon: 'cloud-upload', disabled: busy || !this.google }) : null,
+          project ? button('Save project file', () => this.saveFile(), { icon: 'download', main: !this.wanted, disabled: busy }) : null,
+          button('Open project file', () => this.input.click(), { icon: 'folder-open', disabled: busy })),
+        el('p.pj-note', { text: 'A project keeps the audio and every setting, so you can go on editing later or on another device.' })));
+      if (this.question) parts.push(this.question);
+      if (this.job) {
+        this.barText = el('span'); this.barMore = el('span', { translate: 'no' }); this.bar = el('progress', { max: 1, 'aria-label': 'Progress' });
+        parts.push(el('div.pj-progress', {}, el('p', {}, this.barText, this.barMore), this.bar, button('Cancel', () => this.job && this.job.controller.abort())));
+        this.paint();
+      }
+      if (this.wanted) parts.push(this.drivePart(busy));
+      this.body.replaceChildren(...parts);
+      if (focus) { const again = this.body.querySelector(`[data-keep="${CSS.escape(focus)}"]`); if (again) again.focus(); }
+    }
+
+    drivePart(busy) {
+      const about = el('p.pj-note', {}, el('span', { text: 'Optional. The files go straight to your own Drive, and this site only sees the ones it created there.' }), ' ', el('a', { href: new URL('privacy/', Loader.base).href, target: '_blank', rel: 'noopener', text: 'Privacy' }));
+      if (!drive.connected()) {
+        return el('section.pj-part', {}, el('h3', { text: 'Google Drive' }), el('p', { text: 'Keep your projects in your own Google Drive and open them on another device.' }),
+          this.googleError ? el('p.pj-status', { 'data-kind': 'error', text: this.googleError }) : null,
+          el('div.pj-row', {}, button('Connect Google Drive', () => this.connect(), { icon: 'cloud', disabled: busy || !this.google })), about);
+      }
+      const rows = !this.files ? [el('p', { text: 'Reading your projects...' })] : this.files.length ? [el('ul.pj-list', {}, this.files.map((file) => this.row(file, busy)))] : [el('p', { text: 'No projects in your Drive yet.' })];
+      return el('section.pj-part', {}, el('h3', { text: 'Google Drive' }),
+        el('p.pj-account', {}, el('span', { text: drive.account, translate: 'no' }), el('button.text-btn', { text: 'Disconnect', disabled: busy, onclick: () => { drive.disconnect(); this.files = null; this.say('Disconnected. Your projects are still in your Drive.'); this.draw(); } })),
+        ...rows, about);
+    }
+
+    row(file, busy) {
+      if (this.editing === file.id) {
+        const input = el('input', { type: 'text', value: file.name, maxLength: 120, 'aria-label': 'Project name', autocomplete: 'off' });
+        const apply = () => { const name = input.value.trim(); this.editing = ''; if (!name || name === file.name) { this.draw(); return; } this.work('Renaming', async () => { await drive.rename(file.id, name); await this.reload(); }); };
+        const form = el('form.pj-rename', { onsubmit: (event) => { event.preventDefault(); apply(); } }, input, el('button.pj-btn.main', { type: 'submit' }, el('span', { text: 'Save' })), button('Cancel', () => { this.editing = ''; this.draw(); }));
+        input.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.editing = ''; this.draw(); } });
+        root.setTimeout(() => { input.focus(); input.select(); });
+        return el('li', {}, form);
+      }
+      const small = (name, label, run) => el('button.pj-icon', { 'aria-label': label, title: label, disabled: busy, 'data-keep': `${name}-${file.id}`, onclick: run }, icon(name));
+      return el('li', {},
+        el('button.pj-open', { disabled: busy, 'data-keep': `open-${file.id}`, onclick: () => this.open(file) }, el('strong', { text: file.name, translate: 'no' }), el('small', {}, el('span', { text: file.mode === 'studio' ? 'Studio Mode' : 'Simple Mode' }), el('span', { text: `, ${when(file.at)}, ${size(file.size)}`, translate: 'no' }))),
+        small('pencil', 'Rename', () => { this.editing = file.id; this.draw(); }), small('trash-2', 'Move to the Drive bin', () => this.bin(file)));
+    }
+
+    // Asks inside the window. Resolves to the value of the button.
+    ask(title, text, actions) {
+      return new Promise((resolve) => {
+        const answer = (value) => { this.question = null; this.node.removeEventListener('close', close); resolve(value); if (this.node.isConnected) this.draw(); };
+        const close = () => answer('');
+        this.node.addEventListener('close', close);
+        this.question = el('div.pj-question', { role: 'group', 'aria-label': title }, el('strong', { text: title }), el('p', { text }), el('div.pj-row', {}, actions.map(([value, label, main]) => button(label, () => answer(value), { main }))));
+        this.draw(); this.question.querySelector('button').focus();
+      });
+    }
+
+    // ---------------- Google Drive ----------------
+    async connect() {
+      try { await drive.connect(); this.say(''); await this.refresh(); return true; } catch (error) { this.fail(error); this.draw(); return false; }
+    }
+    async refresh() { this.draw(); try { await this.reload(); } catch (error) { this.fail(error); } if (this.node.isConnected) this.draw(); }
+    async reload() { if (!drive.account) await drive.who(); this.files = await drive.list(); }
+
+    async save() {
+      // Google's window has to open from the click itself.
+      if (!drive.connected() && !(await this.connect())) return;
+      const project = this.stage.current(); if (!project) return;
+      const known = links()[project.key]; let id = '';
+      if (known) {
+        const file = await this.work('Checking your Drive', () => drive.look(known.id).then((found) => ({ found })));
+        if (!file) return;
+        if (file.found) {
+          id = file.found.id;
+          if (file.found.mark !== known.mark) {
+            const answer = await this.ask('The project in your Drive is different', `It was changed on ${when(file.found.at)}, probably on another device. Replacing it loses that version.`, [['copy', 'Save as another project', true], ['replace', 'Replace it'], ['', 'Cancel']]);
+            if (!answer) return;
+            if (answer === 'copy') id = '';
+          }
+        }
+      }
+      await this.work('Making the project file', async (step, signal) => {
+        const blob = await project.pack((share) => step(share));
+        if (signal.aborted) throw Object.assign(new Error('Cancelled.'), { cancelled: true });
+        step(0, 'Sending to Google Drive');
+        // A name changed in Drive stays, unless it was also changed here.
+        const name = !id || known.name !== project.name ? project.name : '';
+        const file = await drive.save({ id, name, mode: project.mode, blob }, { signal, onProgress: (share) => step(share) });
+        link(project.key, file, project.name);
+        await this.reload().catch(() => {});
+        this.say('Saved to your Google Drive.', 'success');
+      }, true);
+    }
+
+    async open(file) {
+      const blob = await this.work('Downloading the project', (step, signal) => { step(0); return drive.open(file.id, { size: file.size, signal, onProgress: (share) => step(share) }); });
+      if (blob && this.node.isConnected) await this.hand(blob, file);
+    }
+
+    async bin(file) {
+      if (!(await this.ask('Move to the Drive bin?', `${file.name} leaves this list. Google keeps it in the bin for 30 days, and you can bring it back from there.`, [['', 'Cancel'], ['yes', 'Move to bin']]))) return;
+      await this.work('Moving to the bin', async () => { await drive.bin(file.id); await this.reload(); this.say('Moved to the Drive bin.', 'success'); });
+    }
+
+    // ---------------- Files ----------------
+    async saveFile() {
+      const project = this.stage.current(); if (!project) return;
+      await this.work('Making the project file', async (step, signal) => {
+        const blob = await project.pack((share) => step(share)); if (signal.aborted) return;
+        this.stage.download(blob, project.name);
+        this.say('Project file saved. It opens on any device, with all the audio.', 'success');
+      });
+    }
+    openFile(file) { return this.hand(file, null); }
+    // The page shows how the opening goes, so the window leaves first.
+    async hand(blob, file) {
+      let kind;
+      try { kind = await root.AudioEditorProjectFile.kindOf(blob); } catch (error) { this.fail(error); return; }
+      this.node.close();
+      const key = await this.stage.open(blob, kind, file ? file.name : '');
+      if (key && file) link(key, file, (this.stage.current() || {}).name || file.name);
+    }
+  }
+
+  root.AudioEditorProjects = { open: (stage) => { if (!document.querySelector('dialog.projects')) return new Window(stage); return null; } };
+})(window);

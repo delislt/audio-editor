@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
-const sources = ['.', 'studio', 'locales', 'painel'].flatMap((folder) => fs.readdirSync(path.join(root, folder)).filter((name) => /\.(?:js|html|css)$/.test(name)).map((name) => path.posix.join(folder, name)));
+const sources = ['.', 'studio', 'locales', 'painel', 'privacy'].flatMap((folder) => fs.readdirSync(path.join(root, folder)).filter((name) => /\.(?:js|html|css)$/.test(name)).map((name) => path.posix.join(folder, name)));
 
 test('every file is asked for with one single version', () => {
   const studioVersion = /STUDIO_VERSION = '([^']+)'/.exec(read('loader.js'))[1];

@@ -922,12 +922,13 @@
   async function loadAudioFile(file, saved) {
     if (state.aiRunning) return showBusyMessage();
     if (state.loading || state.exporting) return;
+    if (file && /\.aepj$/i.test(file.name || '') && !saved) return openProjectFile(file);
     if (!file || (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || ''))) return showMessage('Choose an MP3, WAV, FLAC, M4A/AAC or OGG audio file.', 'error');
     let ready = false;
     setProcessing(true, 'Reading audio file...', 10);
     engine.primeFromGesture();
     try {
-      if (!saved && !(await fitsThisDevice(file))) return;
+      if ((!saved || saved.imported) && !(await fitsThisDevice(file))) return;
       engine.stop(); cancelAnimationFrame(state.animationFrame);
       Store.mark('open');
       // Make room before decoding: undo steps, clipboard and AI parts belong to
@@ -941,7 +942,8 @@
       bytes = null;
       if (!decoded || !decoded.length) throw new Error('The decoded audio is empty.');
       let edited = null;
-      if (saved && saved.edited) {
+      if (saved && saved.data) edited = dataToNative(saved.data);
+      else if (saved && saved.edited) {
         setProcessing(true, 'Restoring your edits...', 70);
         try { edited = dataToNative(await Store.loadAudio(saved.edited)); } catch (error) { saved.edited = null; showMessage('The edited audio could not be restored, so the original was opened.', 'error', 0); }
       }
@@ -951,7 +953,9 @@
       state.workingBuffer = edited || decoded;
       state.workingData = nativeToData(state.workingBuffer);
       state.selection = null; state.playhead = 0; state.zoom = 1; state.file = file;
-      autosave.start(saved);
+      // A project that came in a file is new to this device.
+      autosave.start(saved && !saved.imported ? saved : null);
+      state.projectId = (saved && !saved.imported && saved.id) || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       state.compareMode = 'modified';
       engine.setBuffers(state.originalBuffer, state.workingBuffer); engine.setCompareMode('modified'); engine.setEffectState(state.effects);
       $('fileName').textContent = file.name;
@@ -973,6 +977,7 @@
       if (ready && Tour) Tour.songReady();
       $('fileInput').value = '';
     }
+    return ready;
   }
 
   // ---------------- Automatic saving ----------------
@@ -1002,7 +1007,7 @@
 
   function projectRecord() {
     return {
-      name: state.file.name, type: state.file.type, edited: autosave.audio,
+      id: state.projectId, name: state.file.name, type: state.file.type, edited: autosave.audio,
       effects: state.effects, preset: state.activePreset, presetName: I18n.original($('activePresetName')), colors: state.vibeColors.slice(),
       selection: state.selection, playhead: state.playhead, zoom: state.zoom, metadata: collectMetadata(), filename: $('exportFilename').value, transcript: state.workingData.transcript || null,
     };
@@ -1045,7 +1050,7 @@
 
   async function restoreSettings(saved) {
     fillMetadata(saved.metadata);
-    if (saved.transcript && Array.isArray(saved.transcript.words) && (saved.edited || state.workingBuffer === state.originalBuffer)) state.workingData.transcript = saved.transcript;
+    if (saved.transcript && Array.isArray(saved.transcript.words) && (saved.edited || saved.data || state.workingBuffer === state.originalBuffer)) state.workingData.transcript = saved.transcript;
     state.fileMetadata = Object.assign({}, saved.metadata);
     if (saved.filename) $('exportFilename').value = saved.filename;
     await applyEffects(saved.effects, saved.preset, saved.presetName, saved.colors, { allowWhileProcessing: true });
@@ -1054,7 +1059,7 @@
     updateProgress(saved.playhead || 0);
     engine.startedOffset = state.playhead;
     updateSelectionUI();
-    setSaveStatus('Saved on this device');
+    if (!saved.imported) setSaveStatus('Saved on this device');
   }
 
   // The stored project is only offered, never opened by itself: if opening it
@@ -1373,6 +1378,58 @@
         triggerDownload(ExportApi.encodeWav(dataToNative(data), 16, null), `${base} - ${part}.wav`);
       },
     });
+  }
+
+  // ---------------- Projects: files and Google Drive ----------------
+  // Both environments use the same window (projects.js).
+  const studioApp = () => (state.editorMode === 'studio' && window.AudioEditorStudio ? window.AudioEditorStudio.current : null);
+  function tell(text) { const app = studioApp(); if (app) app.message(text, 'error', 0); else showMessage(text, 'error', 0); }
+
+  async function openProjects() {
+    const app = studioApp();
+    if (isBusy()) return showBusyMessage();
+    if (app && app.jobs.length) return app.message('Wait for the current task to finish, or cancel it.', 'info');
+    let Projects;
+    try { Projects = await window.AudioEditorLoader.needProjects(); } catch (error) { return tell(error.message); }
+    if (engine.playing) togglePlayback();
+    if (app && app.playing) app.engine.stop();
+    return Projects.open({ current: currentProject, open: openProject, download: (blob, name) => triggerDownload(blob, `${Core.sanitizeBaseName(name)}.aepj`) });
+  }
+
+  function currentProject() {
+    const app = studioApp();
+    if (app) return app.hasContent ? { key: `studio:${app.project.id}`, name: app.project.name, mode: 'studio', pack: (report) => app.pack(report) } : null;
+    if (state.editorMode === 'studio' || !state.workingBuffer) return null;
+    const edited = state.workingBuffer !== state.originalBuffer;
+    return {
+      key: `simple:${state.projectId}`, name: state.file.name.replace(/\.[^.]+$/, ''), mode: 'simple',
+      pack: () => window.AudioEditorProjectFile.pack(projectRecord(), state.file, edited ? { sampleRate: state.workingData.sampleRate, channels: state.workingData.channels } : null),
+    };
+  }
+
+  // Opens a project file in the environment it was made in. Resolves to the
+  // key of the open project, or '' when it was not opened.
+  async function openProject(blob, kind, name) {
+    try {
+      if (kind === 'studio') {
+        if (state.editorMode !== 'studio') await setEditorMode('studio', true);
+        const app = studioApp();
+        const id = app ? await app.openFile(blob, name) : '';
+        return id ? `studio:${id}` : '';
+      }
+      const { file, saved } = await window.AudioEditorProjectFile.unpack(blob);
+      if (state.workingBuffer && !(await Dialogs.confirm({ title: 'Replace the song in Simple Mode?', text: `${state.file.name} is open there. Simple Mode keeps one song at a time.`, confirm: 'Replace' }))) return '';
+      if (state.editorMode === 'studio') await setEditorMode('simple', true);
+      return await loadAudioFile(file, saved) ? `simple:${state.projectId}` : '';
+    } catch (error) { tell(friendlyError(error, 'This project could not be opened.')); return ''; }
+  }
+
+  async function openProjectFile(file) {
+    if (isBusy()) return showBusyMessage();
+    try {
+      await window.AudioEditorLoader.needProjects();
+      return await openProject(file, await window.AudioEditorProjectFile.kindOf(file), '');
+    } catch (error) { return tell(error.message); }
   }
 
   // ---------------- Windows of the AI tools ----------------
@@ -1732,6 +1789,9 @@
     colors: () => state.vibeColors.map((color, index) => (/^#[0-9a-f]{6}$/i.test(color) ? color : ['#8b5cf6', '#22d3ee'][index])),
     setColors,
     setMode: (mode) => setEditorMode(mode, true),
+    openProjects,
+    openProjectFile,
+    hasDrive: Boolean(window.AudioEditorLoader.driveId),
     decodeFlac: (bytes) => decodeFlac(engine.context.rawContext, bytes),
     get ai() { return aiTools.studio; },
     simpleSong: () => (state.workingBuffer ? { name: String(state.file && state.file.name || 'Audio').replace(/\.[^.]+$/, ''), buffer: state.workingBuffer, effects: normalizeEffects(state.effects) } : null),
@@ -1937,6 +1997,8 @@
 
   function bindEditorMode() {
     $('demoSongBtn').addEventListener('click', loadDemoSong);
+    $('projectOpenBtn').addEventListener('click', openProjects);
+    $('projectSaveBtn').addEventListener('click', openProjects);
     $('narrationBtn').addEventListener('click', () => openLab('speech'));
     document.querySelectorAll('[data-lab]').forEach((button) => button.addEventListener('click', () => openLab(button.dataset.lab)));
     $('simpleModeBtn').addEventListener('click', () => setEditorMode('simple', true));
