@@ -16,7 +16,7 @@
   // ---------------- Clean bass (experimental) ----------------
   // Resolved next to this file, because the editor page lives in /painel/.
   const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-  const LIMITER_MODULE_URL = SCRIPT_URL ? new URL('limiter-worklet.js?v=20261219-2', SCRIPT_URL).href : 'limiter-worklet.js?v=20261219-2';
+  const LIMITER_MODULE_URL = SCRIPT_URL ? new URL('limiter-worklet.js?v=20261230-10', SCRIPT_URL).href : 'limiter-worklet.js?v=20261230-10';
   const limiterModules = new WeakMap();
 
   // Loads the lookahead limiter worklet into a Tone context (real-time or
@@ -142,8 +142,9 @@
     return impulse;
   }
 
-  function createImpulseBuffer(Tone, seconds, amount, decaySeconds) {
-    const rawContext = Tone.getContext().rawContext;
+  // The room of the reverb. The Studio uses it too, so both sound the same.
+  function createImpulse(rawContext, amount, decaySeconds) {
+    const seconds = 2;
     if (Number(decaySeconds) > 0) return createRoomImpulse(rawContext, Number(decaySeconds));
     const sampleRate = rawContext.sampleRate;
     const length = Math.max(1, Math.round(sampleRate * seconds));
@@ -280,19 +281,24 @@
     const vocalAmount = clamp(state.vocalBoost, 0, 100) / 100;
     graph.vocalLow = new Tone.Filter({ type: 'lowshelf', frequency: 160, gain: -2.5 * vocalAmount });
     graph.vocalPresence = new Tone.Filter({ type: 'peaking', frequency: 3200, Q: 0.85, gain: 5 * vocalAmount });
-    graph.vocalCompressor = new Tone.Compressor({
-      threshold: vocalAmount > 0 ? -18 - 8 * vocalAmount : 0,
-      ratio: vocalAmount > 0 ? 1 + 2 * vocalAmount : 1,
-      knee: 8,
-      attack: 0.012,
-      release: 0.16,
+    previous.chain(graph.vocalLow, graph.vocalPresence);
+    // A browser compressor is never neutral: it is 6 ms late and starts about
+    // 8 dB down. When it is off, it stays out of the path.
+    previous = addSection(graph, 'vocalCompressor', graph.vocalPresence, vocalAmount > 0, () => {
+      graph.vocalCompressor = new Tone.Compressor({
+        threshold: vocalAmount > 0 ? -18 - 8 * vocalAmount : 0,
+        ratio: vocalAmount > 0 ? 1 + 2 * vocalAmount : 1,
+        knee: 8,
+        attack: 0.012,
+        release: 0.16,
+      });
+      return { input: graph.vocalCompressor, output: graph.vocalCompressor };
     });
-    previous.chain(graph.vocalLow, graph.vocalPresence, graph.vocalCompressor);
-    previous = graph.vocalCompressor;
 
     previous = connectWidthGraph(Tone, previous, graph, state.stereoWidth == null ? 100 : state.stereoWidth);
 
-    graph.pan = new Tone.Panner(clamp(state.pan, -100, 100) / 100);
+    // Tone's panner mixes down to mono unless it is told to keep both channels.
+    graph.pan = new Tone.Panner({ pan: clamp(state.pan, -100, 100) / 100, channelCount: 2 });
     previous.connect(graph.pan);
     previous = graph.pan;
     if (state.eightD) {
@@ -330,7 +336,7 @@
       graph.reverbIn = new Tone.Gain(1);
       graph.reverbDry = new Tone.Gain(Math.cos(reverbAmount * Math.PI / 2));
       graph.reverbConvolver = new Tone.Convolver({
-        url: createImpulseBuffer(Tone, 2, reverbAmount, state.reverbDecay),
+        url: createImpulse(Tone.getContext().rawContext, reverbAmount, state.reverbDecay),
         normalize: true,
       });
       graph.reverbWet = new Tone.Gain(Math.sin(reverbAmount * Math.PI / 2) * 0.72);
@@ -344,19 +350,22 @@
     });
 
     graph.processingGain = new Tone.Gain(dbToGain(clamp(state.gainDb, -12, 12)));
-    graph.compressor = new Tone.Compressor({
-      threshold: state.compressorEnabled ? clamp(state.compressorThreshold, -48, -3) : 0,
-      ratio: state.compressorEnabled ? clamp(state.compressorRatio, 1, 20) : 1,
-      knee: 8,
-      attack: 0.01,
-      release: 0.18,
+    previous.connect(graph.processingGain);
+    const dynamics = addSection(graph, 'compressor', graph.processingGain, state.compressorEnabled, () => {
+      graph.compressor = new Tone.Compressor({
+        threshold: state.compressorEnabled ? clamp(state.compressorThreshold, -48, -3) : 0,
+        ratio: state.compressorEnabled ? clamp(state.compressorRatio, 1, 20) : 1,
+        knee: 8,
+        attack: 0.01,
+        release: 0.18,
+      });
+      return { input: graph.compressor, output: graph.compressor };
     });
-    previous.chain(graph.processingGain, graph.compressor);
 
     graph.limiterDry = new Tone.Gain(state.limiterEnabled ? 0 : 1);
     graph.limiterWet = new Tone.Gain(state.limiterEnabled ? 1 : 0);
     graph.output = new Tone.Gain(1);
-    graph.compressor.connect(graph.limiterDry);
+    dynamics.connect(graph.limiterDry);
     graph.limiterDry.connect(graph.output);
     if (graph.cleanLimiter) {
       graph.limiter = Tone.getContext().createAudioWorkletNode('editor-limiter', {
@@ -366,11 +375,11 @@
         parameterData: { ceiling: dbToGain(clamp(state.limiterThreshold, -12, -0.1)), enabled: 1 },
       });
       graph.limiterIsWorklet = true;
-      graph.compressor.connect(graph.limiter);
+      dynamics.connect(graph.limiter);
       graph.limiter.connect(graph.limiterWet.input);
     } else {
       graph.limiter = new Tone.Limiter(clamp(state.limiterThreshold, -12, -0.1));
-      graph.compressor.connect(graph.limiter);
+      dynamics.connect(graph.limiter);
       graph.limiter.connect(graph.limiterWet);
     }
     graph.limiterWet.connect(graph.output);
@@ -378,6 +387,13 @@
 
     if (options && options.toDestination) graph.output.toDestination();
     return graph;
+  }
+
+  // Seconds the graph is late with these settings: 6 ms for each browser
+  // compressor in the path, 5 ms for the Clean bass limiter.
+  function graphLatency(state, cleanLimiter) {
+    const compressors = (clamp(state.vocalBoost, 0, 100) > 0 ? 1 : 0) + (state.compressorEnabled ? 1 : 0) + (state.limiterEnabled && !cleanLimiter ? 1 : 0);
+    return compressors * 0.006 + (cleanLimiter && state.limiterEnabled ? 0.005 : 0);
   }
 
   function disposeToneGraph(graph) {
@@ -430,6 +446,8 @@
     setSectionActive(graph.sections.distortion, clamp(state.distortionMix, 0, 100) > 0);
     setSectionActive(graph.sections.delay, clamp(state.echo, 0, 100) > 0);
     setSectionActive(graph.sections.reverb, clamp(state.reverb, 0, 100) > 0);
+    setSectionActive(graph.sections.vocalCompressor, vocal > 0);
+    setSectionActive(graph.sections.compressor, Boolean(state.compressorEnabled));
     graph.distortion.distortion = clamp(state.distortionDrive, 0, 100) / 100;
     graph.distortion.wet.value = clamp(state.distortionMix, 0, 100) / 100;
     const echo = clamp(state.echo, 0, 100) / 100;
@@ -639,6 +657,7 @@
       const ready = this.cleanLimiter ? await loadLimiterModule(this.context) : false;
       if (this.graph) return;
       const rawContext = this.context.rawContext;
+      this.settledAt = rawContext.currentTime + 0.15;
       this.cleanLimiterActive = Boolean(this.cleanLimiter && ready);
       this.graph = createToneEffectGraph(this.effectState || {}, { toDestination: false, cleanLimiter: this.cleanLimiterActive });
       this.analyser = rawContext.createAnalyser();
@@ -691,7 +710,8 @@
       if (loop && (safeOffset < loop.start || safeOffset >= loop.end - 0.005)) safeOffset = loop.start;
       this.createSource();
       const Tone = getTone();
-      this.startedAt = Tone.now() + 0.01;
+      // A new graph gets a moment of silence first, so its limiter is at rest.
+      this.startedAt = Math.max(Tone.now() + 0.01, this.settledAt || 0);
       this.startedOffset = safeOffset;
       this.speedAtStart = this.sourceSpeed();
       this.source.start(this.startedAt, safeOffset);
@@ -778,8 +798,11 @@
 
   return {
     AudioEngine,
+    LIMITER_MODULE_URL,
+    createImpulse,
     createToneEffectGraph,
     disposeToneGraph,
+    graphLatency,
     eqHeadroomDb,
     loadLimiterModule,
     playbackRateForState,

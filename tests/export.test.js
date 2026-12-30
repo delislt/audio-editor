@@ -126,7 +126,7 @@ test('pitch-shifted export keeps the selected tempo and creates one source', asy
     OfflineContext: class {
       constructor(channels, duration, sampleRate) {
         observed.offline = { duration, channels, sampleRate };
-        this.rawContext = { currentTime: 0, startRendering: async () => ({ length: 4 }) };
+        this.rawContext = { currentTime: 0, startRendering: async () => ({ length: 4, sampleRate, numberOfChannels: 1, getChannelData: () => new Float32Array(sampleRate).map((_, i) => i) }) };
       }
     },
     getContext() { return observed.context || 'live'; },
@@ -136,18 +136,32 @@ test('pitch-shifted export keeps the selected tempo and creates one source', asy
     playbackRateForState: Engine.playbackRateForState,
     createToneEffectGraph() { return { input: {} }; },
     disposeToneGraph() { observed.disposed = true; },
+    graphLatency: Engine.graphLatency,
   };
   try {
     const buffer = { numberOfChannels: 2, length: 441000, duration: 10 };
-    await Export.renderProcessedAudio(buffer, { speed: 0.75, pitch: 12, fineTune: 0, reverb: 0, echo: 0 }, { channels: 2, sampleRate: 44100 });
+    const result = await Export.renderProcessedAudio(buffer, { speed: 0.75, pitch: 12, fineTune: 0, reverb: 0, echo: 0, limiterEnabled: true }, { channels: 2, sampleRate: 44100 });
     assert.equal(observed.players, 1);
     assert.equal(observed.playbackRate, 0.75);
-    assert.equal(observed.offline.duration, 10 / 0.75 + 0.12);
-    assert.deepEqual(observed.start, [0, 0]);
+    // 0.3 s of silence lets the limiter settle; it and the limiter's own 6 ms are cut again.
+    assert.ok(Math.abs(observed.offline.duration - (0.3 + 10 / 0.75 + 0.12 + 0.02)) < 1e-9);
+    assert.deepEqual(observed.start, [0.3, 0]);
+    assert.equal(result.length, Math.round((10 / 0.75 + 0.12) * 44100));
+    assert.equal(result.getChannelData(0)[0], Math.round(0.306 * 44100));
     assert.equal(observed.context, 'live', 'playback keeps its own context after a render');
     assert.equal(observed.disposed, true, 'the render graph is freed');
   } finally {
     globalThis.Tone = previousTone;
     globalThis.AudioEditorEngine = previousEngine;
   }
+});
+
+test('the graph keeps stereo, and leaves compressors out when they are off', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'audio-engine.js'), 'utf8');
+  assert.match(source, /new Tone\.Panner\(\{[^}]*channelCount: 2/);
+  assert.match(source, /addSection\(graph, 'compressor'/);
+  assert.match(source, /addSection\(graph, 'vocalCompressor'/);
+  assert.equal(Engine.graphLatency({}, false), 0);
+  assert.ok(Math.abs(Engine.graphLatency({ limiterEnabled: true, compressorEnabled: true, vocalBoost: 10 }, false) - 0.018) < 1e-9);
+  assert.equal(Engine.graphLatency({ limiterEnabled: true }, true), 0.005);
 });

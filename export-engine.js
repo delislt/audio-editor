@@ -37,20 +37,25 @@
     const playbackRate = engineApi.playbackRateForState(state, 'modified');
     const channels = Number(exportSettings.channels) === 1 ? 1 : 2;
     const sampleRate = Number(exportSettings.sampleRate) === 48000 ? 48000 : 44100;
-    const duration = Math.max(0.02, buffer.duration / playbackRate + effectTailSeconds(state));
+    // Compressors need a moment of silence to settle, and answer a few
+    // milliseconds late. Both are cut from the start of the result.
+    const lead = 0.3;
+    const duration = lead + Math.max(0.02, buffer.duration / playbackRate + effectTailSeconds(state)) + 0.02;
     report(onProgress, 0.03, 'Rendering effects...');
     const context = new Tone.OfflineContext(channels, duration, sampleRate);
     const live = Tone.getContext();
     Tone.setContext(context);
     let graph;
     let source;
+    let skip = lead;
     try {
       const cleanLimiter = exportSettings.cleanLimiter ? await engineApi.loadLimiterModule(Tone.getContext()) : false;
       graph = engineApi.createToneEffectGraph(state, { toDestination: true, cleanLimiter, lean: true });
+      skip += engineApi.graphLatency(state, cleanLimiter);
       source = new Tone.Player(buffer);
       source.playbackRate = playbackRate;
       source.connect(graph.input);
-      source.start(0, 0);
+      source.start(lead, 0);
       if (typeof context.workletsAreReady === 'function') await context.workletsAreReady();
     } finally {
       Tone.setContext(live);
@@ -76,7 +81,15 @@
     }
     report(onProgress, 0.55, 'Encoding file...');
     if (!rendered || !rendered.length) throw new Error('The rendered audio is empty.');
-    return rendered;
+    return audioFrom(rendered, Math.round(skip * sampleRate), Math.round((duration - lead - 0.02) * sampleRate));
+  }
+
+  // Part of an AudioBuffer that reads like one, without copying it.
+  function audioFrom(buffer, start, length) {
+    return {
+      length, sampleRate: buffer.sampleRate, numberOfChannels: buffer.numberOfChannels, duration: length / buffer.sampleRate,
+      getChannelData: (channel) => buffer.getChannelData(channel).subarray(start, start + length),
+    };
   }
 
   function writeAscii(view, offset, text) {
@@ -210,7 +223,7 @@
   // ------------------------------------------------------------------
 
   const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=1', SCRIPT_URL).href : '';
+  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-10', SCRIPT_URL).href : '';
 
   function cancelledError() { return Object.assign(new Error('Export cancelled.'), { cancelled: true }); }
 

@@ -13,8 +13,13 @@ class EditorLimiterProcessor extends AudioWorkletProcessor {
     ];
   }
 
-  constructor() {
+  constructor(options) {
     super();
+    // The Studio shows how much each limiter is working.
+    this.report = Boolean(options && options.processorOptions && options.processorOptions.report);
+    this.blocks = 0;
+    this.live = true;
+    this.port.onmessage = ({ data }) => { if (data === 'stop') this.live = false; };
     this.lookahead = Math.max(1, Math.round(sampleRate * 0.005));
     this.size = this.lookahead + 1;
     // the reduction is held for 25 ms after each peak, longer than half a
@@ -81,7 +86,8 @@ class EditorLimiterProcessor extends AudioWorkletProcessor {
       this.write = readSlot;
       this.frame++;
     }
-    return true;
+    if (this.report && ++this.blocks % 24 === 0) this.port.postMessage(20 * Math.log10(this.envelope));
+    return this.live;
   }
 }
 

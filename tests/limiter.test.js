@@ -11,7 +11,7 @@ function loadProcessor(sampleRate) {
   let Processor = null;
   const sandbox = {
     sampleRate,
-    AudioWorkletProcessor: class {},
+    AudioWorkletProcessor: class { constructor() { this.port = { postMessage() {} }; } },
     registerProcessor: (name, cls) => { if (name === 'editor-limiter') Processor = cls; },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'limiter-worklet.js'), 'utf8'), sandbox);
