@@ -1,6 +1,6 @@
 # HANDOFF
 
-Written on 2026-12-30 for a fresh session. Code state: commit `08c0c08` on `main` (later commits only touch this file). Everything is pushed and deployed. Read `AGENTS.md` (rules, file map) and `README.md` (features, architecture, limits) next; this file does not repeat them in full.
+Written on 2026-12-30 for a fresh session, after the AI expansion. Code state: the last commit on `main`. Everything is pushed and deployed. Read `AGENTS.md` (rules, file map) and `README.md` (features, architecture, limits) next; this file does not repeat them in full.
 
 Labels used here: **Verified** = run and observed. **Assumption** = reasoned, not observed.
 
@@ -18,7 +18,7 @@ Two environments:
 - **Studio Mode:** multitrack editor (timeline, mixer, effects, automation, projects), aimed at computers.
 
 ### Current task
-The "major rework" that created Studio Mode is delivered, and so are the fixes the user asked for afterwards. **No implementation task is open.** The expected outcome now is confirming the items in section 2 on real devices, then whatever the user chooses in section 6.
+Delivered: Studio Mode, then the AI expansion (transcript and captions, audio to MIDI, text to speech, echo removal, voice highs) and the removal of Liquid Glass. **No implementation task is open.** The expected outcome now is confirming the items in section 2 on real devices, then whatever the user chooses in section 6.
 
 ### User requirements and constraints
 Workflow:
@@ -27,9 +27,10 @@ Workflow:
 
 Product:
 - Simple Mode stays an improved version of the editor the user already had. **Do not change its layout radically.** Structural changes belong in Studio Mode only.
-- Keep the visual identity: Liquid Glass, palette, lava-lamp background, preset colours, typography, logo, light and dark themes. No generic template look.
+- **No Liquid Glass and no other glass or live blur, anywhere.** Solid surfaces, thin edges, discreet shadows.
+- Keep the visual identity: palette, lava-lamp background, preset colours, typography, logo, light and dark themes. No generic template look.
 - The landing page always shows the full look, never Performance Mode.
-- Performance Mode uses **solid colours, no Liquid Glass**, and never lowers export quality.
+- Performance Mode uses solid colours and never lowers export quality.
 - Studio Mode on a phone shows a warning but is not blocked.
 - English and Portuguese (Brazil). The browser language is picked automatically; flags of the UK and Brazil in the selector.
 - Any environment combines with any look, and switching never destroys a project.
@@ -40,7 +41,8 @@ Integrity:
 - Only real published AI models, run locally, with a warning before heavy ones. Audio never leaves the device.
 - Do not remove features without a technical reason. No unexpected normalisation.
 - No backend: must keep working on GitHub Pages. The user dropped the idea of a paid SaaS version.
-- Virtual instruments, piano roll and MIDI are out of scope until the core is stable.
+- Audio to MIDI only exports a `.mid`. Virtual instruments, MIDI tracks and a piano roll are out of scope.
+- No AI model downloads without the person asking. Nothing under GPL is bundled.
 
 ## 2. CURRENT STATE
 
@@ -48,6 +50,7 @@ Integrity:
 - Studio Mode: timeline, clip editing, mixer, effects on clip/track/bus/master, automation, analysis, recording, freeze, projects (`.aepj`), AI splitting to tracks, multitrack export.
 - Simple Mode: phone toolbar at the bottom, less drawing while the player is off screen.
 - First visit setup, AI model manager, Diagnostics, offline use, landing page with both environments, translations.
+- AI windows in both modes: Whisper, Basic Pitch, Kokoro, WPE and BS-RoFormer dereverb, FLowHigh (`README.md`, AI models).
 - Follow-up fixes listed in section 4.
 
 ### In progress
@@ -55,7 +58,7 @@ Nothing. The working tree has no half-finished code.
 
 ### Unfinished
 - Confirmation on real devices (below).
-- More AI features: only suggested to the user, **not approved and not started**.
+- AI on several processor threads: browsers only allow it on cross-origin isolated pages. `sw.js` could add the headers (COOP `same-origin`, COEP `credentialless`). Not started; needs care with the CDN libraries.
 
 ### Known bugs and unresolved issues
 No confirmed open bug. Open questions:
@@ -67,6 +70,8 @@ No confirmed open bug. Open questions:
 | Firefox | Not tested |
 | Safari | Only WebKitGTK on Linux was tested, not Safari on iPhone or Mac |
 | Mel-Band RoFormer with real weights on a graphics card | Not tested, only a small stand-in model |
+| WebGPU path of Whisper Small, FLowHigh and BS-RoFormer Dereverb | Only the processor path was run |
+| How the voice highs and the echo removal sound | Levels, spectrum and transcripts were checked; nobody has listened yet |
 | Default recording latency with a real microphone | Not tested, only Chrome's fake device |
 
 Accepted limits:
@@ -74,7 +79,7 @@ Accepted limits:
 - For a moment after a pitch change, the studio plays a fast, lower-quality shift until the fine version is ready.
 - A preset that uses the compressor can differ by up to about 3 dB in the lows between the two modes.
 - Shift does not cover EQ graph points or automation points.
-- A bus feeds the master only, not other buses. No MIDI, no VST.
+- A bus feeds the master only, not other buses. No MIDI tracks, no VST.
 - Storage uses IndexedDB only, not OPFS.
 
 ## 3. RELEVANT FILES
@@ -92,7 +97,7 @@ All paths are relative to the repository root.
 | `export-engine.js`, `encode-worker.js` | Rendering and encoding, shared by both modes |
 | `limiter-worklet.js` | "Clean bass" limiter |
 | `styles.css` | Editor styling, including `.ambient` and `html.perf-lite` |
-| `device.js` | Device tier and Performance Mode; removes the glass library's layers |
+| `device.js` | Device tier and Performance Mode |
 | `settings.js`, `tour.js` | Settings, model manager, Diagnostics; first visit and tutorial |
 | `fine-drag.js` | Shift fine drag for every `input[type=range]` |
 | `project-store.js` | Simple Mode autosave |
@@ -106,7 +111,12 @@ All paths are relative to the repository root.
 | `ai-models.js` | Catalogue: files pinned to a revision with SHA-256, needs, recommendation rules |
 | `ai-worker.js` | Downloads, checks, caches and runs models (WebGPU or WebAssembly) |
 | `ai-dsp.js` | Transforms around the models |
-| `ai-tools.js` | AI panel and part mixer |
+| `ai-tools.js` | AI panel, part mixer, model manager, and `lab` (running a model for the windows) |
+| `ai-lab.js`, `ai-lab.css` | The windows of the new tools, loaded on first use |
+| `ai-transcript.js` | Words, corrections, cuts, captions, TXT/SRT/VTT |
+| `ai-whisper.js`, `ai-midi.js`, `ai-speech.js`, `ai-highs.js` | Mathematics around each model |
+| `resample-worker.js` | Sample-rate change for the AI |
+| `studio/lab.js`, `createLabStage()` in `script.js` | What the windows may do to each environment |
 
 ### Studio Mode (`studio/`)
 | Path | Purpose |
@@ -146,19 +156,31 @@ All paths are relative to the repository root.
 | `1442c76` | Studio: pitch, effects row scrolling, renaming, empty timeline |
 | `503ea63` | Performance Mode with solid colours |
 | `08c0c08` | Shift fine drag; background reaches past the screen on phones |
+| `d011b50` | Liquid Glass removed; solid controls, lighter background |
+| `a747fa5` to `872d160` | Whisper, Basic Pitch, Kokoro, echo removal, FLowHigh, and their windows in both modes |
+| `9c29386` | Finer sample-rate change around the AI models |
+| `fc79cfa` | FLowHigh opens in the browser: its one 64-bit constant is rewritten |
+| `3bf24bb` | Downloads retry a connection that goes quiet |
 
 ### Why
 - **Pitch:** a live shifter answers at once (`assets.nearly`). The fine version is worked out 220 ms after the control rests, and only the latest value is processed (`engine.tune`, `assets.tune`).
 - **Project name:** Enter saves it, and it can also be edited in the Inspector with the Master selected.
 - **Effects row:** it has a horizontal scrollbar and each card scrolls itself. The wheel scrolls the card under the pointer first, then the row. This is intended.
-- **Performance Mode:** the glass library drew its own layers over the CSS, so `device.js` destroys its instances.
+- **Glass:** the live blur kept a computer without a graphics card at 11 to 20 fps. Measured before and after, all Chrome processes: Simple playing 115% to 61% CPU and 11 to 60 fps; Studio playing 109% to 65% and 10 to 60 fps. Performance Mode is about the same as before (27% to 22%, 22% to 23%).
+- **Word times:** they come from Whisper's cross attention (`align` in `ai-whisper.js`), so only `_timestamped` exports work.
+- **Kokoro without espeak-ng:** espeak-ng is GPL-3.0, so `ai-speech.js` has its own Portuguese rules (94% equal to espeak-ng in 30,000 words) and the CMU dictionary for English.
+- **WPE first:** the good dereverb networks found are GPL-3.0 or OpenRAIL. WPE is a formula under MIT and is the default.
 - **Shift drag:** `fine-drag.js` corrects the value in the capture phase, so no slider needs its own code.
 - **Phone background:** `.ambient` and `.lava` are 130lvh tall, starting at -15lvh.
 
 ### Tests and results
-Run while writing this file, on the current code:
-- `npm test`: 127 passed, 0 failed. `npm run check`: passed.
-- Headless Chrome, local copy: editing suite passed; live playback against export, difference 0; every studio effect answered to its controls; pitch and renaming worked; Shift drag worked on horizontal and vertical sliders; Performance Mode left 0 glass layers in both modes; the studio opened and exported a WAV offline. No page errors.
+Run on the current code:
+- `npm test`: 141 passed, 0 failed. `npm run check`: passed.
+- Headless Chrome, local copy, both modes, English and Portuguese, light and dark, phone width: every AI window opened, ran, was used and undone. No page errors.
+- Real weights: Whisper Base and Kokoro in Portuguese (the speech was transcribed word for word), Basic Pitch (a scale came back with its 8 notes), WPE. FLowHigh in the browser with its real voice network and random weights in the other one; its input picture equals the reference code (difference 5e-7).
+- MP4 with captions exported and looked at. `.mid` read back with another program.
+- Live site in a cloud browser without a graphics card (2 threads), official files from Hugging Face: Kokoro; Whisper Base and Small, both word for word in Portuguese; FLowHigh (about a minute for 7 s of speech); BS-RoFormer Dereverb (under 2 minutes for 7 s, and Whisper still understood every word after it).
+- Editing, export, precision (playback against export, difference 0), AI splitting (parts add up, difference 0), offline: passed.
 
 Run earlier in the same session, not repeated:
 - Every export format including MP4 and the ZIP of tracks; `.aepj` save and open; project restored after a reload.
@@ -176,7 +198,10 @@ Do not repeat these without new evidence.
 | Processing a full pitched version for every slider step | Steps queued up and the clip went silent; the user saw pitch as broken | Live shifter, then only the latest value |
 | Ending a clip's source exactly at its last frame | One extra sample played at cuts | Source duration half a sample short |
 | `DelayNode` with automatic channel count | The delay lost its tail when the input changed between mono and stereo | `FX.delayOf`, always stereo |
-| Hiding the glass in Performance Mode with CSS only | The library's `.lg-layers` stayed on top | `LiquidGlass.destroy` in `device.js` |
+| `OfflineAudioContext` to change the sample rate | It joins samples with straight lines: dull highs, and mirror sounds that fooled the models | `resample` in `ai-tools.js` |
+| Saying "not enough memory" for every AI error | It hid that FLowHigh could not open at all | `broken()` in `ai-worker.js`; the browser's words are in Settings, Diagnostics |
+| Trusting a stand-in model with the same shape | It has none of the real operators, so it opened and the real one did not | Export the real graph, or test on the live site |
+| `audiojs/restore` for echo and highs | Its licence puts conditions on the results | WPE and FLowHigh |
 | `aria-label` in CSS selectors | Broke in Portuguese, because labels are translated | Classes or data attributes |
 | First `<button>` of a dialog form as Cancel | Enter pressed Cancel and lost the new name | The confirm button must be the form's default |
 | Reproducing the cut background in phone emulation | Never appeared; the emulator has no moving address bar | A real phone |
@@ -185,23 +210,19 @@ Do not repeat these without new evidence.
 ## 6. NEXT STEPS
 
 ### Resume here
-There is no code to finish. Start by asking the user whether the background still cuts at the end of the page on their phone. If a new request arrives first, do that instead.
+There is no code to finish. Ask how the new AI tools behave on the user's PC (RX 6600, 16 GB of RAM) and phone, unless a new request arrives first.
 
 ### Remaining tasks, in order
-1. **Phone background.** If it still cuts, get the phone model, browser and a screenshot. Check `.ambient` in `styles.css` and `.lava` in `landing.css`, and also whether the `html` and `body` background shows during overscroll.
-2. **Mel-Band RoFormer on the user's PC** (RX 6600, 16 GB of RAM). Settings, manage models, download it, split a short song. If it fails, ask for the report in Settings, Diagnostics.
-3. **Firefox and a real phone:** import, play, change pitch, record, export MP3, reopen the project.
-4. **Next AI feature, only if the user approves.** Whisper was recommended (transcription, captions in the MP4, cutting by text). The user has not answered.
-   - Pick a published ONNX model with word timing. Check its licence and pin the revision and SHA-256 in `ai-models.js`.
-   - Run it in `ai-worker.js`, WebGPU first and WebAssembly as the fallback.
-   - Build in this order: transcript with clickable words, cutting by text through `app.edit`, captions in the video export.
-   - Later ideas: Basic Pitch (`.mid` export), Kokoro (speech), FLowHigh (voice highs). Dereverb is GPL-3.0, so its licence must be settled first.
-5. **Optional:** Shift for EQ graph points (`studio/panels.js`) and automation points (`studio/timeline.js`).
+1. **Graphics card.** Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer on the user's PC. If one fails, ask for the report in Settings, Diagnostics.
+2. **Phone background.** Ask whether it still cuts at the end of the page. If so, get the phone model, browser and a screenshot.
+3. **Firefox and a real phone:** import, play, record, transcribe, export MP3, reopen the project.
+4. **Optional:** several threads for the AI (section 2, Unfinished); Shift for EQ graph and automation points.
 
 ### Validating and publishing any change
 1. Run the site: `python3 -m http.server 4173`, then open `/` and `/painel/`.
 2. Raise the `?v=` of each changed file **everywhere it is requested**:
    - Files in `studio/`: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`.
+   - The AI windows (`ai-lab`, `ai-transcript`, `ai-midi`): `LAB_VERSION` in `loader.js`. The two extra locale packs share one version in `i18n.js`.
    - Workers, worklets and locales: also the `INSIDE` list in `loader.js`, plus the file that loads them.
    - A test fails if one file is requested with two versions, but not if you forget to raise it.
 3. New interface text: English in the code and its translation in `locales/`, in the same change. No accented characters in `painel/index.html`.

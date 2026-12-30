@@ -74,7 +74,7 @@ async function loadFile(file, before, total) {
       failures = 0;
     } catch (error) {
       failures += 1;
-      if (failures > 3 || error.message === '404') throw new Error(loaded ? 'The AI model download was interrupted. Try again.' : 'The AI model could not be downloaded. Check your connection and try again.');
+      if (failures > 5 || error.message === '404') throw new Error(loaded ? 'The AI model download was interrupted. Try again.' : 'The AI model could not be downloaded. Check your connection and try again.');
       await new Promise((resolve) => self.setTimeout(resolve, 1000 * failures));
     } finally { self.clearTimeout(timer); }
   }
