@@ -23,10 +23,13 @@
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const dbToGain = (db) => (db <= -60 ? 0 : Math.pow(10, db / 20));
 
+  // What new tracks are called; the studio changes them with the language.
+  const NAMES = { audio: 'Track', bus: 'Bus' };
+
   function createProject(name) {
     return {
       format: 'audio-editor-project', version: VERSION, id: uid('p'), name: name || 'Untitled project', createdAt: Date.now(), updatedAt: Date.now(),
-      rate: RATE, bpm: 120, beatsPerBar: 4, tracks: [], assets: {}, markers: [],
+      rate: RATE, bpm: 120, beatsPerBar: 4, speed: 1, tracks: [], assets: {}, markers: [],
       loop: { on: false, start: 0, end: 0 },
       master: { id: 'master', volume: 0, fx: [], limiter: { enabled: false, ceiling: -1 }, automation: {} },
       metadata: {},
@@ -37,8 +40,8 @@
     const bus = type === 'bus';
     const same = project.tracks.filter((track) => track.type === (bus ? 'bus' : 'audio')).length + 1;
     return {
-      id: uid('t'), type: bus ? 'bus' : 'audio', name: name || `${bus ? 'Bus' : 'Track'} ${same}`, color: COLORS[project.tracks.length % COLORS.length],
-      volume: 0, gain: 0, pan: 0, mute: false, solo: false, arm: false, locked: false, collapsed: false, height: 92,
+      id: uid('t'), type: bus ? 'bus' : 'audio', name: name || `${bus ? NAMES.bus : NAMES.audio} ${same}`, color: COLORS[project.tracks.length % COLORS.length],
+      volume: 0, gain: 0, pan: 0, speed: 1, mute: false, solo: false, arm: false, locked: false, collapsed: false, height: 92,
       output: 'master', sends: [], group: '', fx: [], automation: {}, clips: [], frozen: null,
     };
   }
@@ -525,6 +528,7 @@
     const project = Object.assign(base, { id: String(input.id || base.id), name: String(input.name || base.name).slice(0, 120), createdAt: Number(input.createdAt) || Date.now(), updatedAt: Number(input.updatedAt) || Date.now() });
     project.bpm = clamp(input.bpm || 120, 20, 400);
     project.beatsPerBar = Math.round(clamp(input.beatsPerBar || 4, 1, 16));
+    project.speed = clamp(input.speed || 1, 0.05, 16);
     const ids = new Set();
     const id = (value, prefix) => { const next = typeof value === 'string' && /^[\w-]{1,64}$/.test(value) && !ids.has(value) ? value : uid(prefix); ids.add(next); return next; };
     Object.values(input.assets || {}).forEach((asset) => {
@@ -538,7 +542,7 @@
       const track = createTrack(project, source.type, String(source.name || '').slice(0, 80));
       Object.assign(track, {
         id: id(source.id, 't'), color: color(source.color) || track.color,
-        volume: clamp(source.volume || 0, -60, 12), gain: clamp(source.gain || 0, -24, 24), pan: clamp(source.pan || 0, -100, 100),
+        volume: clamp(source.volume || 0, -60, 12), gain: clamp(source.gain || 0, -24, 24), pan: clamp(source.pan || 0, -100, 100), speed: clamp(source.speed || 1, 0.05, 16),
         mute: Boolean(source.mute), solo: Boolean(source.solo), arm: false, locked: Boolean(source.locked), collapsed: Boolean(source.collapsed),
         height: clamp(source.height || 92, 40, 320), group: String(source.group || '').slice(0, 2), output: String(source.output || 'master'),
         sends: (source.sends || []).filter((send) => send && send.to).map((send) => ({ to: String(send.to), level: clamp(send.level || 0, -60, 12) })),
@@ -577,7 +581,7 @@
   }
 
   return {
-    RATE, VERSION, MIN_CLIP, COLORS, FADES, uid, clamp, copy, frames, seconds, dbToGain,
+    RATE, VERSION, MIN_CLIP, COLORS, FADES, NAMES, uid, clamp, copy, frames, seconds, dbToGain,
     createProject, createTrack, createClip, cloneClip, clipRate, clipEnd, sourceLength, trackOf, find, eachClip, sortClips, projectEnd, limitFades,
     trim, split, splitOne, move, duplicate, remove, removeRange, copyRange, copyClips, paste, setTiming, scaleSpeed, crossfade,
     fadeGain, clipFadeAt, automationAt, setPoint, beatFrames, gridStep, snap, snapPoints, nearest, formatTime, formatBars, parseTime,

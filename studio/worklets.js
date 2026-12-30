@@ -165,7 +165,8 @@ class StudioGate extends AudioWorkletProcessor {
   process(inputs, outputs, p) {
     const input = inputs[0]; const output = outputs[0];
     const open = Math.pow(10, p.threshold[0] / 20); const close = open * 0.7; const floor = Math.pow(10, p.range[0] / 20);
-    const up = 1 - Math.exp(-1 / (sampleRate * p.attack[0])); const down = 1 - Math.exp(-1 / (sampleRate * p.release[0])); const hold = p.hold[0] * sampleRate;
+    // Fully open within the attack time, not two thirds of the way.
+    const up = 1 - Math.exp(-3 / (sampleRate * p.attack[0])); const down = 1 - Math.exp(-1 / (sampleRate * p.release[0])); const hold = p.hold[0] * sampleRate;
     const left = input[0]; const right = input[1] || left;
     for (let i = 0; i < output[0].length; i++) {
       const l = left ? left[i] : 0; const r = right ? right[i] : 0;

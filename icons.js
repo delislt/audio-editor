@@ -94,6 +94,12 @@
     });
   }
 
-  root.AudioEditorIcons = { names: Object.keys(ICONS), createIcons };
+  // One icon as markup, for parts of the page made in code.
+  function svg(name) {
+    return ICONS[name] ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="lucide lucide-${name}">${ICONS[name]}</svg>` : '<svg aria-hidden="true"></svg>';
+  }
+
+  // `add` brings the extra icons of the studio (studio/icons.js).
+  root.AudioEditorIcons = { names: Object.keys(ICONS), createIcons, svg, add(more) { Object.assign(ICONS, more); } };
   if (typeof module === 'object' && module.exports) module.exports = root.AudioEditorIcons;
 })(typeof window !== 'undefined' ? window : globalThis);

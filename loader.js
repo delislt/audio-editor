@@ -13,6 +13,29 @@
   };
   const pending = {};
 
+  // Everything only Studio Mode needs, in the order it depends on. Simple Mode
+  // never downloads any of it.
+  const STUDIO_VERSION = '20261230-20';
+  const STUDIO = ['icons', 'model', 'dsp', 'zip', 'store', 'fx', 'assets', 'engine', 'ui', 'timeline', 'panels', 'export', 'studio'];
+  let studio = null;
+  function needStudio() {
+    if (!studio) {
+      const style = new Promise((resolve, reject) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet'; link.href = `${local('studio/studio.css')}?v=${STUDIO_VERSION}`;
+        link.onload = resolve;
+        link.onerror = () => { link.remove(); reject(new Error('A part of the editor could not be downloaded. Check your connection and try again.')); };
+        document.head.appendChild(link);
+      });
+      const words = root.AudioEditorI18n ? root.AudioEditorI18n.pack('studio') : null;
+      const scripts = STUDIO.reduce((chain, name) => chain.then(() => (loaded.has(name) ? null : inject(`${local(`studio/${name}.js`)}?v=${STUDIO_VERSION}`).then(() => loaded.add(name)))), Promise.resolve());
+      studio = Promise.all([style, words, scripts]).then(() => root.AudioEditorStudio);
+      studio.catch(() => { studio = null; });
+    }
+    return studio;
+  }
+  const loaded = new Set();
+
   function inject(url, integrity) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
@@ -36,6 +59,6 @@
     return pending[name];
   }
 
-  root.AudioEditorLoader = { need, urls: (name) => LIBRARIES[name].urls.slice() };
+  root.AudioEditorLoader = { need, needStudio, urls: (name) => LIBRARIES[name].urls.slice() };
   if (typeof module === 'object' && module.exports) module.exports = root.AudioEditorLoader;
 })(typeof window !== 'undefined' ? window : globalThis);

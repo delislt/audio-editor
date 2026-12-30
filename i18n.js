@@ -184,14 +184,29 @@
     }
   }
 
+  // Extra words for parts of the site that load later, such as the studio:
+  // locales/<code>.<name>.js. They also follow a later change of language.
+  const packs = new Set();
+  const packed = new Set();
+  function loadPacks(code) {
+    if (code === 'en') return Promise.resolve();
+    return Promise.all([...packs].filter((name) => !packed.has(`${code}.${name}`)).map((name) => new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = new URL(`locales/${code}.${name}.js?v=1`, base).href;
+      script.onload = () => { packed.add(`${code}.${name}`); if (language === code) { compile(dictionaries[code]); render(document); } resolve(); };
+      script.onerror = () => { script.remove(); resolve(); };
+      document.head.appendChild(script);
+    })));
+  }
+
   let request = 0;
   function load(code) {
     if (code === 'en' || dictionaries[code]) { apply(code); return Promise.resolve(true); }
     const mine = ++request;
     return new Promise((resolve) => {
       const script = document.createElement('script');
-      script.src = new URL(`locales/${code}.js?v=4`, base).href;
-      script.onload = () => { if (mine === request && dictionaries[code]) apply(code); resolve(Boolean(dictionaries[code])); };
+      script.src = new URL(`locales/${code}.js?v=6`, base).href;
+      script.onload = () => { if (dictionaries[code]) loadPacks(code); if (mine === request && dictionaries[code]) apply(code); resolve(Boolean(dictionaries[code])); };
       script.onerror = () => { script.remove(); document.documentElement.classList.remove('i18n-wait'); controls(); resolve(false); };
       document.head.appendChild(script);
     });
@@ -222,7 +237,8 @@
     set,
     // The English text behind what an element shows.
     original(element) { return Array.from(element.childNodes).map((node) => { const known = node.nodeType === 3 && sources.get(node); return known && known.shown === node.data ? known.source : node.textContent; }).join(''); },
-    add(code, dictionary) { dictionaries[code] = dictionary; },
+    add(code, dictionary) { dictionaries[code] = Object.assign(dictionaries[code] || {}, dictionary); },
+    pack(name) { packs.add(name); return loadPacks(language); },
     onChange(listener) { listeners.push(listener); },
   };
   root.AudioEditorI18n = api;

@@ -19,7 +19,7 @@
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=6', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=7', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -211,11 +211,13 @@
       }));
     }
 
+    // Resolves when the dialog is closed.
     async function chooseModel(task) {
       await Promise.all([checkGpu(), checkSaved()]);
       openTask = task;
       renderModels(task);
       $('modelDialog').showModal();
+      await new Promise((resolve) => $('modelDialog').addEventListener('close', resolve, { once: true }));
     }
 
     // ---------------- Running ----------------
@@ -232,15 +234,17 @@
       return progress.memory ? `${place}. Memory in use by the AI: ${formatBytes(progress.memory)}.` : '';
     }
 
-    function run(message, transfer, onProgress) {
+    // `show` writes the progress somewhere else than this panel (the studio).
+    function run(message, transfer, onProgress, show) {
+      const write = show || setProgress;
       return new Promise((resolve, reject) => {
         const finish = (settle, value) => { if (worker) worker.terminate(); worker = null; cancel = null; settle(value); };
         worker = new Worker(WORKER_URL);
         cancel = () => finish(reject, Object.assign(new Error('Stopped.'), { cancelled: true }));
         worker.addEventListener('message', ({ data }) => {
           if (data.type === 'progress') {
-            if (data.stage === 'download') setProgress(`Downloading the AI model, only this once: ${Math.round(data.loaded / 1e6)} of ${Math.round(data.total / 1e6)} MB`, data.loaded / data.total * 100);
-            else if (data.stage === 'loading') setProgress('Starting the AI...');
+            if (data.stage === 'download') write(`Downloading the AI model, only this once: ${Math.round(data.loaded / 1e6)} of ${Math.round(data.total / 1e6)} MB`, data.loaded / data.total * 100);
+            else if (data.stage === 'loading') write('Starting the AI...');
             else onProgress(data);
           } else if (data.type === 'error') finish(reject, new Error(data.message));
           else finish(resolve, data);
@@ -285,10 +289,12 @@
       if (done) host.message(done, 'success', 5000);
     }
 
-    const splitSong = () => withModel('split', async (model, duration) => {
-      const source = host.data();
+    // Runs a splitting model over some audio. Resolves to 16-bit parts at the
+    // rate and with the channels of the source.
+    async function splitAudio(source, model, show) {
+      const write = show || setProgress;
       const length = source.channels[0].length;
-      setProgress('Getting the song ready...');
+      write('Getting the song ready...');
       let at44 = await resample(source.channels, source.sampleRate, 44100);
       const left = at44[0].slice();
       const right = (at44[1] || at44[0]).slice();
@@ -296,11 +302,11 @@
       const result = await run({ type: 'split', modelId: model.id, left, right }, [left.buffer, right.buffer], (progress) => {
         const slow = progress.backend === 'wasm' && model.gpu !== 'unused' ? ' No graphics acceleration here, so this is slow.' : '';
         const remaining = progress.count - progress.done;
-        if (!progress.done) setProgress(`Listening to the song.${slow}`, 0, resources(progress));
-        else if (remaining) setProgress(`Splitting the song, ${formatWait(remaining * progress.seconds)}.${slow}`, progress.done / progress.count * 100, resources(progress));
-        else setProgress('Finishing...', 100, resources(progress));
-      });
-      remember(model, result, duration);
+        if (!progress.done) write(`Listening to the song.${slow}`, 0, resources(progress));
+        else if (remaining) write(`Splitting the song, ${formatWait(remaining * progress.seconds)}.${slow}`, progress.done / progress.count * 100, resources(progress));
+        else write('Finishing...', 100, resources(progress));
+      }, show);
+      remember(model, result, length / source.sampleRate);
       const stems = {};
       for (const name of Object.keys(result.stems)) {
         let channels = result.stems[name];
@@ -309,28 +315,114 @@
         if (source.sampleRate !== 44100) channels = (await resample(channels.map(unpack), 44100, source.sampleRate, length)).map(pack);
         stems[name] = channels;
       }
+      return stems;
+    }
+
+    const splitSong = () => withModel('split', async (model) => {
+      const source = host.data();
+      const stems = await splitAudio(source, model);
       split = { id: nextId++, source, stems, parts: PARTS.filter((name) => model.parts.includes(name)) };
       rows = freshRows();
       source.stemMix = { id: split.id, rows: copyRows(rows), touched: false };
       return 'Song split. Mute, solo or change each part.';
     });
 
-    const cleanVoice = () => withModel('denoise', async (model, duration) => {
-      const source = host.data();
+    async function cleanAudio(source, model, amount, show) {
+      const write = show || setProgress;
       const length = source.channels[0].length;
-      setProgress('Getting the recording ready...');
+      write('Getting the recording ready...');
       const at48 = (await resample(source.channels, source.sampleRate, 48000)).map((channel) => channel.slice());
-      const result = await run({ type: 'denoise', modelId: model.id, channels: at48 }, at48.map((channel) => channel.buffer), (progress) => setProgress('Removing noise...', progress.done / progress.count * 100, resources(progress)));
-      remember(model, result, duration);
+      const result = await run({ type: 'denoise', modelId: model.id, channels: at48 }, at48.map((channel) => channel.buffer), (progress) => write('Removing noise...', progress.done / progress.count * 100, resources(progress)), show);
+      remember(model, result, length / source.sampleRate);
       const cleaned = await resample(result.channels, 48000, source.sampleRate, length);
-      const amount = Number($('denoiseAmount').value) / 100;
+      return source.channels.map((channel, index) => { const wet = cleaned[index]; return channel.map((value, i) => value + ((wet[i] || 0) - value) * amount); });
+    }
+
+    const cleanVoice = () => withModel('denoise', async (model) => {
+      const source = host.data();
+      const channels = await cleanAudio(source, model, Number($('denoiseAmount').value) / 100);
       host.end();
-      host.edit('Remove noise', {
-        sampleRate: source.sampleRate,
-        channels: source.channels.map((channel, index) => { const wet = cleaned[index]; return channel.map((value, i) => value + ((wet[i] || 0) - value) * amount); }),
-      });
+      host.edit('Remove noise', { sampleRate: source.sampleRate, channels });
       return '';
     });
+
+    // ---------------- For the studio ----------------
+    // The same models, warnings and limits, on audio that is not in this editor.
+    async function studioJob(task, source, ui, work) {
+      await checkGpu();
+      const model = chosen(task);
+      if (Models.fit(model, device()) === 'blocked') throw new Error('This AI model needs a graphics card that the browser can use (WebGPU).');
+      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1) : Device.budgets.aiSeconds * 6;
+      if (source.channels[0].length / source.sampleRate > limit) throw new Error(`On this device this AI model works with up to ${Math.floor(limit / 60)} minutes. Trim the track first.`);
+      if (cancel) throw new Error('Wait for the AI to finish, or cancel it.');
+      if (!(await warn(model))) return null;
+      const stop = () => { if (cancel) cancel(); };
+      ui.signal.addEventListener('abort', stop);
+      try { return await work(model); } catch (error) {
+        const lighter = !error.cancelled && /memory|stopped on this device/i.test(error.message) ? Models.lighter(model) : null;
+        if (lighter) throw new Error(`${error.message} Try ${lighter.name}, which is lighter.`);
+        throw error;
+      } finally { ui.signal.removeEventListener('abort', stop); checkSaved(); }
+    }
+
+    const studioSplit = async (source, ui) => (await studioJob('split', source, ui, async (model) => {
+      const packed = await splitAudio(source, model, ui.report);
+      const stems = {};
+      // 'other' is the song minus the parts, so together they are the original.
+      const parts = Object.keys(packed);
+      const rest = Object.fromEntries(parts.map((name) => [name, 0]));
+      PARTS.filter((name) => model.parts.includes(name)).forEach((name) => { stems[name] = name === 'other' ? mixStems(source, packed, { ...rest, other: 1 }).channels : packed[name].map(unpack); });
+      return { stems, labels: { ...LABELS, other: model.parts.length === 2 ? 'Instrumental' : LABELS.other } };
+    })) || {};
+    const studioClean = (source, amount, ui) => studioJob('denoise', source, ui, (model) => cleanAudio(source, model, amount, ui.report));
+
+    // Every model in one place: what is on this device, how much room it takes,
+    // downloading ahead of time and deleting.
+    async function manage() {
+      await Promise.all([checkGpu(), checkSaved()]);
+      const dialog = $('managerDialog');
+      const list = $('managerList');
+      let busy = '';
+      const draw = () => {
+        const info = device();
+        const stored = Object.values(MODELS).filter(isSaved);
+        $('managerTotal').textContent = stored.length ? `${formatBytes(stored.reduce((total, model) => total + model.bytes, 0))} of AI models on this device.` : 'No AI models on this device yet.';
+        $('managerClearBtn').disabled = !stored.length || Boolean(busy);
+        list.replaceChildren(...Object.values(MODELS).map((model) => {
+          const item = document.createElement('div'); item.className = 'manager-item';
+          const text = document.createElement('div');
+          const name = document.createElement('strong'); name.textContent = model.name; name.translate = false;
+          const level = document.createElement('small'); level.textContent = model.level;
+          const what = document.createElement('p'); what.textContent = model.strengths;
+          const facts = document.createElement('p'); facts.className = 'ai-note';
+          facts.textContent = !model.files.length ? '' : `${formatBytes(model.bytes)}. ${FITS[Models.fit(model, info)]}.`;
+          text.append(name, ' ', level, what, facts);
+          item.append(text);
+          if (model.files.length) {
+            const button = document.createElement('button'); button.type = 'button'; button.className = 'compact-btn'; button.dataset.model = model.id;
+            button.textContent = busy === model.id ? 'Cancel' : isSaved(model) ? 'Delete' : 'Download';
+            button.disabled = Boolean(busy) && busy !== model.id;
+            button.setAttribute('aria-label', `${button.textContent} ${model.name}`);
+            button.addEventListener('click', async () => {
+              if (busy === model.id) { if (cancel) cancel(); return; }
+              if (isSaved(model)) { try { const cache = await caches.open(CACHE); for (const file of model.files) await cache.delete(file.url); } catch (error) {} await checkSaved(); draw(); return; }
+              if (cancel) { $('managerStatus').textContent = 'Wait for the AI to finish, or cancel it.'; return; }
+              busy = model.id; draw();
+              try { await run({ type: 'download', modelId: model.id }, [], () => {}, (words) => { $('managerStatus').textContent = words; }); $('managerStatus').textContent = 'Saved on this device.'; } catch (error) { $('managerStatus').textContent = error.cancelled ? '' : error.message; }
+              busy = ''; await checkSaved(); draw();
+            });
+            item.append(button);
+          }
+          return item;
+        }));
+      };
+      $('managerStatus').textContent = '';
+      $('managerClearBtn').onclick = async () => { try { await caches.delete(CACHE); } catch (error) {} await checkSaved(); draw(); };
+      draw();
+      dialog.showModal();
+      await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      if (busy && cancel) cancel();
+    }
 
     // ---------------- Part mixer ----------------
     const live = () => { const data = host.data(); return Boolean(split && data && data.stemMix && data.stemMix.id === split.id); };
@@ -439,6 +531,8 @@
     return {
       refresh,
       load,
+      studio: { split: studioSplit, clean: studioClean, choose: chooseModel, manage, chosen },
+      report: () => Object.values(MODELS).map((model) => ({ name: model.name, saved: isSaved(model), bytes: model.bytes })),
       // After a crash during AI work the next try starts from the recommended model.
       backToRecommended() { try { localStorage.removeItem(CHOICE_KEY); } catch (error) {} describeLines(); },
     };

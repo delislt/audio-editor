@@ -255,6 +255,12 @@ const DEEPFILTER_DELAY = 1440;
 self.addEventListener('message', async (event) => {
   try {
     if (event.data.type === 'split') await split(event.data);
+    else if (event.data.type === 'download') {
+      const model = MODELS[event.data.modelId]; let before = 0;
+      for (const file of model.files) { await loadFile(file, before, model.bytes); before += file.bytes; }
+      if (!(await openCache()) || !(await (await openCache()).match(model.files[0].url))) throw new Error('There is not enough space on this device.');
+      post('download', {});
+    }
     else await denoise(event.data);
   } catch (error) {
     const message = error && error.message ? error.message : 'The AI could not finish.';

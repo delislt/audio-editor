@@ -21,7 +21,8 @@
   const Dialogs = window.AudioEditorSettings;
   const $ = (id) => document.getElementById(id);
   const PRESET_STORAGE_KEY = 'audio-editor-presets-v1';
-  const UI_MODE_STORAGE_KEY = 'audio-editor-ui-mode-v1';
+  const ENVIRONMENT_KEY = 'audio-editor-environment';
+  const simpleTitle = document.title;
   const CLEAN_BASS_STORAGE_KEY = 'audio-editor-clean-bass-v1';
   const SUPPORTED_EXTENSION = /\.(mp3|wav|ogg|m4a|aac|flac)$/i;
   const DEFAULT_ADVANCED_EQ = [
@@ -97,7 +98,7 @@
     effects: defaultEffects(), history: createHistory(),
     file: null, activePreset: 'normal', userPresets: [], lastEffectKeys: [], draggingSelection: false,
     pointerStartX: 0, pointerStartTime: 0, animationFrame: 0, transportRestartTimer: 0,
-    lastSection: 'basic', loading: false, exporting: false, editorMode: 'studio',
+    lastSection: 'basic', loading: false, exporting: false, editorMode: 'simple',
     vibeColors: ['#8b5cf6', '#22d3ee'], cover: null, coverUrl: '', fileMetadata: {}, metadataToken: 0, seeking: false, previewPlayhead: 0, cleanBass: false, clipHintShown: false, loop: false, recorder: null, recordChunks: [], recordStream: null, recordTimer: 0, recordStartedAt: 0, pendingTrackMode: 'overlay', spectrumLevels: null, spectrumFrame: 0,
   };
 
@@ -727,8 +728,20 @@
     document.querySelectorAll('.preset-btn').forEach((button) => { const active = button.dataset.preset === presetKey; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     updateResetEffectButton();
     queueSave(false);
-    if (colors) { state.vibeColors = colors.slice(0, 2); document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); waveformCacheKey = ''; drawWaveform(); clearTimeout(applyEffects.colorTimer); applyEffects.colorTimer = setTimeout(() => { waveformCacheKey = ''; drawWaveform(); }, 1300); }
+    if (colors) setColors(colors);
     try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); resyncPlaybackUI(); } } catch (error) { setPlayIcon(false); showMessage(error.message, 'error'); }
+  }
+
+  // The light of the page follows the active preset.
+  function setColors(colors) {
+    state.vibeColors = colors.slice(0, 2);
+    document.documentElement.style.setProperty('--vibe-primary', colors[0]);
+    document.documentElement.style.setProperty('--vibe-secondary', colors[1]);
+    tintPlayButton(colors[0]);
+    waveformCacheKey = '';
+    drawWaveform();
+    clearTimeout(applyEffects.colorTimer);
+    applyEffects.colorTimer = setTimeout(() => { waveformCacheKey = ''; drawWaveform(); }, 1300);
   }
 
   function tintPlayButton(color) {
@@ -1047,7 +1060,7 @@
     $('restoreDiscardBtn').onclick = () => { $('restoreCard').hidden = true; Store.clear().catch(() => {}); };
   }
 
-  const CRASH_WORK = { open: 'opening a track', export: 'exporting', 'video export': 'exporting a video', ai: 'running the AI' };
+  const CRASH_WORK = { open: 'opening a track', export: 'exporting', 'video export': 'exporting a video', ai: 'running the AI', studio: 'working in the studio' };
   function reportCrash() {
     const what = Store.takeCrash();
     if (!what) return;
@@ -1576,16 +1589,65 @@
     updateZoom(1); updateAfterBufferChange(); updateHistoryButtons(); updateSelectionUI(); showMessage('The original audio and all controls were restored.', 'success');
   }
 
-  function setEditorMode(mode, persist) {
-    state.editorMode = mode === 'simple' ? 'simple' : 'studio';
-    document.body.classList.toggle('simple-mode', state.editorMode === 'simple');
-    $('simpleModeBtn').setAttribute('aria-pressed', String(state.editorMode === 'simple'));
-    $('studioModeBtn').setAttribute('aria-pressed', String(state.editorMode === 'studio'));
-    if (persist) {
-      try { localStorage.setItem(UI_MODE_STORAGE_KEY, state.editorMode); } catch (error) {}
-      showMessage(state.editorMode === 'simple' ? 'Simple mode shows the focused controls from the classic editor.' : 'Studio mode shows the complete editor.', 'success', 2800);
+  // ---------------- Simple Mode and Studio Mode ----------------
+  // This file is Simple Mode: one song, every tool. The studio is a separate
+  // set of files in studio/, downloaded the first time someone goes there.
+  async function setEditorMode(mode, persist) {
+    const studio = mode === 'studio';
+    if (studio && (isBusy() || state.recorder && state.recorder.state === 'recording')) return showBusyMessage();
+    if (persist) { try { localStorage.setItem(ENVIRONMENT_KEY, studio ? 'studio' : 'simple'); } catch (error) {} }
+    if (studio === (state.editorMode === 'studio')) return;
+    if (!studio) {
+      state.editorMode = 'simple';
+      if (window.AudioEditorStudio) window.AudioEditorStudio.exit();
+      document.title = simpleTitle;
+      $('simpleModeBtn').setAttribute('aria-pressed', 'true'); $('studioModeBtn').setAttribute('aria-pressed', 'false');
+      resizeWaveform();
+      return;
     }
+    if (engine.playing) { state.playhead = engine.pause(); resyncPlaybackUI(); updateProgress(state.playhead); }
+    state.editorMode = 'studio';
+    $('simpleModeBtn').setAttribute('aria-pressed', 'false'); $('studioModeBtn').setAttribute('aria-pressed', 'true');
+    setProcessing(true, 'Opening the studio...', 40);
+    try {
+      const Studio = await window.AudioEditorLoader.needStudio();
+      if (state.editorMode === 'studio') await Studio.enter(studioHost);
+      // A problem reported before the studio opened belongs on its screen.
+      const note = $('appMessage');
+      if (!note.hidden && note.dataset.type === 'error' && Studio.current) { Studio.current.message(note.textContent, 'error', 0); note.hidden = true; }
+    } catch (error) {
+      state.editorMode = 'simple';
+      document.body.classList.remove('studio-mode');
+      $('simpleModeBtn').setAttribute('aria-pressed', 'true'); $('studioModeBtn').setAttribute('aria-pressed', 'false');
+      showMessage(error.message, 'error', 0);
+    } finally { setProcessing(false); document.documentElement.classList.remove('studio-wait'); }
   }
+
+  // What the studio may use from this editor.
+  const studioHost = {
+    presets: FACTORY_PRESETS,
+    core: Core,
+    exporter: ExportApi,
+    confirm: Dialogs.confirm,
+    download: triggerDownload,
+    readDuration,
+    mark: (what) => Store.mark(what),
+    autosave: () => autosave.enabled,
+    userPresets: () => state.userPresets,
+    colors: () => state.vibeColors.map((color, index) => (/^#[0-9a-f]{6}$/i.test(color) ? color : ['#8b5cf6', '#22d3ee'][index])),
+    setColors,
+    setMode: (mode) => setEditorMode(mode, true),
+    decodeFlac: (bytes) => decodeFlac(engine.context.rawContext, bytes),
+    get ai() { return aiTools.studio; },
+    simpleSong: () => (state.workingBuffer ? { name: String(state.file && state.file.name || 'Audio').replace(/\.[^.]+$/, ''), buffer: state.workingBuffer, effects: normalizeEffects(state.effects) } : null),
+    // Opens audio made in the studio here, with clean settings.
+    async openInSimple(blob, name) {
+      if (state.workingBuffer && !(await Dialogs.confirm({ title: 'Replace the song in Simple Mode?', text: `${state.file.name} is open there. Simple Mode keeps one song at a time.`, confirm: 'Replace' }))) return;
+      await setEditorMode('simple', true);
+      await applyEffects(defaultEffects(), 'normal', 'Normal', FACTORY_PRESETS.normal.colors);
+      await loadAudioFile(new File([blob], `${Core.sanitizeBaseName(name)}.wav`, { type: 'audio/wav' }));
+    },
+  };
 
   async function autoProtectFromClipping() {
     if (!state.workingBuffer) return showMessage('Load an audio file before running auto protection.', 'error');
@@ -1813,6 +1875,7 @@
   function hasPageTextSelection() { const selection = window.getSelection && window.getSelection(); return Boolean(selection && !selection.isCollapsed && String(selection).trim()); }
   function bindKeyboard() {
     window.addEventListener('keydown', (event) => {
+      if (state.editorMode === 'studio' || document.querySelector('dialog[open]')) return;
       if (isEditableTarget(event.target)) return;
       if (event.defaultPrevented || event.isComposing || !event.key) return;
       const modifier = event.ctrlKey || event.metaKey;
@@ -1870,7 +1933,6 @@
     guard('AI tools', () => { aiTools = createAiTools(); });
     if (!aiTools) aiTools = { refresh() {}, load() {}, backToRecommended() {} };
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
-    try { setEditorMode(localStorage.getItem(UI_MODE_STORAGE_KEY), false); } catch (error) { setEditorMode('studio', false); }
     guard('Presets', () => { renderFactoryPresets(); renderUserPresets(); });
     guard('Effects', () => { renderAdvancedEq(); syncEffectsToUI(); });
     Object.entries({ bindUpload, bindPlayer, bindWaveform, bindEditing, bindEffectControls, bindAdvanced, bindPresets, bindEditorMode, bindWorkspaceNavigation, bindKeyboard, bindFeatures }).forEach(([name, bind]) => guard(name, bind));
@@ -1887,14 +1949,26 @@
     ['input', 'change'].forEach((name) => $('editorWorkspace').addEventListener(name, (event) => { if (event.isTrusted) queueSave(false); }));
     $('editPanel').addEventListener('toggle', scheduleSilenceAnalysis);
     Device.onChange(applyPerformanceMode);
-    guard('Settings', () => Dialogs.init({ autosave, saveNow, clearProject: () => { clearTimeout(autosave.timer); autosave.fileSaved = false; autosave.audio = null; autosave.audioDirty = state.workingBuffer !== state.originalBuffer; setSaveStatus(''); $('restoreCard').hidden = true; return Store.clear(); } }));
+    guard('Settings', () => Dialogs.init({ autosave, saveNow, clearProject: () => { clearTimeout(autosave.timer); autosave.fileSaved = false; autosave.audio = null; autosave.audioDirty = state.workingBuffer !== state.originalBuffer; setSaveStatus(''); $('restoreCard').hidden = true; return Store.clear(); },
+      manageModels: () => aiTools.studio.manage(), models: () => aiTools.report(),
+      simpleReport: () => {
+        const sizes = new Set([state.originalBuffer, state.workingBuffer].filter(Boolean));
+        return { audio: [...sizes].reduce((total, buffer) => total + buffer.length * buffer.numberOfChannels * 4, 0), undo: state.history.undoBytes + state.history.redoBytes, engine: engine.graph ? `${engine.context.rawContext.sampleRate} Hz, ${engine.context.rawContext.state}` : 'Starts with the first Play' };
+      },
+    }));
     Icons.createIcons();
     guard('Preset link', loadPresetFromLink);
     try { if (localStorage.getItem(CLEAN_BASS_STORAGE_KEY) === '1') setCleanBass(true, false); } catch (error) {}
     reportCrash();
     offerRestore();
-    guard('Tutorial', () => { Tour.init({ demo: loadDemoSong, hasSong: () => Boolean(state.workingBuffer), busy: () => isBusy() || Boolean(state.recorder && state.recorder.state === 'recording') }); Tour.start(); });
+    guard('Tutorial', () => { Tour.init({ demo: loadDemoSong, hasSong: () => Boolean(state.workingBuffer), busy: () => isBusy() || Boolean(state.recorder && state.recorder.state === 'recording'), mode: savedMode, setMode: (mode) => setEditorMode(mode, true) }); });
+    // Back to where they were. Links with a preset always open Simple Mode.
+    const start = () => guard('Tutorial', () => Tour.start());
+    if (savedMode() === 'studio' && !/[#&](?:use|preset)=/.test(firstHash)) setEditorMode('studio', false).then(start); else { document.documentElement.classList.remove('studio-wait'); start(); }
   }
+
+  const firstHash = window.location.hash || '';
+  function savedMode() { try { return localStorage.getItem(ENVIRONMENT_KEY) || ''; } catch (error) { return ''; } }
 
   document.addEventListener('DOMContentLoaded', initialize);
 })();

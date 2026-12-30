@@ -55,6 +55,9 @@
     Object.entries(values).forEach(([key, value]) => { node.parameters.get(key).value = value; });
     return node;
   }
+  // Always stereo. A delay that goes from two channels to one when its source
+  // ends starts over, and loses what it still had to play.
+  function delayOf(ctx, longest, seconds) { const node = ctx.createDelay(longest); node.channelCount = 2; node.channelCountMode = 'explicit'; node.delayTime.value = seconds; return node; }
   const stopWorklet = (node) => { try { node.port.onmessage = null; node.port.postMessage('stop'); } catch (error) {} };
 
   function compressor(ctx, values) {
@@ -111,8 +114,8 @@
   // `automatable` below repeats their names for the interface.
   const EFFECTS = {
     tone: {
-      name: 'Tone', group: 'tone', about: 'Bass, mids and treble',
-      controls: { bass: control('Bass', -18, 24, 0, 0.1, db), mid: control('Mids', -18, 18, 0, 0.1, db), treble: control('Treble', -18, 18, 0, 0.1, db) },
+      name: 'Tone', group: 'tone', about: 'Lows, mids and highs',
+      controls: { bass: control('Lows', -18, 24, 0, 0.1, db), mid: control('Mids', -18, 18, 0, 0.1, db), treble: control('Highs', -18, 18, 0, 0.1, db) },
       build(ctx, p) {
         const bass = biquad(ctx, 'lowshelf', 200, p.bass, 1); const mid = biquad(ctx, 'peaking', 1000, p.mid, 0.8); const treble = biquad(ctx, 'highshelf', 3500, p.treble, 1);
         return { ...chain([bass, mid, treble]), set(n) { glide(bass.gain, n.bass, ctx); glide(mid.gain, n.mid, ctx); glide(treble.gain, n.treble, ctx); }, automate: { bass: line(bass.gain), mid: line(mid.gain), treble: line(treble.gain) } };
@@ -191,7 +194,7 @@
       controls: { time: control('Time', 20, 1000, 300, 1, ms), feedback: control('Repeats', 0, 90, 30, 1, percent), mix: control('Mix', 0, 100, 30, 1, percent) },
       tail: (p) => (p.mix <= 0 ? 0 : p.feedback < 1 ? p.time / 1000 : Math.min(12, p.time / 1000 * Math.ceil(Math.log(0.001) / Math.log(p.feedback / 100)))),
       build(ctx, p) {
-        const mix = mixer(ctx, p.mix / 100); const delay = ctx.createDelay(1.1); const back = ctx.createGain();
+        const mix = mixer(ctx, p.mix / 100); const delay = delayOf(ctx, 1.1, p.time / 1000); const back = ctx.createGain();
         delay.delayTime.value = p.time / 1000; back.gain.value = p.feedback / 100;
         mix.input.connect(delay); delay.connect(back).connect(delay); delay.connect(mix.wet);
         return { input: mix.input, output: mix.output, set(n) { mix.set(n.mix / 100); glide(back.gain, n.feedback / 100, ctx); if (Math.abs(delay.delayTime.value - n.time / 1000) > 1e-6) { delay.delayTime.cancelScheduledValues(ctx.currentTime); delay.delayTime.setTargetAtTime(n.time / 1000, ctx.currentTime, 0.08); } }, automate: { feedback: line(back.gain, (v) => v / 100) }, dispose() { back.disconnect(); } };
@@ -334,5 +337,5 @@
     return { chain: list.length === 1 && list[0].type === 'limiter' ? [] : list, speed: clamp(e.speed || 1, 0.25, 2), pitch: clamp(e.pitch || 0, -12, 12), fineTune: clamp(e.fineTune || 0, -100, 100), pan: e.eightD ? 0 : clamp(e.pan || 0, -100, 100) };
   }
 
-  return { EFFECTS, GROUPS, AUTOMATABLE, EQ_TYPES, defaults, sanitize, create, latency, tail, shape, build, fromEffects, eqResponse, isCut, glide, dbToGain, RAMP };
+  return { EFFECTS, GROUPS, AUTOMATABLE, EQ_TYPES, defaults, sanitize, create, latency, tail, shape, build, fromEffects, eqResponse, isCut, delayOf, glide, dbToGain, RAMP };
 });

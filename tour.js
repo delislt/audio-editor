@@ -1,7 +1,7 @@
 'use strict';
 
-// First visit: one question about Performance Mode, then short balloons that
-// point at the real controls. The first part runs on entering the studio, the
+// First visit: language, editor and performance in one dialog, then short
+// balloons that point at the real controls of Simple Mode. The first part runs on entering the studio, the
 // second when a song is open, because the tools only exist then. Each part is
 // shown once per browser; Settings can start it again.
 (function () {
@@ -18,7 +18,7 @@
   }
 
   const START = [
-    { target: () => $('settingsBtn'), title: 'Change it whenever you want', text: 'Performance Mode and the language are here, in Settings.' },
+    { target: () => $('settingsBtn'), title: 'Change it whenever you want', text: 'Performance Mode, the language and more are here, in Settings.' },
     { target: () => $('uploadSection'), title: 'Start with a song', text: 'Drop a file here or choose one. It stays on this device.', action: { label: 'Use the demo song', run: () => host.demo() }, last: 'I will choose one' },
   ];
   const EDITOR = [
@@ -130,18 +130,45 @@
     });
   }
 
-  // The question comes before anything else on the first visit.
+  // The questions come before anything else on the first visit.
   function askMode() {
     const dialog = $('welcomeDialog');
     if (typeof dialog.showModal !== 'function') return Promise.resolve();
     const light = Device.profile.tier === 'low';
+    const small = Device.profile.mobile || light;
+    const pick = (name, value) => { dialog.querySelector(`input[name="${name}"][value="${value}"]`).checked = true; };
+    const picked = (name) => dialog.querySelector(`input[name="${name}"]:checked`).value;
+    $('welcomeSimpleTag').hidden = !small;
     $('welcomeFullTag').hidden = light;
     $('welcomeLiteTag').hidden = !light;
+    pick('welcomeMode', host.mode() || 'simple');
+    pick('welcomePerformance', Device.lite ? 'on' : 'off');
+    const I18n = window.AudioEditorI18n;
+    const languages = () => $('welcomeLanguages').replaceChildren(...I18n.LANGUAGES.map(({ code, name, flag }) => {
+      const label = document.createElement('label'); label.lang = code;
+      const input = document.createElement('input'); input.type = 'radio'; input.name = 'welcomeLanguage'; input.value = code; input.checked = code === I18n.language;
+      input.addEventListener('change', () => I18n.set(code));
+      const image = document.createElement('img'); image.src = `../flags/${flag}.svg`; image.alt = ''; image.width = 60; image.height = 40;
+      const text = document.createElement('span'); text.textContent = name;
+      label.append(input, image, text);
+      return label;
+    }));
+    languages();
+    // The language file may arrive after this opens.
+    I18n.onChange(() => { if (dialog.open) languages(); });
+    const note = () => { $('welcomeStudioNote').hidden = picked('welcomeMode') !== 'studio'; };
+    dialog.querySelectorAll('input[name="welcomeMode"]').forEach((input) => { input.onchange = note; });
+    note();
     dialog.returnValue = '';
     dialog.showModal();
-    dialog.querySelector(`button[value="${light ? 'on' : 'off'}"]`).focus();
+    dialog.querySelector('.dialog-primary').focus({ preventScroll: true });
     return new Promise((resolve) => dialog.addEventListener('close', () => {
-      if (dialog.returnValue === 'on' || dialog.returnValue === 'off') Device.set(dialog.returnValue);
+      if (dialog.returnValue === 'start') {
+        // Automatic already gives the recommended look, and adapts later.
+        const look = picked('welcomePerformance');
+        if ((look === 'on') !== Device.lite) Device.set(look);
+        host.setMode(picked('welcomeMode'));
+      }
       resolve();
     }, { once: true }));
   }
@@ -149,8 +176,9 @@
   const skipAll = () => mark('start', 'editor');
 
   async function start() {
-    if (!seen.mode) { await askMode(); mark('mode'); }
-    if (seen.start) return;
+    if (!seen.setup) { await askMode(); mark('setup', 'mode'); }
+    // The balloons are about Simple Mode; the studio explains itself.
+    if (seen.start || host.mode() === 'studio') return;
     // Someone who already opened a song does not need the first part.
     const done = await run(host.hasSong() ? START.slice(0, 1) : START);
     if (done) mark('start'); else skipAll();
@@ -162,7 +190,7 @@
     songReady.timer = setTimeout(async () => {
       songReady.timer = 0;
       if (seen.editor) return;
-      if (open || document.querySelector('dialog[open]') || host.busy()) { songReady(); return; }
+      if (open || document.querySelector('dialog[open]') || host.busy() || host.mode() === 'studio') { if (host.mode() !== 'studio') songReady(); return; }
       mark('editor');
       await run(EDITOR);
     }, 1500);
@@ -173,5 +201,5 @@
     if (host.hasSong()) { mark('start', 'editor'); if (await run(START.slice(0, 1))) await run(EDITOR); } else await start();
   }
 
-  window.AudioEditorTour = { init(value) { host = value; $('tourBtn').addEventListener('click', () => { $('settingsDialog').close(); replay(); }); }, start, songReady };
+  window.AudioEditorTour = { init(value) { host = value; $('tourBtn').addEventListener('click', () => { $('settingsDialog').close(); host.setMode('simple'); replay(); }); }, start, songReady };
 })();

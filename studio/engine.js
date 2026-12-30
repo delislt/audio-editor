@@ -10,7 +10,7 @@
   const Assets = root.StudioAssets;
   const { RATE } = M;
   const base = document.currentScript.src;
-  const WORKLETS = [new URL('worklets.js?v=20261230-10', base).href];
+  const WORKLETS = [new URL('worklets.js?v=20261230-20', base).href];
   const faderGain = (db) => M.dbToGain(db);
 
   async function loadWorklets(ctx) {
@@ -89,7 +89,7 @@
         list.forEach(({ strip, at }) => {
           const from = strip.raw && input === console_.input ? strip.raw : strip.out;
           if (latest - at < 1e-6) { from.connect(input); return; }
-          const wait = ctx.createDelay(1); wait.delayTime.value = latest - at; this.nodes.push(wait); from.connect(wait).connect(input);
+          const wait = FX.delayOf(ctx, 1, latest - at); this.nodes.push(wait); from.connect(wait).connect(input);
         });
         return latest;
       };
@@ -234,10 +234,12 @@
       source.connect(shape).connect(level).connect(fx.input);
       const wait = strip.clipLatency - fx.latency;
       let last = fx.output; let delay = null;
-      if (wait > 1e-6) { delay = ctx.createDelay(1); delay.delayTime.value = wait; last = last.connect(delay); }
+      if (wait > 1e-6) { delay = FX.delayOf(ctx, 1, wait); last = last.connect(delay); }
       last.connect(strip.input);
       this.drawFades(shape.gain, clip, into, into + (to - from), when);
-      source.start(when, sound.offset + into / RATE * sound.rate, length * sound.rate);
+      // Half a sample short: a length that lands a hair after its last sample
+      // plays one more, on top of the next clip, and a cut would click.
+      source.start(when, sound.offset + into / RATE * sound.rate, Math.max(0.5, to - from - 0.5) / RATE * sound.rate);
       const voice = { clip, trackId: track.id, source, level, shape, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
       this.voices.add(voice);
       return voice;

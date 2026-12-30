@@ -82,7 +82,17 @@
   // A crash or a freeze during heavy work turns the mode on for this visit.
   let forced = false;
 
+  // The last few problems, for Settings, Diagnostics. They never leave the page.
+  const errors = [];
+  function logError(text) { errors.push({ text: String(text).slice(0, 300), at: Date.now() }); if (errors.length > 20) errors.shift(); }
+  if (root.addEventListener) {
+    root.addEventListener('error', (event) => { if (event.message) logError(event.message); });
+    root.addEventListener('unhandledrejection', (event) => { const reason = event.reason; if (reason && !reason.cancelled) logError(reason.message || reason); });
+  }
+
   const api = {
+    errors,
+    logError,
     detect,
     cleanGpuName,
     graphics,
@@ -148,6 +158,8 @@
   root.AudioEditorDevice = api;
   if (root.document) {
     apply();
+    // Someone who works in the studio should not see the other editor first.
+    try { if (localStorage.getItem('audio-editor-environment') === 'studio' && !/[#&](?:use|preset)=/.test(root.location.hash)) root.document.documentElement.classList.add('studio-wait'); } catch (error) {}
     // The glass starts here, once its script is in, with the right mode.
     root.document.addEventListener('DOMContentLoaded', () => { if (root.LiquidGlass) root.LiquidGlass.init({ mode: api.lite ? 'fallback' : 'auto' }); });
   }

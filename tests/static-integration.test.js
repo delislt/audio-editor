@@ -87,15 +87,15 @@ test('factory presets and accessible effect switches remain available', () => {
 });
 
 test('simple mode and automatic clipping protection are wired accessibly', () => {
-  assert.match(html, /id="simpleModeBtn"[^>]+aria-pressed="false"/);
-  assert.match(html, /id="studioModeBtn"[^>]+aria-pressed="true"/);
+  assert.match(html, /id="simpleModeBtn"[^>]+aria-pressed="true"/);
+  assert.match(html, /id="studioModeBtn"[^>]+aria-pressed="false"/);
   assert.match(html, /id="autoProtectBtn"[^>]+aria-describedby="autoProtectHint"/);
-  assert.match(script, /audio-editor-ui-mode-v1/);
+  assert.match(script, /audio-editor-environment/);
   assert.match(script, /function setEditorMode\(/);
   assert.match(script, /function autoProtectFromClipping\(/);
   assert.match(script, /ExportApi\.renderProcessedAudio/);
   assert.match(script, /Core\.protectiveGainDb/);
-  assert.match(styles, /\.simple-mode \.studio-only-panel/);
+  assert.match(styles, /\.studio-mode \.app-shell/);
 });
 
 test('preset summaries retain unclipped stacked layouts', () => {

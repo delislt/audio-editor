@@ -223,7 +223,7 @@
   // ------------------------------------------------------------------
 
   const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-10', SCRIPT_URL).href : '';
+  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-20', SCRIPT_URL).href : '';
 
   function cancelledError() { return Object.assign(new Error('Export cancelled.'), { cancelled: true }); }
 
@@ -363,9 +363,20 @@
     return peak;
   }
 
+  // The studio renders its own mix and only needs the rest: options.rendered.
+  function renderedAudio(options, settings) {
+    if (!options.rendered) return renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress, options.signal);
+    const source = options.rendered;
+    if (Number(settings.channels) !== 1 || source.numberOfChannels === 1) return Promise.resolve(source);
+    const left = source.getChannelData(0); const right = source.getChannelData(1);
+    const mono = new Float32Array(source.length);
+    for (let i = 0; i < mono.length; i++) mono[i] = (left[i] + right[i]) * 0.5;
+    return Promise.resolve(audioBufferFromData({ sampleRate: source.sampleRate, channels: [mono] }));
+  }
+
   async function renderForExport(options) {
     const settings = options.settings || {};
-    const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress, options.signal);
+    const rendered = await renderedAudio(options, settings);
     throwIfCancelled(options.signal);
     const lufs = Number(settings.loudness);
     if (![-9, -14, -16].includes(lufs) || !canUseWorker()) return applyLoudnessTarget(rendered, settings.loudness, options.onProgress);
@@ -387,7 +398,7 @@
     let peak;
     let loudness = null;
     if ((format === 'wav' || format === 'mp3') && canUseWorker()) {
-      const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress, options.signal);
+      const rendered = await renderedAudio(options, settings);
       throwIfCancelled(options.signal);
       const lufs = [-9, -14, -16].includes(Number(settings.loudness)) ? Number(settings.loudness) : 0;
       const label = format === 'mp3' ? 'Encoding MP3...' : 'Encoding WAV...';
