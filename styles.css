@@ -3745,3 +3745,46 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
 }
 
 .record-row .text-btn { padding: 12px 6px; font-size: .88rem; }
+
+/* ---------------- Dialogs, saved project, status ---------------- */
+.app-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 26px; border: 1px solid var(--control-border); border-radius: 24px; background: var(--bg); color: var(--text); box-shadow: 0 30px 80px rgb(0 0 0 / .4); }
+.app-dialog::backdrop { background: rgb(8 9 12 / .6); }
+.app-dialog h2 { margin: 0 0 6px; font-size: 1.4rem; line-height: 1.2; }
+.app-dialog p { margin: 4px 0 0; color: var(--text-muted); font-size: .9rem; line-height: 1.55; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 22px; padding: 18px 0; border-bottom: 1px solid var(--control-border); }
+.setting label, .setting strong { font-size: 1rem; font-weight: 600; }
+.setting .setting-note:not(:empty) { color: var(--text); }
+.setting select { min-height: 44px; min-width: 150px; }
+.setting .compact-btn { min-height: 44px; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.dialog-actions button { min-height: 46px; padding: 0 22px; border: 1px solid var(--control-border); border-radius: 999px; background: none; color: var(--text); font: 600 .95rem var(--font-body, inherit); cursor: pointer; }
+.dialog-actions .dialog-primary { border-color: var(--text); background: var(--text); color: var(--bg); }
+.restore-card { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; margin-bottom: 16px; padding: 18px 24px; }
+.restore-card[hidden] { display: none; }
+.restore-card p { margin: 4px 0 0; color: var(--text-muted); font-size: .9rem; overflow-wrap: anywhere; }
+.restore-actions { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.restore-actions .glass-btn { min-height: 46px; padding: 0 22px; }
+.file-summary .file-info .save-status { min-height: 1.2em; font-size: .72rem; font-weight: 500; }
+#processingCancelBtn { padding: 8px 4px; pointer-events: auto; font-size: .88rem; }
+@media (max-width: 520px) { .setting { grid-template-columns: minmax(0, 1fr); } .setting select, .setting .compact-btn { width: 100%; } }
+
+/* ---------------- Performance Mode ----------------
+ * Blurred layers and live glass are what phones struggle with: each one is a
+ * full-resolution texture on the GPU. Here they become plain surfaces and a
+ * still gradient. Nothing in this block touches the audio. */
+.perf-lite *, .perf-lite *::before, .perf-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.perf-lite { transition: none; }
+.perf-lite .lava-blob { display: none; }
+.perf-lite .lava {
+  inset: 0;
+  background:
+    radial-gradient(60% 45% at 12% 0%, color-mix(in srgb, var(--vibe-primary) 34%, transparent), transparent 72%),
+    radial-gradient(60% 42% at 96% 40%, color-mix(in srgb, var(--vibe-secondary) 26%, transparent), transparent 72%),
+    radial-gradient(70% 40% at 20% 100%, color-mix(in srgb, var(--vibe-primary) 24%, transparent), transparent 72%);
+}
+.perf-lite .edge-glow { display: none; }
+.perf-lite .lg-ready > .lg-layers > .lg-fill { background: var(--raised); }
+.perf-lite .lg-ready[data-lg-tinted] > .lg-layers > .lg-fill { background: var(--lg-tint); }
+.perf-lite .workspace-nav.glass > .lg-layers > .lg-fill, .perf-lite .processing-overlay.glass > .lg-layers > .lg-fill, .perf-lite .preset-toast.glass > .lg-layers > .lg-fill { background: var(--bg); }
+.perf-lite .lg-slider-knob.lg-ready > .lg-layers > .lg-fill, .perf-lite .lg-switch-knob.lg-ready > .lg-layers > .lg-fill { background: #fff; }
+.perf-lite .upload-icon-wrap::before { animation: none; }

@@ -29,7 +29,7 @@
     return Math.max(reverbTail, echoTail, pitchTail);
   }
 
-  async function renderProcessedAudio(buffer, effectState, exportSettings, onProgress) {
+  async function renderProcessedAudio(buffer, effectState, exportSettings, onProgress, signal) {
     const Tone = requireBrowserDependency('Tone.js', root.Tone);
     const engineApi = requireBrowserDependency('The audio engine', root.AudioEditorEngine);
     if (!buffer || !buffer.numberOfChannels || !buffer.length) throw new Error('There is no audio to export.');
@@ -39,18 +39,44 @@
     const sampleRate = Number(exportSettings.sampleRate) === 48000 ? 48000 : 44100;
     const duration = Math.max(0.02, buffer.duration / playbackRate + effectTailSeconds(state));
     report(onProgress, 0.03, 'Rendering effects...');
-    const rendered = await Tone.Offline(async () => {
+    const context = new Tone.OfflineContext(channels, duration, sampleRate);
+    const live = Tone.getContext();
+    Tone.setContext(context);
+    let graph;
+    let source;
+    try {
       const cleanLimiter = exportSettings.cleanLimiter ? await engineApi.loadLimiterModule(Tone.getContext()) : false;
-      const graph = engineApi.createToneEffectGraph(state, { toDestination: true, cleanLimiter });
-      const source = new Tone.Player(buffer);
+      graph = engineApi.createToneEffectGraph(state, { toDestination: true, cleanLimiter, lean: true });
+      source = new Tone.Player(buffer);
       source.playbackRate = playbackRate;
       source.connect(graph.input);
       source.start(0, 0);
-    }, duration, channels, sampleRate);
+      if (typeof context.workletsAreReady === 'function') await context.workletsAreReady();
+    } finally {
+      Tone.setContext(live);
+    }
+    const raw = context.rawContext;
+    const timer = root.setInterval(() => {
+      const done = Number(raw.currentTime) / duration;
+      if (done > 0) report(onProgress, 0.03 + 0.5 * Math.min(1, done), 'Rendering effects...');
+    }, 300);
+    let rendered;
+    let abort;
+    try {
+      // A render cannot be stopped. Cancelling takes the effects away, so what
+      // is left is silence that finishes almost at once, without waiting for it.
+      const cancelled = new Promise((resolve, reject) => { abort = () => reject(cancelledError()); if (signal) signal.addEventListener('abort', abort); });
+      rendered = await Promise.race([raw.startRendering(), cancelled]);
+    } finally {
+      root.clearInterval(timer);
+      if (signal) signal.removeEventListener('abort', abort);
+      // Free the whole graph now, not when the garbage collector gets to it.
+      try { source.dispose(); } catch (error) {}
+      engineApi.disposeToneGraph(graph);
+    }
     report(onProgress, 0.55, 'Encoding file...');
-    const nativeBuffer = typeof rendered.get === 'function' ? rendered.get() : rendered;
-    if (!nativeBuffer || !nativeBuffer.length) throw new Error('The rendered audio is empty.');
-    return nativeBuffer;
+    if (!rendered || !rendered.length) throw new Error('The rendered audio is empty.');
+    return rendered;
   }
 
   function writeAscii(view, offset, text) {
@@ -62,61 +88,72 @@
     return core && metadata && core.hasMetadata(metadata) ? core : null;
   }
 
-  function encodeWav(audioBuffer, bitDepth, metadata) {
-    const bits = Number(bitDepth) === 24 ? 24 : 16;
+  // Encoders take the audio in blocks, so a long song never needs a second
+  // full-size copy just to be written out.
+  function createWavStream(options) {
+    const { channels, sampleRate, frames, metadata } = options;
+    const bits = Number(options.bitDepth) === 24 ? 24 : 16;
     const bytesPerSample = bits / 8;
-    const channels = audioBuffer.numberOfChannels;
-    const frameCount = audioBuffer.length;
-    const dataBytes = frameCount * channels * bytesPerSample;
+    const dataBytes = frames * channels * bytesPerSample;
     const padding = dataBytes % 2;
-    const output = new ArrayBuffer(44 + dataBytes + padding);
-    const view = new DataView(output);
+    const core = metadataCore(metadata);
+    const chunks = core ? core.wavMetadataChunks(metadata) : [];
+    const extraBytes = chunks.reduce((total, chunk) => total + chunk.length, 0);
+    const header = new ArrayBuffer(44);
+    const view = new DataView(header);
     writeAscii(view, 0, 'RIFF');
-    view.setUint32(4, 36 + dataBytes + padding, true);
+    view.setUint32(4, 36 + dataBytes + padding + extraBytes, true);
     writeAscii(view, 8, 'WAVE');
     writeAscii(view, 12, 'fmt ');
     view.setUint32(16, 16, true);
     view.setUint16(20, 1, true);
     view.setUint16(22, channels, true);
-    view.setUint32(24, audioBuffer.sampleRate, true);
-    view.setUint32(28, audioBuffer.sampleRate * channels * bytesPerSample, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * bytesPerSample, true);
     view.setUint16(32, channels * bytesPerSample, true);
     view.setUint16(34, bits, true);
     writeAscii(view, 36, 'data');
     view.setUint32(40, dataBytes, true);
-    const channelData = Array.from({ length: channels }, (_, index) => audioBuffer.getChannelData(index));
-    let offset = 44;
-    for (let frame = 0; frame < frameCount; frame++) {
-      for (let channel = 0; channel < channels; channel++) {
-        const sample = clamp(channelData[channel][frame], -1, 1);
-        if (bits === 16) {
-          view.setInt16(offset, sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff), true);
-          offset += 2;
-        } else {
-          let integer = sample < 0 ? Math.round(sample * 0x800000) : Math.round(sample * 0x7fffff);
-          if (integer < 0) integer += 0x1000000;
-          view.setUint8(offset, integer & 0xff);
-          view.setUint8(offset + 1, (integer >> 8) & 0xff);
-          view.setUint8(offset + 2, (integer >> 16) & 0xff);
-          offset += 3;
+    const parts = [header];
+    return {
+      push(blocks) {
+        const length = blocks[0].length;
+        const output = new ArrayBuffer(length * channels * bytesPerSample);
+        const target = new DataView(output);
+        let offset = 0;
+        for (let frame = 0; frame < length; frame++) {
+          for (let channel = 0; channel < channels; channel++) {
+            const sample = clamp(blocks[channel][frame], -1, 1);
+            if (bits === 16) {
+              target.setInt16(offset, sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff), true);
+              offset += 2;
+            } else {
+              let integer = sample < 0 ? Math.round(sample * 0x800000) : Math.round(sample * 0x7fffff);
+              if (integer < 0) integer += 0x1000000;
+              target.setUint8(offset, integer & 0xff);
+              target.setUint8(offset + 1, (integer >> 8) & 0xff);
+              target.setUint8(offset + 2, (integer >> 16) & 0xff);
+              offset += 3;
+            }
+          }
         }
-      }
-    }
-    const core = metadataCore(metadata);
-    if (core) return new Blob([core.addWavMetadata(new Uint8Array(output), metadata)], { type: 'audio/wav' });
-    return new Blob([output], { type: 'audio/wav' });
+        parts.push(output);
+      },
+      finish() {
+        if (padding) parts.push(new Uint8Array(1));
+        return new Blob(parts.concat(chunks), { type: 'audio/wav' });
+      },
+    };
   }
 
-  function encodeMp3(audioBuffer, bitrate, onProgress, metadata) {
+  const MP3_BLOCK = 1152;
+  function createMp3Stream(options) {
     const lamejs = requireBrowserDependency('The MP3 encoder', root.lamejs);
-    const channels = Math.min(2, audioBuffer.numberOfChannels);
-    const encoder = new lamejs.Mp3Encoder(channels, audioBuffer.sampleRate, clamp(bitrate, 128, 320));
-    const left = audioBuffer.getChannelData(0);
-    const right = channels === 2 ? audioBuffer.getChannelData(1) : null;
-    const sampleBlockSize = 1152;
+    const channels = Math.min(2, options.channels);
+    const encoder = new lamejs.Mp3Encoder(channels, options.sampleRate, clamp(options.bitrate, 128, 320));
     const encoded = [];
-    const tagCore = metadataCore(metadata);
-    if (tagCore) encoded.push(tagCore.buildId3v2Tag(metadata));
+    const tagCore = metadataCore(options.metadata);
+    if (tagCore) encoded.push(tagCore.buildId3v2Tag(options.metadata));
     const convert = (source, start, end) => {
       const target = new Int16Array(end - start);
       for (let index = start; index < end; index++) {
@@ -125,21 +162,102 @@
       }
       return target;
     };
-    for (let start = 0; start < audioBuffer.length; start += sampleBlockSize) {
-      const end = Math.min(audioBuffer.length, start + sampleBlockSize);
-      const leftBlock = convert(left, start, end);
-      const bytes = channels === 2
-        ? encoder.encodeBuffer(leftBlock, convert(right, start, end))
-        : encoder.encodeBuffer(leftBlock);
-      if (bytes.length) encoded.push(new Uint8Array(bytes));
-      if (start % (sampleBlockSize * 80) === 0) report(onProgress, 0.58 + 0.39 * start / audioBuffer.length, 'Encoding MP3...');
-    }
-    const finalBytes = encoder.flush();
-    if (finalBytes.length) encoded.push(new Uint8Array(finalBytes));
-    return new Blob(encoded, { type: 'audio/mpeg' });
+    return {
+      // Every block but the last must be a multiple of 1152 frames.
+      push(blocks) {
+        const length = blocks[0].length;
+        for (let start = 0; start < length; start += MP3_BLOCK) {
+          const end = Math.min(length, start + MP3_BLOCK);
+          const left = convert(blocks[0], start, end);
+          const bytes = channels === 2 ? encoder.encodeBuffer(left, convert(blocks[1], start, end)) : encoder.encodeBuffer(left);
+          if (bytes.length) encoded.push(new Uint8Array(bytes));
+        }
+      },
+      finish() {
+        const finalBytes = encoder.flush();
+        if (finalBytes.length) encoded.push(new Uint8Array(finalBytes));
+        return new Blob(encoded, { type: 'audio/mpeg' });
+      },
+    };
   }
 
-  function ensureMediabunnyEncoder(format) {
+  function createStream(options) { return options.format === 'mp3' ? createMp3Stream(options) : createWavStream(options); }
+
+  const STREAM_FRAMES = MP3_BLOCK * 256;
+  function eachBlock(audioBuffer, visit) {
+    const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, index) => audioBuffer.getChannelData(index));
+    for (let start = 0; start < audioBuffer.length; start += STREAM_FRAMES) visit(channels.map((channel) => channel.subarray(start, start + STREAM_FRAMES)), start);
+  }
+
+  function encodeWav(audioBuffer, bitDepth, metadata) {
+    const stream = createWavStream({ channels: audioBuffer.numberOfChannels, sampleRate: audioBuffer.sampleRate, frames: audioBuffer.length, bitDepth, metadata });
+    eachBlock(audioBuffer, (blocks) => stream.push(blocks));
+    return stream.finish();
+  }
+
+  function encodeMp3(audioBuffer, bitrate, onProgress, metadata) {
+    const stream = createMp3Stream({ channels: audioBuffer.numberOfChannels, sampleRate: audioBuffer.sampleRate, bitrate, metadata });
+    eachBlock(audioBuffer, (blocks, start) => {
+      stream.push(blocks);
+      report(onProgress, 0.58 + 0.39 * start / audioBuffer.length, 'Encoding MP3...');
+    });
+    return stream.finish();
+  }
+
+  // ------------------------------------------------------------------
+  // Background encoding: WAV, MP3 and loudness run in encode-worker.js, so
+  // the page keeps responding. Without workers it falls back to the page.
+  // ------------------------------------------------------------------
+
+  const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=1', SCRIPT_URL).href : '';
+
+  function cancelledError() { return Object.assign(new Error('Export cancelled.'), { cancelled: true }); }
+
+  function throwIfCancelled(signal) { if (signal && signal.aborted) throw cancelledError(); }
+
+  async function encodeInWorker(audioBuffer, options, onProgress, signal) {
+    const worker = new root.Worker(WORKER_URL);
+    const channels = audioBuffer.numberOfChannels;
+    const frames = audioBuffer.length;
+    let abort;
+    try {
+      return await new Promise((resolve, reject) => {
+        let next = 0;
+        abort = () => reject(cancelledError());
+        if (signal) signal.addEventListener('abort', abort);
+        const send = () => {
+          if (next >= frames) return worker.postMessage({ type: 'end' });
+          // One block at a time: the next one is only copied when the worker is ready.
+          const blocks = Array.from({ length: channels }, (_, index) => audioBuffer.getChannelData(index).slice(next, next + STREAM_FRAMES));
+          next += STREAM_FRAMES;
+          return worker.postMessage({ type: 'block', blocks }, blocks.map((block) => block.buffer));
+        };
+        worker.onmessage = ({ data }) => {
+          if (data.type === 'ready') { send(); if (!options.loudness) report(onProgress, 0.58 + 0.39 * Math.min(1, next / frames), options.label); }
+          else if (data.type === 'progress') report(onProgress, data.value, data.message);
+          else if (data.type === 'done') resolve(data);
+          else if (data.type === 'error') reject(new Error(data.message));
+        };
+        worker.onerror = () => reject(Object.assign(new Error('The encoder worker did not start.'), { workerFailed: next === 0 }));
+        worker.postMessage({ type: 'start', options: { ...options, channels, frames, sampleRate: audioBuffer.sampleRate, lameUrl: loaderUrl('lame') } });
+      });
+    } finally {
+      if (signal && abort) signal.removeEventListener('abort', abort);
+      worker.terminate();
+    }
+  }
+
+  function loaderUrl(name) { return root.AudioEditorLoader ? root.AudioEditorLoader.urls(name)[0] : ''; }
+  function loadLibrary(name) { return root.AudioEditorLoader ? root.AudioEditorLoader.need(name) : Promise.resolve(); }
+  function canUseWorker() { return Boolean(WORKER_URL && typeof root.Worker === 'function'); }
+
+  async function ensureMediabunnyEncoder(format, encoding) {
+    await loadLibrary('mediabunny');
+    // Safari has a fast AAC encoder of its own; the bundled one crawls there.
+    if (format !== 'flac' && encoding && /^Apple/.test((root.navigator && root.navigator.vendor) || '') && root.Mediabunny
+      && await root.Mediabunny.canEncodeAudio('aac', encoding).catch(() => false)) return root.Mediabunny;
+    await loadLibrary(format === 'flac' ? 'flacEncoder' : 'aacEncoder');
     const media = requireBrowserDependency('The lossless/AAC export library', root.Mediabunny);
     if (format === 'flac') {
       const extension = requireBrowserDependency('The FLAC encoder', root.MediabunnyFlacEncoder);
@@ -151,8 +269,22 @@
     return media;
   }
 
-  async function encodeMediabunny(audioBuffer, format, bitrate, onProgress, metadata) {
-    const media = ensureMediabunnyEncoder(format);
+  // Feeds the encoder ten seconds at a time and lets the page breathe between.
+  async function addInBlocks(source, audioBuffer, signal, onDone) {
+    const size = Math.round(audioBuffer.sampleRate * 10);
+    for (let start = 0; start < audioBuffer.length; start += size) {
+      throwIfCancelled(signal);
+      const length = Math.min(size, audioBuffer.length - start);
+      const block = new root.AudioBuffer({ length, numberOfChannels: audioBuffer.numberOfChannels, sampleRate: audioBuffer.sampleRate });
+      for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) block.copyToChannel(audioBuffer.getChannelData(channel).subarray(start, start + length), channel);
+      await source.add(block);
+      onDone((start + length) / audioBuffer.length);
+      await new Promise((resolve) => root.setTimeout(resolve, 0));
+    }
+  }
+
+  async function encodeMediabunny(audioBuffer, format, bitrate, onProgress, metadata, signal) {
+    const media = await ensureMediabunnyEncoder(format, { numberOfChannels: audioBuffer.numberOfChannels, sampleRate: audioBuffer.sampleRate, bitrate: clamp(bitrate, 128, 320) * 1000 });
     const target = new media.BufferTarget();
     const outputFormat = format === 'flac'
       ? new media.FlacOutputFormat()
@@ -166,8 +298,9 @@
     if (tagCore) output.setMetadataTags(tagCore.toMediabunnyTags(metadata));
     try {
       await output.start();
-      report(onProgress, 0.64, format === 'flac' ? 'Encoding FLAC...' : 'Encoding M4A/AAC...');
-      await source.add(audioBuffer);
+      const label = format === 'flac' ? 'Encoding FLAC...' : 'Encoding M4A/AAC...';
+      report(onProgress, 0.64, label);
+      await addInBlocks(source, audioBuffer, signal, (done) => report(onProgress, 0.64 + 0.3 * done, label));
       report(onProgress, 0.94, 'Finalizing file...');
       await output.finalize();
     } catch (error) {
@@ -196,6 +329,8 @@
 
   // Optional loudness normalisation (BS.1770 integrated loudness) followed by a
   // lookahead limiter at -1 dBFS, so the louder targets never clip.
+  function audioFromWorker(result) { return audioBufferFromData({ sampleRate: result.sampleRate, channels: result.channels }); }
+
   function applyLoudnessTarget(rendered, target, onProgress) {
     const lufs = Number(target);
     if (![-9, -14, -16].includes(lufs)) return { buffer: rendered, info: null };
@@ -206,30 +341,64 @@
     return { buffer: audioBufferFromData(result.buffer), info: { target: lufs, measured: result.measured, gainDb: result.gainDb } };
   }
 
+  function bufferPeak(buffer) {
+    let peak = 0;
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const data = buffer.getChannelData(channel);
+      for (let index = 0; index < data.length; index++) { const value = Math.abs(data[index]); if (value > peak) peak = value; }
+    }
+    return peak;
+  }
+
   async function renderForExport(options) {
     const settings = options.settings || {};
-    const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress);
-    return applyLoudnessTarget(rendered, settings.loudness, options.onProgress);
+    const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress, options.signal);
+    throwIfCancelled(options.signal);
+    const lufs = Number(settings.loudness);
+    if (![-9, -14, -16].includes(lufs) || !canUseWorker()) return applyLoudnessTarget(rendered, settings.loudness, options.onProgress);
+    report(options.onProgress, 0.57, 'Matching loudness...');
+    try {
+      const result = await encodeInWorker(rendered, { format: 'raw', loudness: lufs }, options.onProgress, options.signal);
+      return { buffer: audioFromWorker(result), info: result.info };
+    } catch (error) {
+      if (!error.workerFailed) throw error;
+      return applyLoudnessTarget(rendered, settings.loudness, options.onProgress);
+    }
   }
 
   async function exportAudio(options) {
     const settings = options.settings || {};
     const format = String(settings.format || 'wav').toLowerCase();
     if (!['wav', 'mp3', 'flac', 'm4a'].includes(format)) throw new Error('Choose a supported export format.');
-    const { buffer: rendered, info: loudness } = await renderForExport(options);
     let blob;
-    if (format === 'wav') blob = encodeWav(rendered, settings.bitDepth, options.metadata);
-    else if (format === 'mp3') blob = encodeMp3(rendered, Number(settings.bitrate), options.onProgress, options.metadata);
-    else blob = await encodeMediabunny(rendered, format, Number(settings.bitrate), options.onProgress, options.metadata);
+    let peak;
+    let loudness = null;
+    if ((format === 'wav' || format === 'mp3') && canUseWorker()) {
+      const rendered = await renderProcessedAudio(options.buffer, options.effectState, settings, options.onProgress, options.signal);
+      throwIfCancelled(options.signal);
+      const lufs = [-9, -14, -16].includes(Number(settings.loudness)) ? Number(settings.loudness) : 0;
+      const label = format === 'mp3' ? 'Encoding MP3...' : 'Encoding WAV...';
+      try {
+        const result = await encodeInWorker(rendered, { format, loudness: lufs, label, bitDepth: settings.bitDepth, bitrate: Number(settings.bitrate), metadata: options.metadata }, options.onProgress, options.signal);
+        blob = result.blob; peak = result.peak; loudness = result.info;
+      } catch (error) {
+        if (!error.workerFailed) throw error;
+      }
+      if (!blob) {
+        if (format === 'mp3') await loadLibrary('lame');
+        const matched = applyLoudnessTarget(rendered, settings.loudness, options.onProgress);
+        loudness = matched.info; peak = bufferPeak(matched.buffer);
+        blob = format === 'wav' ? encodeWav(matched.buffer, settings.bitDepth, options.metadata) : encodeMp3(matched.buffer, Number(settings.bitrate), options.onProgress, options.metadata);
+      }
+    } else {
+      const result = await renderForExport(options);
+      loudness = result.info; peak = bufferPeak(result.buffer);
+      if (format === 'wav') blob = encodeWav(result.buffer, settings.bitDepth, options.metadata);
+      else if (format === 'mp3') { await loadLibrary('lame'); blob = encodeMp3(result.buffer, Number(settings.bitrate), options.onProgress, options.metadata); }
+      else blob = await encodeMediabunny(result.buffer, format, Number(settings.bitrate), options.onProgress, options.metadata, options.signal);
+    }
     report(options.onProgress, 1, 'Export complete.');
-    return {
-      blob,
-      renderedBuffer: rendered,
-      loudness,
-      format,
-      extension: extensionFor(format),
-      mimeType: mimeFor(format),
-    };
+    return { blob, peak, loudness, format, extension: extensionFor(format), mimeType: mimeFor(format) };
   }
 
   // ------------------------------------------------------------------
@@ -320,7 +489,7 @@
   }
 
   async function exportVideo(options) {
-    const media = ensureMediabunnyEncoder('m4a');
+    const media = await ensureMediabunnyEncoder('m4a', { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 });
     const core = requireBrowserDependency('The editor core', root.AudioEditorCore);
     if (typeof root.VideoEncoder !== 'function') throw new Error('This browser cannot encode video. Use a recent Chrome, Edge or Safari.');
     const fps = 30;
@@ -355,9 +524,10 @@
     const frames = Math.max(1, Math.ceil(duration * fps));
     try {
       await output.start();
-      await audioSource.add(rendered);
+      await addInBlocks(audioSource, rendered, options.signal, () => {});
       audioSource.close();
       for (let frame = 0; frame < frames; frame++) {
+        if (frame % 15 === 0) { throwIfCancelled(options.signal); await new Promise((resolve) => root.setTimeout(resolve, 0)); }
         const time = frame / fps;
         const bands = spectrumBands(mono, rendered.sampleRate, time * rendered.sampleRate, bandCount, core.fftInPlace, window);
         for (let b = 0; b < bandCount; b++) smooth[b] = bands[b] > smooth[b] ? bands[b] : smooth[b] * 0.82 + bands[b] * 0.18;
@@ -382,6 +552,7 @@
   // Reads title/artist/cover… from an imported file. Resolves to {} when the
   // format has no tags or the library cannot read it.
   async function readMetadata(file) {
+    try { await loadLibrary('mediabunny'); } catch (error) { return {}; }
     const media = root.Mediabunny;
     const core = root.AudioEditorCore;
     if (!media || !core || !file || typeof media.Input !== 'function') return {};
@@ -399,6 +570,8 @@
 
   return {
     applyLoudnessTarget,
+    bufferPeak,
+    createStream,
     readMetadata,
     exportVideo,
     videoSize,

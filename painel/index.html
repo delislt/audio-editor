@@ -4,12 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
-  <script src="../theme.js?v=1"></script>
+  <script src="../theme.js?v=2"></script>
+  <script src="../device.js?v=1"></script>
   <title>Painel - Audio Editor</title>
   <meta name="description" content="Edit, shape and export audio in your browser.">
-  <script src="https://unpkg.com/lucide@1.27.0/dist/umd/lucide.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=2">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32x32.png?v=2">
@@ -19,7 +17,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261229-4">
+  <link rel="stylesheet" href="../styles.css?v=20261230-1">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -41,6 +39,7 @@
             <button id="simpleModeBtn" type="button" aria-label="Simple mode" title="Simple mode" aria-pressed="false"><i data-lucide="layout-template"></i><span>Simple</span></button>
             <button id="studioModeBtn" type="button" aria-label="Studio mode" title="Studio mode" aria-pressed="true"><i data-lucide="sliders-horizontal"></i><span>Studio</span></button>
           </div>
+          <button data-glass-interactive class="glass-btn glass icon-btn" id="settingsBtn" type="button" aria-label="Settings" title="Settings"><i data-lucide="settings"></i></button>
           <button data-glass-interactive class="theme-toggle glass-btn glass icon-btn" data-theme-toggle type="button" aria-label="Switch color theme"><span class="icon-swap theme-icons"><i data-lucide="moon"></i><i data-lucide="sun"></i></span></button>
         </div>
       </div>
@@ -59,7 +58,12 @@
 
     <div class="app-message" id="appMessage" role="status" aria-live="polite" hidden></div>
     <div class="edge-glow" id="edgeGlow" aria-hidden="true"></div>
-    <div class="processing-overlay glass" id="processingOverlay" aria-live="polite" data-glass-refraction="16" hidden><svg class="progress-ring" id="progressRing" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="14"/><circle class="ring-value" cx="18" cy="18" r="14" pathLength="100"/><circle class="ring-disc" cx="18" cy="18" r="15.5"/><path class="ring-check" d="M11.5 18.6l4.4 4.3 8.8-9.2" pathLength="1"/></svg><strong id="processingText">Processing audio...</strong><progress class="sr-only" id="processingProgress" max="100" value="0"></progress></div>
+    <div class="processing-overlay glass" id="processingOverlay" aria-live="polite" data-glass-refraction="16" hidden><svg class="progress-ring" id="progressRing" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="14"/><circle class="ring-value" cx="18" cy="18" r="14" pathLength="100"/><circle class="ring-disc" cx="18" cy="18" r="15.5"/><path class="ring-check" d="M11.5 18.6l4.4 4.3 8.8-9.2" pathLength="1"/></svg><strong id="processingText">Processing audio...</strong><button class="text-btn" id="processingCancelBtn" type="button" hidden>Cancel</button><progress class="sr-only" id="processingProgress" max="100" value="0"></progress></div>
+
+    <section class="restore-card glass-card" id="restoreCard" aria-labelledby="restoreTitle" hidden>
+      <div><strong id="restoreTitle">Continue your last project</strong><p><span id="restoreName"></span>, <span id="restoreTime"></span></p></div>
+      <div class="restore-actions"><button class="text-btn" id="restoreDiscardBtn" type="button">Discard</button><button class="glass-btn glass" data-glass-interactive id="restoreOpenBtn" type="button">Open project</button></div>
+    </section>
 
     <input class="file-input-native" type="file" id="fileInput" accept="audio/mpeg,audio/mp3,audio/wav,audio/wave,audio/x-wav,audio/ogg,audio/x-m4a,audio/m4a,audio/mp4,audio/aac,audio/flac,audio/x-flac,audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1">
     <label class="upload-section glass-card" id="uploadSection" for="fileInput" role="button" tabindex="0">
@@ -76,7 +80,7 @@
     <main id="editorWorkspace" class="editor-workspace" hidden>
       <section class="player-section glass-card" aria-label="Audio player and waveform">
         <div class="player-toolbar file-summary">
-          <div class="file-info"><span class="file-icon"><i data-lucide="file-audio"></i></span><span><small>Track</small><strong class="file-name" id="fileName">No file</strong></span></div>
+          <div class="file-info"><span class="file-icon"><i data-lucide="file-audio"></i></span><span><small>Track</small><strong class="file-name" id="fileName">No file</strong><small class="save-status" id="saveStatus" role="status"></small></span></div>
           <dl class="file-metadata"><div><dt>Tempo</dt><dd id="fileTempo">-</dd></div><div><dt>Key</dt><dd id="fileKey">-</dd></div><div><dt>Duration</dt><dd id="fileDuration">0:00</dd></div><div><dt>Size</dt><dd id="fileSize">0 KB</dd></div><div><dt>Format</dt><dd id="fileFormat">Unknown</dd></div></dl>
         </div>
 
@@ -259,17 +263,35 @@
 
   <div class="preset-toast glass" id="presetToast" data-glass-appearance="dark" data-glass-refraction="16" aria-live="polite" aria-atomic="true"><span class="preset-toast-icon"><i data-lucide="sparkles"></i></span><span><small>Preset applied</small><strong id="presetToastName">Normal</strong></span></div>
 
-  <script src="https://unpkg.com/@wasm-audio-decoders/flac@0.2.10/dist/flac-decoder.min.js" charset="UTF-8" integrity="sha384-tciqShB7iuowinoNxgDdys4blXjmhgoOs2OuG0oXoxPlQtuAqPnaFiZy5w17NvVT" crossorigin="anonymous"></script>
-  <script src="../vendor/mediabunny-1.53.0/mediabunny.min.js"></script>
-  <script src="../vendor/mediabunny-1.53.0/mediabunny-aac-encoder.min.js"></script>
-  <script src="../vendor/mediabunny-1.53.0/mediabunny-flac-encoder.min.js"></script>
-  <script src="../vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
-  <script src="../audio-editor-core.js?v=20261219-3"></script>
-  <script src="../audio-engine.js?v=20261229-1"></script>
-  <script src="../export-engine.js?v=20261228-1"></script>
-  <script src="../motion.js?v=20261229-1"></script>
-  <script src="../ai-tools.js?v=1"></script>
-  <script src="../script.js?v=20261229-3"></script>
+  <dialog class="app-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
+    <form method="dialog">
+      <h2 id="settingsTitle">Settings</h2>
+      <div class="setting"><div><label for="performanceSelect">Performance Mode</label><p>Fewer visual effects and lighter memory use. The exported audio is never affected.</p><p class="setting-note" id="performanceNote"></p></div><select id="performanceSelect"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="setting"><div><label for="autosaveSelect">Save projects automatically</label><p>Keeps the open project on this device, so you can continue after a crash or a reload.</p></div><select id="autosaveSelect"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="setting"><div><strong>Storage on this device</strong><p id="storageNote"></p></div><button class="compact-btn" id="clearProjectBtn" type="button">Delete saved project</button></div>
+      <div class="dialog-actions"><button class="dialog-primary" value="close">Done</button></div>
+    </form>
+  </dialog>
+  <dialog class="app-dialog" id="confirmDialog" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="dialog-actions"><button class="dialog-secondary" id="confirmCancelBtn" value="cancel"></button><button class="dialog-primary" id="confirmOkBtn" value="ok"></button></div>
+    </form>
+  </dialog>
+
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script defer data-manual src="../vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
+  <script defer src="../loader.js?v=1"></script>
+  <script defer src="../icons.js?v=1"></script>
+  <script defer src="../audio-editor-core.js?v=20261230-1"></script>
+  <script defer src="../audio-engine.js?v=20261230-1"></script>
+  <script defer src="../export-engine.js?v=20261230-1"></script>
+  <script defer src="../project-store.js?v=1"></script>
+  <script defer src="../motion.js?v=20261230-1"></script>
+  <script defer src="../settings.js?v=1"></script>
+  <script defer src="../ai-tools.js?v=2"></script>
+  <script defer src="../script.js?v=20261230-1"></script>
 </body>
 </html>
 

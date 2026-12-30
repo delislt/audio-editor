@@ -9,6 +9,7 @@ const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const editorCore = fs.readFileSync(path.join(root, 'audio-editor-core.js'), 'utf8');
 const audioEngine = fs.readFileSync(path.join(root, 'audio-engine.js'), 'utf8');
+const loader = fs.readFileSync(path.join(root, 'loader.js'), 'utf8');
 const exportEngine = fs.readFileSync(path.join(root, 'export-engine.js'), 'utf8');
 
 test('all DOM ids referenced by the application exist and are unique', () => {
@@ -21,13 +22,19 @@ test('all DOM ids referenced by the application exist and are unique', () => {
 
 test('static dependency order loads codecs and engine before the application', () => {
   const requiredOrder = [
-    'mediabunny.min.js',
-    'mediabunny-aac-encoder.min.js',
-    'mediabunny-flac-encoder.min.js',
+    'theme.js',
+    'device.js',
+    'Tone.js',
+    'loader.js',
+    'icons.js',
     'audio-editor-core.js',
     'audio-engine.js',
     'export-engine.js',
-    'script.js',
+    'project-store.js',
+    'motion.js',
+    'settings.js',
+    'ai-tools.js',
+    '/script.js',
   ];
   let previous = -1;
   requiredOrder.forEach((name) => {
@@ -44,7 +51,9 @@ test('removed promotional labels and Portuguese UI copy are absent', () => {
 });
 
 test('runtime dependencies are pinned and preset rename is inline', () => {
-  assert.match(html, /unpkg\.com\/lucide@1\.27\.0\/dist\/umd\/lucide\.js/);
+  assert.match(html, /tone\/14\.8\.49\/Tone\.js/);
+  assert.match(loader, /lamejs\/1\.2\.1\//);
+  assert.match(loader, /flac@0\.2\.10\//);
   assert.doesNotMatch(html, /@latest/);
   assert.doesNotMatch(script, /window\.prompt|\bprompt\s*\(/);
   assert.match(script, /my-preset-rename-input/);
@@ -134,7 +143,7 @@ test('pitch and export never construct layered grain players', () => {
   assert.doesNotMatch(audioEngine, /GrainPlayer|grainSize|overlap/);
   assert.doesNotMatch(exportEngine, /GrainPlayer|grainSize|overlap/);
   assert.match(audioEngine, /function playbackRateForState\(/);
-  assert.match(audioEngine, /new Tone\.PitchShift\(pitchShiftOptions\(state\)\)/);
+  assert.match(audioEngine, /new Tone\.PitchShift\(pitchOptions\)/);
   assert.match(audioEngine, /graph\.pitchShift\.wet\.value = pitchOptions\.wet/);
   assert.match(exportEngine, /playbackRateForState\(state, 'modified'\)/);
 });
@@ -190,7 +199,7 @@ test('new tools are present and wired', () => {
   ['loopBtn', 'spectrumCanvas', 'recordBtn', 'monoBtn', 'overlayTrackBtn', 'insertTrackBtn', 'trackFileInput', 'sharePresetBtn', 'exportLoudness', 'videoExportBtn', 'fileTempo', 'fileKey']
     .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
   assert.match(script, /function bindFeatures\(/);
-  assert.match(script, /Core\.detectTempo\(/);
+  assert.match(fs.readFileSync(path.join(root, 'encode-worker.js'), 'utf8'), /Core\.detectTempo\(/, 'tempo is found away from the page');
   assert.match(script, /Core\.decodePresetLink\(/);
   assert.match(script, /ExportApi\.exportVideo\(/);
   assert.match(exportEngine, /loudnessNormalize/);
@@ -222,7 +231,7 @@ test('metadata editor is wired into every export', () => {
     .forEach((id) => assert.match(html, new RegExp(`id="${id}"`)));
   assert.match(script, /metadata: collectMetadata\(\)/);
   assert.match(script, /ExportApi\.readMetadata\(file\)/);
-  assert.match(exportEngine, /addWavMetadata/);
+  assert.match(exportEngine, /wavMetadataChunks/);
   assert.match(exportEngine, /buildId3v2Tag/);
   assert.match(exportEngine, /setMetadataTags\(tagCore\.toMediabunnyTags/);
 });

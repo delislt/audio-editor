@@ -34,13 +34,16 @@ Live site: https://delislt.github.io/audio-editor/
 - An animated lava-lamp background in the active preset's colours (static when Reduce Motion is on).
 - Clean bass (experimental, off by default): an AudioWorklet lookahead limiter (`limiter-worklet.js`) replaces the standard limiter and adds headroom when EQ boosts are high. It applies to playback and export, is remembered per browser, and falls back to the standard limiter where AudioWorklet is unavailable.
 - Real WAV 16/24-bit, MP3, FLAC and M4A/AAC output with sample-rate, channel, bitrate and filename settings.
+- Performance Mode: automatic on phones and weak computers, or set by hand in Settings. Simpler visuals, fewer screen updates and smaller memory budgets; exported audio is not affected.
+- The open project (original file, edits, settings, metadata) is saved in IndexedDB and offered again after a reload or a crash.
+- Exports are encoded in a Web Worker with real progress and a Cancel button.
 - No backend or build step. The project remains deployable directly to GitHub Pages.
 
 ## Architecture
 
 - `audio-editor-core.js` contains browser-independent buffer editing, selection, history, filename, preset and validation logic.
 - `audio-engine.js` owns the single real-time Tone.js/Web Audio graph and the iOS audio-session unlock path.
-- `export-engine.js` renders the shared processing graph through `Tone.Offline` and encodes the selected format.
+- `export-engine.js` renders the shared processing graph through `Tone.OfflineContext` and encodes the selected format.
 - `script.js` coordinates the central editor state, DOM, waveform, presets and user operations.
 - `originalBuffer` remains unchanged. Destructive edits replace only `workingBuffer`; effects remain non-destructive.
 
@@ -57,7 +60,7 @@ Player volume is monitor-only and is intentionally excluded from exports. Proces
 | Tone.js | 14.8.49 | MIT | Web Audio graph, single-source speed, dedicated pitch processing and offline rendering |
 | lamejs | 1.2.1 | LGPL-3.0 | Client-side MP3 encoding |
 | @wasm-audio-decoders/flac | 0.2.10 | MIT | Reliable FLAC import where native browser decoding is unavailable |
-| Lucide | 1.27.0 | ISC | Interface icons loaded from a version-pinned CDN URL |
+| Lucide | 1.27.0 | ISC | Interface icons; only the ones in use are bundled in `icons.js` |
 | Mediabunny | 1.53.0 | MPL-2.0 | FLAC and MP4 container output |
 | @mediabunny/flac-encoder | 1.53.0 | MPL-2.0 | Real libFLAC WebAssembly encoding |
 | @mediabunny/aac-encoder | 1.53.0 | MPL-2.0 | AAC-LC WebAssembly encoding for M4A output, including Safari fallback |

@@ -5,7 +5,8 @@
   <script>if (/[#&](preset|use)=/.test(location.hash)) location.replace('painel/' + location.hash);</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
-  <script src="theme.js?v=1"></script>
+  <script src="theme.js?v=2"></script>
+  <script src="device.js?v=1"></script>
   <title>Audio Editor: slowed, 8D, reverb and more in your browser</title>
   <meta name="description" content="A free audio studio in your browser. Change speed and pitch, add reverb and 8D, cut, tag and export. Your files never leave your device.">
   <meta property="og:title" content="Audio Editor">
@@ -21,7 +22,7 @@
   <link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="landing.css?v=3">
+  <link rel="stylesheet" href="landing.css?v=4">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -176,7 +177,7 @@
 
   <footer><span>Audio Editor</span><span>Demo music: <a href="https://soundcloud.com/scandinavianz">Okie Dokie by Scandinavianz</a>, edited with the studio's presets</span><a href="https://github.com/delislt/audio-editor">Source on GitHub</a></footer>
 
-  <script src="vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
-  <script src="landing.js?v=2"></script>
+  <script defer data-manual src="vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
+  <script defer src="landing.js?v=3"></script>
 </body>
 </html>

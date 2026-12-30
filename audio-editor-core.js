@@ -448,68 +448,113 @@
     };
   }
 
+  // Undo history that stores only what an edit changed. A cut in a five-minute
+  // song keeps the few seconds that were removed, not another copy of the song.
+  // Undo and redo rebuild the rest from the audio that is loaded, so entries
+  // must be taken back in order, which is how the stacks work.
   class AudioHistory {
     constructor(options) {
-      this.maxEntries = clamp(options && options.maxEntries || 12, 1, 50);
-      this.maxBytes = clamp(options && options.maxBytes || 256 * 1024 * 1024, 1024 * 1024, 1024 * 1024 * 1024);
-      this.cloneBuffers = !(options && options.cloneBuffers === false);
-      this.undoStack = [];
-      this.redoStack = [];
-      this.undoBytes = 0;
-      this.redoBytes = 0;
+      const settings = options || {};
+      this.maxEntries = clamp(settings.maxEntries || 12, 1, 50);
+      this.maxBytes = clamp(settings.maxBytes || 256 * 1024 * 1024, 1024 * 1024, 1024 * 1024 * 1024);
+      // The newest step may go over the budget, up to this size.
+      this.maxSingleBytes = clamp(settings.maxSingleBytes || this.maxBytes, this.maxBytes, 2048 * 1024 * 1024);
+      this.cloneBuffers = settings.cloneBuffers !== false;
+      this.sizeOf = typeof settings.sizeOf === 'function' ? settings.sizeOf : bufferByteLength;
+      this.clear();
     }
 
-    _entry(snapshot) {
-      const value = snapshotValue(snapshot, this.cloneBuffers);
-      return { value, bytes: bufferByteLength(value.buffer) };
+    // How to get back from `after` to `snapshot`: a patch when most of the
+    // audio is the same at the start and end, otherwise the whole buffer.
+    _entry(snapshot, after) {
+      const value = snapshotValue(snapshot, false);
+      const patch = after ? bufferPatch(value.buffer, after) : null;
+      if (patch) return { selection: value.selection, playhead: value.playhead, label: value.label, tag: value.buffer.stemMix, patch, bytes: patch.bytes };
+      const full = snapshotValue(snapshot, this.cloneBuffers);
+      return { value: full, bytes: this.sizeOf(full.buffer) };
     }
 
-    _trimUndo() {
-      while (this.undoStack.length > this.maxEntries || this.undoBytes > this.maxBytes) {
-        const removed = this.undoStack.shift();
-        this.undoBytes -= removed.bytes;
+    _restore(entry, current) {
+      if (!entry.patch) return snapshotValue(entry.value, this.cloneBuffers);
+      const buffer = applyBufferPatch(current, entry.patch);
+      if (entry.tag) buffer.stemMix = entry.tag;
+      return { buffer, selection: entry.selection, playhead: entry.playhead, label: entry.label };
+    }
+
+    _bytes(stack) { return stack.reduce((total, entry) => total + entry.bytes, 0); }
+    get undoBytes() { return this._bytes(this.undoStack); }
+    get redoBytes() { return this._bytes(this.redoStack); }
+
+    _trim() {
+      while (this.undoStack.length > this.maxEntries) this.undoStack.shift();
+      while (this.undoStack.length + this.redoStack.length > 1 && this.undoBytes + this.redoBytes > this.maxBytes) {
+        // Oldest undo first, then the furthest redo.
+        if (this.undoStack.length > 1 || !this.redoStack.length) this.undoStack.shift(); else this.redoStack.shift();
       }
+      if (this.undoStack.length === 1 && this.undoBytes > this.maxSingleBytes) this.undoStack = [];
     }
 
-    push(snapshot) {
-      const entry = this._entry(snapshot);
-      this.undoStack.push(entry);
-      this.undoBytes += entry.bytes;
+    push(snapshot, after) {
+      this.undoStack.push(this._entry(snapshot, after));
       this.redoStack = [];
-      this.redoBytes = 0;
-      this._trimUndo();
+      this._trim();
     }
 
     undo(currentSnapshot) {
       if (!this.undoStack.length) return null;
-      const current = this._entry(currentSnapshot);
-      this.redoStack.push(current);
-      this.redoBytes += current.bytes;
       const entry = this.undoStack.pop();
-      this.undoBytes -= entry.bytes;
-      return snapshotValue(entry.value, this.cloneBuffers);
+      const restored = this._restore(entry, currentSnapshot.buffer);
+      this.redoStack.push(this._entry(currentSnapshot, restored.buffer));
+      this._trim();
+      return restored;
     }
 
     redo(currentSnapshot) {
       if (!this.redoStack.length) return null;
-      const current = this._entry(currentSnapshot);
-      this.undoStack.push(current);
-      this.undoBytes += current.bytes;
-      this._trimUndo();
       const entry = this.redoStack.pop();
-      this.redoBytes -= entry.bytes;
-      return snapshotValue(entry.value, this.cloneBuffers);
+      const restored = this._restore(entry, currentSnapshot.buffer);
+      this.undoStack.push(this._entry(currentSnapshot, restored.buffer));
+      this._trim();
+      return restored;
     }
 
-    clear() {
-      this.undoStack = [];
-      this.redoStack = [];
-      this.undoBytes = 0;
-      this.redoBytes = 0;
-    }
+    // The audio was replaced in place, so redo steps no longer fit it.
+    dropRedo() { this.redoStack = []; }
+
+    clear() { this.undoStack = []; this.redoStack = []; }
 
     get canUndo() { return this.undoStack.length > 0; }
     get canRedo() { return this.redoStack.length > 0; }
+  }
+
+  function bufferPatch(before, after) {
+    if (before.sampleRate !== after.sampleRate || before.channels.length !== after.channels.length) return null;
+    const a = before.channels;
+    const b = after.channels;
+    const length = a[0].length;
+    const shortest = Math.min(length, b[0].length);
+    let prefix = shortest;
+    for (let c = 0; c < a.length && prefix; c++) { const x = a[c]; const y = b[c]; let i = 0; while (i < prefix && x[i] === y[i]) i++; prefix = i; }
+    let suffix = shortest - prefix;
+    const shift = b[0].length - length;
+    for (let c = 0; c < a.length && suffix; c++) { const x = a[c]; const y = b[c]; let i = 0; while (i < suffix && x[length - 1 - i] === y[length + shift - 1 - i]) i++; suffix = i; }
+    const middle = length - prefix - suffix;
+    if (middle > length * 0.6) return null;
+    return { prefix, suffix, length, middle: a.map((channel) => channel.slice(prefix, prefix + middle)), bytes: middle * a.length * 4 };
+  }
+
+  function applyBufferPatch(current, patch) {
+    const length = current.channels[0].length;
+    return {
+      sampleRate: current.sampleRate,
+      channels: current.channels.map((channel, index) => {
+        const output = new Float32Array(patch.length);
+        output.set(channel.subarray(0, patch.prefix), 0);
+        output.set(patch.middle[index], patch.prefix);
+        if (patch.suffix) output.set(channel.subarray(length - patch.suffix), patch.length - patch.suffix);
+        return output;
+      }),
+    };
   }
 
   // ------------------------------------------------------------------
@@ -810,8 +855,9 @@
     return { samples: output, sampleRate: rate };
   }
 
+  // Both accept a buffer, or an excerpt made by analysisExcerpt() elsewhere.
   function detectTempo(buffer) {
-    const { samples, sampleRate } = analysisExcerpt(buffer, 11025, 60);
+    const { samples, sampleRate } = buffer.samples ? buffer : analysisExcerpt(buffer, 11025, 60);
     const frameSize = 1024;
     const hop = 128;
     const frameRate = sampleRate / hop;
@@ -885,7 +931,7 @@
   }
 
   function detectKey(buffer) {
-    const { samples, sampleRate } = analysisExcerpt(buffer, 11025, 90);
+    const { samples, sampleRate } = buffer.samples ? buffer : analysisExcerpt(buffer, 11025, 90);
     const size = 8192;
     if (samples.length < size) return null;
     const window = hannWindow(size);
@@ -1081,12 +1127,16 @@
 
   // Appends a LIST/INFO chunk and an "id3 " chunk (which also carries the
   // cover) to a WAV file and updates the RIFF size.
+  function wavMetadataChunks(input) {
+    if (!hasMetadata(input)) return [];
+    const id3 = buildId3v2Tag(input);
+    return [buildWavInfoChunk(input), id3.length ? riffChunk('id3 ', id3) : new Uint8Array(0)];
+  }
+
   function addWavMetadata(wavBytes, input) {
     const bytes = wavBytes instanceof Uint8Array ? wavBytes : new Uint8Array(wavBytes);
     if (!hasMetadata(input)) return bytes;
-    const info = buildWavInfoChunk(input);
-    const id3 = buildId3v2Tag(input);
-    const output = concatBytes([bytes, info, id3.length ? riffChunk('id3 ', id3) : new Uint8Array(0)]);
+    const output = concatBytes([bytes, ...wavMetadataChunks(input)]);
     new DataView(output.buffer).setUint32(4, output.length - 8, true);
     return output;
   }
@@ -1118,13 +1168,17 @@
     PRESET_SCHEMA_VERSION,
     AudioHistory,
     addWavMetadata,
+    analysisExcerpt,
     analyzeSilence,
+    applyBufferPatch,
+    bufferPatch,
     buildId3v2Tag,
     buildWavInfoChunk,
     fromMediabunnyTags,
     hasMetadata,
     normalizeMetadata,
     toMediabunnyTags,
+    wavMetadataChunks,
     applyGain,
     decodePresetLink,
     detectKey,

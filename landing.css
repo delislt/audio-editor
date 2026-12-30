@@ -255,3 +255,10 @@ footer a { text-underline-offset: 4px; }
   .frame { width: 210px; height: 210px; }
   .formats li { color: var(--text); }
 }
+
+/* Performance Mode (device.js): the same light, painted once */
+.perf-lite .lava { inset: 0; background: radial-gradient(60% 45% at 12% 0%, color-mix(in srgb, var(--vibe-primary) 32%, transparent), transparent 72%), radial-gradient(60% 42% at 96% 40%, color-mix(in srgb, var(--vibe-secondary) 24%, transparent), transparent 72%), radial-gradient(70% 40% at 20% 100%, color-mix(in srgb, var(--vibe-primary) 22%, transparent), transparent 72%); }
+.perf-lite .lava i { display: none; }
+.perf-lite *, .perf-lite *::before, .perf-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.perf-lite .lg-ready > .lg-layers > .lg-fill { background: var(--bg); }
+.perf-lite .lg-ready[data-lg-tinted] > .lg-layers > .lg-fill { background: var(--lg-tint); }

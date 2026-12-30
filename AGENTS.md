@@ -16,6 +16,12 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `ai-tools.js`: AI panel (song splitting, voice noise removal), part mixer and its pure helpers. It only touches the editor through the host object made by `createAiTools()` in `script.js`.
 - `ai-worker.js`: runs the models off the page. The splitting model (HTDemucs, MIT, about 172 MB) comes from Hugging Face at a pinned revision, is checked by SHA-256 and kept in the Cache API. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
 - `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`: unmodified, do not edit.
+- `device.js`: detects what the device can handle and owns Performance Mode (`html.perf-lite`), loaded in `<head>` on both pages. Memory budgets for undo, imports and AI come from here.
+- `loader.js`: heavy libraries (lamejs, FLAC decoder, Mediabunny) load on first use through `AudioEditorLoader.need(name)`. Do not add them back as script tags.
+- `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
+- `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
+- `project-store.js`: IndexedDB autosave of the open project and the crash marker.
+- `settings.js`: Settings and confirmation dialogs.
 - `theme.js`: light/dark theme shared by both pages, loaded in `<head>` and saved in the browser.
 - `painel/index.html`: editor markup (served at `/painel/`, so its asset paths start with `../`), third-party script tags, and runtime load order.
 - `styles.css`: all application styling and responsive rules.
@@ -23,7 +29,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `audio-editor-core.js`: browser-independent editing, selection, history, filename, preset, and validation logic.
 - `audio-engine.js`: the shared real-time Tone.js/Web Audio processing graph and audio-session startup.
 - `motion.js`: interface transitions; helpers apply the final state first and only decorate it.
-- `export-engine.js`: offline rendering and WAV/MP3/FLAC/M4A encoding.
+- `export-engine.js`: offline rendering and WAV/MP3/FLAC/M4A encoding. Audio reaches encoders in blocks; never make a second full copy of a song.
 - `tests/`: Node tests for core logic, export helpers, DOM references, and static dependency order.
 - `vendor/mediabunny-1.53.0/`: pinned third-party generated/minified files plus their MPL-2.0 license.
 - `pitch-shifter-processor.js` and `pitch-worklet.js`: legacy worklet files; verify current references before changing or removing them.

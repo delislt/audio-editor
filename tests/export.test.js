@@ -123,15 +123,19 @@ test('pitch-shifted export keeps the selected tempo and creates one source', asy
   }
   globalThis.Tone = {
     Player: FakePlayer,
-    async Offline(callback, duration, channels, sampleRate) {
-      observed.offline = { duration, channels, sampleRate };
-      await callback();
-      return { get() { return { length: 4 }; } };
+    OfflineContext: class {
+      constructor(channels, duration, sampleRate) {
+        observed.offline = { duration, channels, sampleRate };
+        this.rawContext = { currentTime: 0, startRendering: async () => ({ length: 4 }) };
+      }
     },
+    getContext() { return observed.context || 'live'; },
+    setContext(context) { observed.context = context; },
   };
   globalThis.AudioEditorEngine = {
     playbackRateForState: Engine.playbackRateForState,
     createToneEffectGraph() { return { input: {} }; },
+    disposeToneGraph() { observed.disposed = true; },
   };
   try {
     const buffer = { numberOfChannels: 2, length: 441000, duration: 10 };
@@ -140,6 +144,8 @@ test('pitch-shifted export keeps the selected tempo and creates one source', asy
     assert.equal(observed.playbackRate, 0.75);
     assert.equal(observed.offline.duration, 10 / 0.75 + 0.12);
     assert.deepEqual(observed.start, [0, 0]);
+    assert.equal(observed.context, 'live', 'playback keeps its own context after a render');
+    assert.equal(observed.disposed, true, 'the render graph is freed');
   } finally {
     globalThis.Tone = previousTone;
     globalThis.AudioEditorEngine = previousEngine;

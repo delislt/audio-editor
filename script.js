@@ -13,6 +13,10 @@
     return;
   }
 
+  const Device = window.AudioEditorDevice;
+  const Store = window.AudioEditorStore;
+  const Icons = window.AudioEditorIcons;
+  const Dialogs = window.AudioEditorSettings;
   const $ = (id) => document.getElementById(id);
   const PRESET_STORAGE_KEY = 'audio-editor-presets-v1';
   const UI_MODE_STORAGE_KEY = 'audio-editor-ui-mode-v1';
@@ -75,10 +79,20 @@
     podcast: factoryPreset({ label: 'Podcast', category: 'voice', icon: 'podcast', description: 'Clear consistent spoken voice', colors: ['#14b8a6', '#8b5cf6'] }, { gainDb: -2, bass: -3, mid: 2, treble: 1, vocalBoost: 60, stereoWidth: 90, highPassEnabled: true, highPassFrequency: 75, lowPassEnabled: true, lowPassFrequency: 16500, compressorEnabled: true, compressorThreshold: -23, compressorRatio: 3.8, advancedEq: presetEq([{ enabled: true, gain: -2 }, { enabled: true, frequency: 280, gain: -2 }, { enabled: true, frequency: 1500, gain: 2 }, { enabled: true, frequency: 3800, gain: 2 }, {}]) }),
   };
 
+  // Undo budgets follow the device. The original audio costs nothing extra to
+  // keep, because Original/Modified needs it anyway.
+  function createHistory() {
+    const budgets = Device.budgets;
+    return new Core.AudioHistory({
+      maxEntries: 12, maxBytes: budgets.history, maxSingleBytes: budgets.singleStep, cloneBuffers: false,
+      sizeOf: (buffer) => (state.originalBuffer && buffer.native === state.originalBuffer ? 0 : Core.bufferByteLength(buffer)),
+    });
+  }
+
   const state = {
     originalData: null, workingData: null, originalBuffer: null, workingBuffer: null,
     clipboard: null, selection: null, playhead: 0, zoom: 1, compareMode: 'modified',
-    effects: defaultEffects(), history: new Core.AudioHistory({ maxEntries: 12, maxBytes: 256 * 1024 * 1024, cloneBuffers: false }),
+    effects: defaultEffects(), history: createHistory(),
     file: null, activePreset: 'normal', userPresets: [], lastEffectKeys: [], draggingSelection: false,
     pointerStartX: 0, pointerStartTime: 0, animationFrame: 0, transportRestartTimer: 0,
     lastSection: 'basic', loading: false, exporting: false, editorMode: 'studio',
@@ -122,6 +136,23 @@
     if (text && timeout !== 0) showMessage.timer = setTimeout(() => { element.hidden = true; }, timeout || 5000);
   }
 
+  // Browsers report running out of memory in several unhelpful ways.
+  function friendlyError(error, fallback) {
+    const text = String(error && error.message || '');
+    if (error instanceof RangeError || /allocation|out of memory|not enough memory|createBuffer|NotSupportedError/i.test(`${error && error.name} ${text}`)) {
+      Device.forceLite();
+      return 'This device ran out of memory for this step. Your project is still open. Close other tabs, trim the track or try a shorter one.';
+    }
+    return text || fallback;
+  }
+
+  // Long work that can be stopped shows a Cancel button.
+  function setCancel(action) {
+    const button = $('processingCancelBtn');
+    button.hidden = !action;
+    button.onclick = action ? () => { button.hidden = true; $('processingText').textContent = 'Cancelling...'; action(); } : null;
+  }
+
   function setProcessing(active, text, percent) {
     state.loading = active && !state.exporting;
     // setProcessing(false, 'Done text') closes the ring and draws its checkmark
@@ -138,26 +169,32 @@
     $('progressRing').style.setProperty('--ring', String(value));
     document.body.classList.toggle('is-processing', active);
     document.body.setAttribute('aria-busy', String(Boolean(active)));
+    if (!active) setCancel(null);
   }
 
+  // A view over an AudioBuffer, without copying it. Browsers may hand out new
+  // arrays after playback (the old ones become empty), so check before reusing.
   function nativeToData(buffer) {
-    return { sampleRate: buffer.sampleRate, channels: Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index)) };
-  }
-
-  function nativeBufferPeak(buffer) {
-    let peak = 0;
-    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-      const data = buffer.getChannelData(channel);
-      for (let index = 0; index < data.length; index++) peak = Math.max(peak, Math.abs(data[index]));
-    }
-    return peak;
+    let channels = null;
+    return {
+      sampleRate: buffer.sampleRate,
+      native: buffer,
+      get channels() {
+        if (!channels || channels[0].length !== buffer.length) channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
+        return channels;
+      },
+    };
   }
 
   function dataToNative(data) {
+    if (data.native) return data.native;
     Core.assertBufferData(data);
     const context = engine.context.rawContext;
-    const buffer = context.createBuffer(data.channels.length, data.channels[0].length, data.sampleRate);
-    data.channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
+    const channels = data.channels;
+    const buffer = context.createBuffer(channels.length, channels[0].length, data.sampleRate);
+    // Edited audio is new and only needed here: let go of each channel as soon
+    // as it is copied, so both copies never exist in full.
+    for (let index = 0; index < channels.length; index++) { buffer.copyToChannel(channels[index], index); channels[index] = null; }
     return buffer;
   }
 
@@ -177,9 +214,10 @@
   function restoreSnapshot(snapshot) {
     if (!snapshot) return;
     engine.stop();
+    const tag = snapshot.buffer.stemMix;
     state.workingBuffer = dataToNative(snapshot.buffer);
     state.workingData = nativeToData(state.workingBuffer);
-    state.workingData.stemMix = snapshot.buffer.stemMix;
+    state.workingData.stemMix = tag;
     state.selection = Core.normalizeSelection(snapshot.selection, currentDuration());
     state.playhead = Core.clamp(snapshot.playhead, 0, currentDuration());
     engine.setWorkingBuffer(state.workingBuffer);
@@ -189,10 +227,11 @@
   function setWorkingData(data, selection, playhead) {
     Core.assertBufferData(data);
     engine.stop();
+    const duration = Core.bufferDuration(data);
     state.workingBuffer = dataToNative(data);
     state.workingData = nativeToData(state.workingBuffer);
-    state.selection = Core.normalizeSelection(selection, Core.bufferDuration(data));
-    state.playhead = Core.clamp(playhead, 0, Core.bufferDuration(data));
+    state.selection = Core.normalizeSelection(selection, duration);
+    state.playhead = Core.clamp(playhead, 0, duration);
     engine.setWorkingBuffer(state.workingBuffer);
     updateAfterBufferChange();
   }
@@ -200,16 +239,18 @@
   function performEdit(label, operation, allowWhileProcessing) {
     if (isBusy() && !allowWhileProcessing) return showBusyMessage();
     if (!state.workingData) return showMessage('Load an audio file first.', 'error');
+    // Stop first: some browsers copy the audio while it plays.
+    engine.stop();
     try {
       const previous = currentSnapshot(label);
       const result = operation();
       if (!result || !result.buffer) throw new Error('The edit did not produce audio.');
-      state.history.push(previous);
+      state.history.push(previous, result.buffer);
       setWorkingData(result.buffer, result.selection, result.playhead);
       updateHistoryButtons();
       showMessage(`${label} applied.`, 'success', 2500);
     } catch (error) {
-      showMessage(error.message || `Could not apply ${label}.`, 'error');
+      showMessage(friendlyError(error, `Could not apply ${label}.`), 'error', 0);
     }
   }
 
@@ -239,6 +280,7 @@
     scheduleMusicAnalysis();
     syncLoopRegion();
     if (aiTools) aiTools.refresh();
+    queueSave(true);
   }
 
   // The seek bar is a native range inside a Liquid Glass slider: the glass
@@ -255,10 +297,13 @@
     bar.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
+  let lastSeekMove = 0;
   function updateProgress(time) {
     const duration = playbackDuration();
     state.playhead = Core.clamp(time, 0, duration);
-    if (!state.seeking) setSeekBar(state.playhead, duration);
+    // Each move also animates the glass knob, so Performance Mode moves it less often.
+    const now = performance.now();
+    if (!state.seeking && (!Device.lite || !engine.playing || now - lastSeekMove > 500)) { lastSeekMove = now; setSeekBar(state.playhead, duration); }
     $('currentTime').textContent = formatTime(state.playhead);
     drawWaveform();
   }
@@ -270,12 +315,19 @@
 
   function playbackLoop() {
     cancelAnimationFrame(state.animationFrame);
+    let lastDraw = 0;
     const tick = () => {
       if (!engine.playing) { setPlayIcon(false); fadeSpectrum(); return; }
       const offset = engine.currentOffset();
-      updateProgress(offset);
-      keepPlayheadVisible();
-      drawSpectrum(true);
+      // The playhead moves a pixel or two per second: 30 updates are plenty,
+      // and Performance Mode needs only 12.
+      const now = performance.now();
+      if (now - lastDraw >= (Device.lite ? 80 : 32)) {
+        lastDraw = now;
+        updateProgress(offset);
+        keepPlayheadVisible();
+        drawSpectrum(true);
+      }
       if (!state.loop && offset >= playbackDuration() - 0.01) {
         engine.stop();
         updateProgress(0);
@@ -329,13 +381,27 @@
     if (wasPlaying) engine.play(state.playhead).then(resyncPlaybackUI).catch((error) => { setPlayIcon(false); showMessage(error.message, 'error'); });
   }
 
+  // Reading a custom property forces a style pass, so colours are looked up at
+  // most a few times a second instead of several times per frame.
+  const colourCache = new Map();
+  function themeColour(name, fallback) {
+    const now = performance.now();
+    const saved = colourCache.get(name);
+    if (saved && now - saved.at < 160) return saved.value;
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    colourCache.set(name, { value, at: now });
+    return value;
+  }
+
+  const canvasScale = () => Math.min(window.devicePixelRatio || 1, Device.lite ? 1.5 : 2);
+
   function resizeWaveform() {
     if (!canvas || !state.workingData) return;
     const scroll = $('waveformScroll');
     const viewportWidth = Math.max(1, scroll.clientWidth || 300);
     const logicalWidth = Math.max(viewportWidth, Math.round(viewportWidth * state.zoom));
     const logicalHeight = Math.max(180, Math.min(260, Math.round(logicalWidth * 0.18)));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = canvasScale();
     $('waveformStage').style.width = `${logicalWidth}px`;
     canvas.style.width = `${viewportWidth}px`;
     canvas.style.height = `${logicalHeight}px`;
@@ -371,7 +437,7 @@
   }
 
   function buildWaveformBase(width, height, totalWidth, scrollLeft) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = canvasScale();
     if (!waveformBaseCanvas) waveformBaseCanvas = document.createElement('canvas');
     const bitmapWidth = Math.round(width * dpr);
     const bitmapHeight = Math.round(height * dpr);
@@ -385,9 +451,8 @@
     const peakKey = `${totalWidth}:${state.workingData.channels[0].length}:${state.workingData.sampleRate}`;
     if (!waveformPeaks || waveformPeakCacheKey !== peakKey) buildWaveformPeaks(totalWidth);
     const gradient = context.createLinearGradient(-scrollLeft, 0, totalWidth - scrollLeft, 0);
-    const rootStyle = getComputedStyle(document.documentElement);
-    const primary = rootStyle.getPropertyValue('--vibe-primary').trim() || '#8b5cf6';
-    const secondary = rootStyle.getPropertyValue('--vibe-secondary').trim() || '#22d3ee';
+    const primary = themeColour('--vibe-primary', '#8b5cf6');
+    const secondary = themeColour('--vibe-secondary', '#22d3ee');
     gradient.addColorStop(0, primary); gradient.addColorStop(1, secondary);
     context.strokeStyle = gradient;
     context.lineWidth = Math.max(1, 1.15 / Math.sqrt(state.zoom));
@@ -412,7 +477,7 @@
     const totalWidth = Math.max(width, $('waveformStage').clientWidth);
     const scrollLeft = scroll.scrollLeft;
     canvasContext.clearRect(0, 0, width, height);
-    canvasContext.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface-waveform').trim() || 'rgba(9,10,18,.75)';
+    canvasContext.fillStyle = themeColour('--surface-waveform', 'rgba(9,10,18,.75)');
     canvasContext.fillRect(0, 0, width, height);
     if (!state.workingData) return;
     const key = `${width}:${height}:${totalWidth}:${Math.round(scrollLeft)}:${totalWidth}:${state.workingData.channels[0].length}:${state.workingData.sampleRate}`;
@@ -659,6 +724,7 @@
     $('activePresetName').textContent = label || 'Custom';
     document.querySelectorAll('.preset-btn').forEach((button) => { const active = button.dataset.preset === presetKey; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     updateResetEffectButton();
+    queueSave(false);
     if (colors) { state.vibeColors = colors.slice(0, 2); document.documentElement.style.setProperty('--vibe-primary', colors[0]); document.documentElement.style.setProperty('--vibe-secondary', colors[1]); tintPlayButton(colors[0]); waveformCacheKey = ''; drawWaveform(); clearTimeout(applyEffects.colorTimer); applyEffects.colorTimer = setTimeout(() => { waveformCacheKey = ''; drawWaveform(); }, 1300); }
     try { await engine.rebuildGraph(); if (wasPlaying) { await engine.play(position); resyncPlaybackUI(); } } catch (error) { setPlayIcon(false); showMessage(error.message, 'error'); }
   }
@@ -722,7 +788,7 @@
             showMessage('Enter a preset name.', 'error');
           }
           renderUserPresets();
-          if (window.lucide) window.lucide.createIcons();
+          Icons.createIcons();
         };
         input.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') { event.preventDefault(); finish(true); }
@@ -733,7 +799,7 @@
         input.select();
       });
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'icon-action danger'; remove.setAttribute('aria-label', `Delete ${preset.name}`); remove.innerHTML = '<i data-lucide="trash-2"></i>';
-      remove.addEventListener('click', () => { state.userPresets = state.userPresets.filter((item) => item.id !== preset.id); saveUserPresets(); renderUserPresets(); if (window.lucide) window.lucide.createIcons(); });
+      remove.addEventListener('click', () => { state.userPresets = state.userPresets.filter((item) => item.id !== preset.id); saveUserPresets(); renderUserPresets(); Icons.createIcons(); });
       const share = document.createElement('button'); share.type = 'button'; share.className = 'icon-action'; share.setAttribute('aria-label', `Copy share link for ${preset.name}`); share.innerHTML = '<i data-lucide="link"></i>';
       share.addEventListener('click', () => copyPresetLink(preset.name, preset.effects));
       row.append(apply, share, rename, remove); list.appendChild(row);
@@ -757,7 +823,7 @@
   function isFlac(file) { return /\.flac$/i.test(file.name) || /audio\/(x-)?flac/i.test(file.type || ''); }
 
   async function decodeFlac(context, arrayBuffer) {
-    const library = window['flac-decoder'];
+    const library = await window.AudioEditorLoader.need('flacDecoder');
     const Decoder = library && ((typeof Worker === 'function' && library.FLACDecoderWebWorker) || library.FLACDecoder);
     if (!Decoder) throw new Error('The FLAC decoder could not be loaded. Reload the page.');
     const decoder = new Decoder();
@@ -786,7 +852,44 @@
     return withTimeout(decodeAudioDataCompat(context, bytes), 90000, 'Audio decoding timed out. The file may be damaged or unsupported by this browser.');
   }
 
-  async function loadAudioFile(file) {
+  // Length of the track in seconds, read from its header without decoding it.
+  function readDuration(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const probe = new Audio();
+      const finish = (value) => { clearTimeout(timer); probe.onloadedmetadata = probe.onerror = null; probe.removeAttribute('src'); URL.revokeObjectURL(url); resolve(Number.isFinite(value) ? value : 0); };
+      const timer = setTimeout(() => finish(0), 4000);
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = () => finish(probe.duration);
+      probe.onerror = () => finish(0);
+      probe.src = url;
+    });
+  }
+
+  // Decoded audio is far larger than the file: about 23 MB per stereo minute.
+  // Warn before opening something this device probably cannot hold.
+  async function fitsThisDevice(file) {
+    const seconds = await readDuration(file);
+    const bytes = seconds * engine.context.rawContext.sampleRate * 2 * 4;
+    if (bytes * 2 < Device.budgets.audioWarning) return true;
+    return Dialogs.confirm({
+      title: 'This track is long for this device',
+      text: `It lasts ${formatTime(seconds)} and needs about ${Math.round(bytes / 1e6)} MB of memory once open, and more for each edit. The page may become slow or close.`,
+      confirm: 'Open anyway', cancel: 'Choose another',
+    });
+  }
+
+  function releaseAudio() {
+    engine.setBuffers(null, null);
+    state.originalBuffer = null; state.originalData = null; state.workingBuffer = null; state.workingData = null;
+    waveformPeaks = null; waveformPeakCacheKey = ''; waveformCacheKey = '';
+    $('editorWorkspace').hidden = true;
+    $('uploadSection').classList.remove('has-file');
+  }
+
+  // `saved` is a stored project: the original file opens as usual, then the
+  // edited audio and the settings are put back on top.
+  async function loadAudioFile(file, saved) {
     if (state.aiRunning) return showBusyMessage();
     if (state.loading || state.exporting) return;
     if (!file || (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || ''))) return showMessage('Choose an MP3, WAV, FLAC, M4A/AAC or OGG audio file.', 'error');
@@ -794,42 +897,165 @@
     setProcessing(true, 'Reading audio file...', 10);
     engine.primeFromGesture();
     try {
+      if (!saved && !(await fitsThisDevice(file))) return;
       engine.stop(); cancelAnimationFrame(state.animationFrame);
+      Store.mark('open');
+      // Make room before decoding: undo steps, clipboard and AI parts belong to
+      // the previous track. In Performance Mode its audio goes too.
+      state.history.clear(); state.clipboard = null;
+      aiTools.load();
+      if (Device.lite) releaseAudio();
       let bytes = await withTimeout(file.arrayBuffer(), 120000, 'Reading this file took too long.');
       setProcessing(true, 'Decoding audio...', 28);
       const decoded = await decodeFile(file, bytes);
       bytes = null;
       if (!decoded || !decoded.length) throw new Error('The decoded audio is empty.');
+      let edited = null;
+      if (saved && saved.edited) {
+        setProcessing(true, 'Restoring your edits...', 70);
+        try { edited = dataToNative(await Store.loadAudio(saved.edited)); } catch (error) { saved.edited = null; showMessage('The edited audio could not be restored, so the original was opened.', 'error', 0); }
+      }
       state.originalBuffer = decoded;
-      state.originalData = nativeToData(state.originalBuffer);
-      state.workingBuffer = dataToNative(state.originalData);
+      state.originalData = nativeToData(decoded);
+      // Until the first edit, the original and the working audio are the same.
+      state.workingBuffer = edited || decoded;
       state.workingData = nativeToData(state.workingBuffer);
-      state.clipboard = null; state.selection = null; state.playhead = 0; state.zoom = 1; state.file = file;
-      state.history.clear(); state.compareMode = 'modified';
+      state.selection = null; state.playhead = 0; state.zoom = 1; state.file = file;
+      autosave.start(saved);
+      state.compareMode = 'modified';
       engine.setBuffers(state.originalBuffer, state.workingBuffer); engine.setCompareMode('modified'); engine.setEffectState(state.effects);
       $('fileName').textContent = file.name;
       $('fileSize').textContent = Core.formatFileSize(file.size);
       $('fileFormat').textContent = Core.detectAudioFormat(file);
       $('exportFilename').value = Core.defaultEditedFilename(file.name, 'wav');
-      loadFileMetadata(file);
       $('editorWorkspace').hidden = false;
-      aiTools.load();
       $('uploadSection').classList.add('has-file');
+      $('restoreCard').hidden = true;
       updateZoom(1); updateAfterBufferChange(); state.spectrumLevels = null; requestAnimationFrame(() => { drawSpectrumIdle(); }); updateHistoryButtons(); setPlayIcon(false); compare('modified');
+      if (saved) await restoreSettings(saved); else loadFileMetadata(file);
       ready = true;
-      showMessage(`${file.name} is ready.`, 'success', 3000);
+      showMessage(saved ? `${file.name} is back where you left it.` : `${file.name} is ready.`, 'success', 3000);
     } catch (error) {
-      showMessage(error.message || 'This audio file could not be loaded.', 'error', 0);
+      showMessage(friendlyError(error, 'This audio file could not be loaded.'), 'error', 0);
     } finally {
+      Store.mark('');
       setProcessing(false, ready ? 'Audio ready' : '');
       $('fileInput').value = '';
     }
   }
 
+  // ---------------- Automatic saving ----------------
+  const AUTOSAVE_KEY = 'audio-editor-autosave-v1';
+  const autosave = {
+    timer: 0, saving: false, again: false, audioDirty: false, fileSaved: false, audio: null, warned: false,
+    get enabled() { try { return localStorage.getItem(AUTOSAVE_KEY) !== '0'; } catch (error) { return true; } },
+    set enabled(value) { try { localStorage.setItem(AUTOSAVE_KEY, value ? '1' : '0'); } catch (error) {} },
+    start(saved) {
+      this.fileSaved = Boolean(saved);
+      this.audio = saved && saved.edited || null;
+      this.audioDirty = false;
+      this.restored = Boolean(saved);
+    },
+  };
+
+  function setSaveStatus(text) { $('saveStatus').textContent = text; }
+
+  function queueSave(audioChanged) {
+    if (!state.file || !autosave.enabled) return;
+    // Opening a stored project is not a change to it.
+    if (audioChanged && autosave.restored) { autosave.restored = false; return; }
+    if (audioChanged) autosave.audioDirty = true;
+    clearTimeout(autosave.timer);
+    autosave.timer = setTimeout(saveNow, autosave.audioDirty ? 2500 : 900);
+  }
+
+  function projectRecord() {
+    return {
+      name: state.file.name, type: state.file.type, edited: autosave.audio,
+      effects: state.effects, preset: state.activePreset, presetName: $('activePresetName').textContent, colors: state.vibeColors.slice(),
+      selection: state.selection, playhead: state.playhead, zoom: state.zoom, metadata: collectMetadata(), filename: $('exportFilename').value,
+    };
+  }
+
+  async function saveNow() {
+    clearTimeout(autosave.timer);
+    if (!state.file || !autosave.enabled) return;
+    if (autosave.saving) { autosave.again = true; return; }
+    if (isBusy() || state.draggingSelection) { autosave.timer = setTimeout(saveNow, 1500); return; }
+    autosave.saving = true;
+    const file = state.file;
+    const data = state.workingData;
+    const changed = () => state.file !== file || state.workingData !== data;
+    try {
+      setSaveStatus('Saving...');
+      if (!autosave.fileSaved) { await Store.clear(); await Store.saveFile(file); autosave.fileSaved = true; }
+      if (autosave.audioDirty) {
+        autosave.audioDirty = false;
+        if (state.workingBuffer === state.originalBuffer) autosave.audio = null;
+        else {
+          const stored = await Store.saveAudio(data, () => changed() || isBusy());
+          if (stored) autosave.audio = stored;
+          else if (changed() || isBusy()) { autosave.audioDirty = true; autosave.again = true; }
+          else if (!autosave.warned) { autosave.warned = true; showMessage('There is not enough space on this device to save the edited audio. Export it to keep your changes.', 'error', 8000); }
+        }
+      }
+      if (state.file === file) {
+        await Store.saveProject(projectRecord());
+        await Store.keepOnlyAudio(autosave.audio ? autosave.audio.revision : 0);
+        setSaveStatus(autosave.audioDirty ? 'Saving...' : 'Saved on this device');
+      }
+    } catch (error) {
+      setSaveStatus('Not saved');
+    } finally {
+      autosave.saving = false;
+      if (autosave.again) { autosave.again = false; autosave.timer = setTimeout(saveNow, 1200); }
+    }
+  }
+
+  async function restoreSettings(saved) {
+    fillMetadata(saved.metadata);
+    state.fileMetadata = Object.assign({}, saved.metadata);
+    if (saved.filename) $('exportFilename').value = saved.filename;
+    await applyEffects(saved.effects, saved.preset, saved.presetName, saved.colors, { allowWhileProcessing: true });
+    state.selection = Core.normalizeSelection(saved.selection, currentDuration());
+    updateZoom(saved.zoom || 1);
+    updateProgress(saved.playhead || 0);
+    engine.startedOffset = state.playhead;
+    updateSelectionUI();
+    setSaveStatus('Saved on this device');
+  }
+
+  // The stored project is only offered, never opened by itself: if opening it
+  // is what crashed the page, reloading must not crash it again.
+  async function offerRestore() {
+    let saved;
+    try { saved = await Store.loadProject(); } catch (error) { return; }
+    if (!saved || !saved.name || state.file) return;
+    $('restoreName').textContent = saved.name;
+    $('restoreTime').textContent = new Date(saved.savedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
+    $('restoreCard').hidden = false;
+    $('restoreOpenBtn').onclick = async () => {
+      try {
+        const blob = await Store.loadFile();
+        if (!blob) throw new Error('missing');
+        await loadAudioFile(new File([blob], saved.name, { type: saved.type || blob.type }), saved);
+      } catch (error) { showMessage('The saved project could not be opened.', 'error', 0); }
+    };
+    $('restoreDiscardBtn').onclick = () => { $('restoreCard').hidden = true; Store.clear().catch(() => {}); };
+  }
+
+  const CRASH_WORK = { open: 'opening a track', export: 'exporting', 'video export': 'exporting a video', ai: 'running the AI' };
+  function reportCrash() {
+    const what = Store.takeCrash();
+    if (!what) return;
+    Device.forceLite();
+    showMessage(`The page closed while ${CRASH_WORK[what] || 'working'}, probably because this device ran out of memory. Performance Mode is on for this visit.`, 'error', 0);
+  }
+
   let silenceAnalysisTimer;
   function scheduleSilenceAnalysis() {
     clearTimeout(silenceAnalysisTimer);
-    if (!state.workingData) return;
+    if (!state.workingData || Device.lite && !$('editPanel').open) return;
     silenceAnalysisTimer = setTimeout(() => {
       try {
         const analysis = Core.analyzeSilence(state.workingData, { thresholdDb: Number($('silenceThreshold').value), minimumDuration: Number($('silenceDuration').value) });
@@ -869,7 +1095,7 @@
     const spectrum = $('spectrumCanvas');
     const width = Math.max(1, spectrum.clientWidth);
     const height = Math.max(1, spectrum.clientHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = canvasScale();
     if (spectrum.width !== Math.round(width * dpr) || spectrum.height !== Math.round(height * dpr)) {
       spectrum.width = Math.round(width * dpr);
       spectrum.height = Math.round(height * dpr);
@@ -879,16 +1105,17 @@
     return { context, width, height };
   }
 
+  function spectrumBarCount() { return Math.max(24, Math.min(Device.lite ? 32 : 72, Math.floor($('spectrumCanvas').clientWidth / 14))); }
+
   function renderSpectrum(levels) {
     const { context, width, height } = spectrumCanvasSize();
     context.clearRect(0, 0, width, height);
     const count = levels.length;
     const gap = 3;
     const barWidth = Math.max(2, (width - gap * (count - 1)) / count);
-    const rootStyle = getComputedStyle(document.documentElement);
     const gradient = context.createLinearGradient(0, 0, width, 0);
-    gradient.addColorStop(0, rootStyle.getPropertyValue('--vibe-primary').trim() || '#8b5cf6');
-    gradient.addColorStop(1, rootStyle.getPropertyValue('--vibe-secondary').trim() || '#22d3ee');
+    gradient.addColorStop(0, themeColour('--vibe-primary', '#8b5cf6'));
+    gradient.addColorStop(1, themeColour('--vibe-secondary', '#22d3ee'));
     context.fillStyle = gradient;
     for (let i = 0; i < count; i++) {
       const h = Math.max(2, levels[i] * height);
@@ -899,12 +1126,14 @@
     }
   }
 
+  let spectrumBins = null;
   function drawSpectrum() {
     const analyser = engine && engine.analyser;
     if (!analyser) return;
-    const count = Math.max(24, Math.min(72, Math.floor($('spectrumCanvas').clientWidth / 14)));
+    const count = spectrumBarCount();
     if (!state.spectrumLevels || state.spectrumLevels.length !== count) state.spectrumLevels = new Float32Array(count);
-    const bins = new Float32Array(analyser.frequencyBinCount);
+    if (!spectrumBins || spectrumBins.length !== analyser.frequencyBinCount) spectrumBins = new Float32Array(analyser.frequencyBinCount);
+    const bins = spectrumBins;
     analyser.getFloatFrequencyData(bins);
     const sampleRate = analyser.context.sampleRate;
     const levels = state.spectrumLevels;
@@ -922,7 +1151,7 @@
   }
 
   function drawSpectrumIdle() {
-    const count = Math.max(24, Math.min(72, Math.floor($('spectrumCanvas').clientWidth / 14)));
+    const count = spectrumBarCount();
     state.spectrumLevels = new Float32Array(count);
     renderSpectrum(state.spectrumLevels);
   }
@@ -942,25 +1171,42 @@
 
   // ---------------- Tempo and key ----------------
   let musicAnalysisTimer;
+  let analysisWorker = null;
+  let analysisId = 0;
+  function showAnalysis(tempo, key) {
+    $('fileTempo').textContent = tempo ? `${Math.round(tempo)} BPM` : 'Unclear';
+    $('fileKey').textContent = key ? key.name : 'Unclear';
+  }
+
+  // The page only cuts a short, low-rate excerpt; the maths runs in a worker
+  // that closes itself when it has nothing left to do.
+  function runMusicAnalysis(tempo, key) {
+    const id = ++analysisId;
+    try {
+      if (!analysisWorker) {
+        analysisWorker = new Worker(new URL('../encode-worker.js?v=1', window.location.href));
+        analysisWorker.onerror = () => { analysisWorker = null; showAnalysis(null, null); };
+        analysisWorker.onmessage = ({ data }) => {
+          if (data.id !== analysisId) return;
+          showAnalysis(data.tempo, data.key);
+          analysisWorker.terminate();
+          analysisWorker = null;
+        };
+      }
+      analysisWorker.postMessage({ type: 'analyse', id, tempo, key }, [tempo.samples.buffer, key.samples.buffer]);
+    } catch (error) { showAnalysis(null, null); }
+  }
+
   function scheduleMusicAnalysis() {
     clearTimeout(musicAnalysisTimer);
+    analysisId++;
     if (!state.workingData) return;
     $('fileTempo').textContent = '...';
     $('fileKey').textContent = '...';
     const data = state.workingData;
     musicAnalysisTimer = setTimeout(() => {
       if (data !== state.workingData) return;
-      try {
-        const tempo = Core.detectTempo(data);
-        $('fileTempo').textContent = tempo ? `${Math.round(tempo)} BPM` : 'Unclear';
-      } catch (error) { $('fileTempo').textContent = 'Unclear'; }
-      setTimeout(() => {
-        if (data !== state.workingData) return;
-        try {
-          const key = Core.detectKey(data);
-          $('fileKey').textContent = key ? key.name : 'Unclear';
-        } catch (error) { $('fileKey').textContent = 'Unclear'; }
-      }, 30);
+      try { runMusicAnalysis(Core.analysisExcerpt(data, 11025, 60), Core.analysisExcerpt(data, 11025, 90)); } catch (error) { showAnalysis(null, null); }
     }, 700);
   }
 
@@ -1069,9 +1315,10 @@
         if (isBusy()) { showBusyMessage(); return false; }
         if (!state.workingData) { showMessage('Load an audio file first.', 'error'); return false; }
         state.aiRunning = true;
+        Store.mark('ai');
         return true;
       },
-      end() { state.aiRunning = false; },
+      end() { state.aiRunning = false; Store.mark(''); },
       message: showMessage,
       edit(label, data) { performEdit(label, () => ({ buffer: data, selection: state.selection, playhead: state.playhead })); },
       // Fader moves replace the audio in place. Only the first one after a split
@@ -1079,7 +1326,7 @@
       replace(data, addStep, tag) {
         const playing = engine.playing;
         const position = playing ? engine.currentOffset() : state.playhead;
-        if (addStep) state.history.push(currentSnapshot('Mix parts'));
+        if (addStep) state.history.push(currentSnapshot('Mix parts')); else state.history.dropRedo();
         setWorkingData(data, state.selection, position);
         state.workingData.stemMix = tag;
         updateHistoryButtons();
@@ -1156,7 +1403,7 @@
         buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), shape, metadata,
         settings: { sampleRate: 48000, channels: 2, loudness, cleanLimiter: state.cleanBass },
         colors: colors[0] && colors[1] ? colors : ['#8b5cf6', '#22d3ee'],
-        title, subtitle: metadata.artist ? metadata.artist : /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
+        signal: beginExport('video export'), title, subtitle: metadata.artist ? metadata.artist : /BPM$/.test($('fileTempo').textContent) ? `${preset}, ${$('fileTempo').textContent}` : preset,
         onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)),
       });
       const filename = Core.buildExportFilename($('exportFilename').value, 'mp4');
@@ -1164,9 +1411,10 @@
       exported = true;
       showMessage(`${filename} exported.`, 'success', 5000);
     } catch (error) {
-      showMessage(`Video export failed: ${error.message || 'Unknown encoder error.'}`, 'error', 0);
+      if (error.cancelled) showMessage('Export cancelled.', 'info', 2500);
+      else showMessage(`Video export failed: ${friendlyError(error, 'Unknown encoder error.')}`, 'error', 0);
     } finally {
-      state.exporting = false; $('videoExportBtn').disabled = false; $('downloadBtn').disabled = false; setProcessing(false, exported ? 'Video exported' : ''); setExportButton('videoExportBtn', exported ? 'done' : 'idle', 'Export video');
+      Store.mark(''); state.exporting = false; $('videoExportBtn').disabled = false; $('downloadBtn').disabled = false; setProcessing(false, exported ? 'Video exported' : ''); setExportButton('videoExportBtn', exported ? 'done' : 'idle', 'Export video');
     }
   }
 
@@ -1317,7 +1565,7 @@
     if (!state.originalData) return;
     if (isBusy()) return showBusyMessage();
     engine.stop(); setPlayIcon(false); state.history.clear(); state.clipboard = null; state.selection = null; state.playhead = 0; state.zoom = 1; state.lastEffectKeys = [];
-    state.workingBuffer = dataToNative(state.originalData); state.workingData = nativeToData(state.workingBuffer);
+    state.workingBuffer = state.originalBuffer; state.workingData = nativeToData(state.workingBuffer);
     engine.setWorkingBuffer(state.workingBuffer); applyEffects(defaultEffects(), 'normal', 'Normal', FACTORY_PRESETS.normal.colors);
     updateZoom(1); updateAfterBufferChange(); updateHistoryButtons(); updateSelectionUI(); showMessage('The original audio and all controls were restored.', 'success');
   }
@@ -1346,7 +1594,7 @@
       const rendered = await ExportApi.renderProcessedAudio(state.workingBuffer, analysisEffects, { sampleRate, channels, cleanLimiter: state.cleanBass }, (progress) => {
         setProcessing(true, 'Analyzing full-track peak...', Math.min(95, Math.round(progress / 0.55 * 95)));
       });
-      const peakDb = Core.gainToDb(nativeBufferPeak(rendered));
+      const peakDb = Core.gainToDb(ExportApi.bufferPeak(rendered));
       const previousGain = Number(state.effects.gainDb) || 0;
       const nextEffects = normalizeEffects(state.effects);
       nextEffects.gainDb = Core.protectiveGainDb(previousGain, peakDb, -1);
@@ -1365,6 +1613,13 @@
       setProcessing(false);
     }
     if (successMessage) showMessage(successMessage, 'success', 6000);
+  }
+
+  function beginExport(what) {
+    const controller = new AbortController();
+    Store.mark(what);
+    setCancel(() => controller.abort());
+    return controller.signal;
   }
 
   function updateExportUI() {
@@ -1398,17 +1653,17 @@
     state.exporting = true; $('downloadBtn').disabled = true; setProcessing(true, 'Rendering effects...', 1); setExportButton('downloadBtn', 'busy', 'Export audio');
     let exported = false;
     try {
-      const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, metadata: collectMetadata(), onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
+      const result = await ExportApi.exportAudio({ buffer: state.workingBuffer, effectState: normalizeEffects(state.effects), settings, metadata: collectMetadata(), signal: beginExport('export'), onProgress: (progress, message) => setProcessing(true, message, Math.round(progress * 100)) });
       const filename = Core.buildExportFilename($('exportFilename').value, result.extension);
       $('exportFilename').value = filename;
       triggerDownload(result.blob, filename);
       exported = true;
-      const peak = nativeBufferPeak(result.renderedBuffer); const peakDb = Core.gainToDb(peak);
+      const peak = result.peak; const peakDb = Core.gainToDb(peak);
       $('peakValue').textContent = `${peakDb.toFixed(1)} dB`; $('clipIndicator').textContent = peak >= .999 ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', peak >= .999);
       const loudnessNote = result.loudness ? ` Loudness ${result.loudness.target} LUFS (was ${result.loudness.measured.toFixed(1)}).` : '';
       showMessage(`${filename} exported successfully.${loudnessNote}`, 'success', 6000);
-    } catch (error) { showMessage(`Export failed: ${error.message || 'Unknown encoder error.'}`, 'error', 0); }
-    finally { state.exporting = false; $('downloadBtn').disabled = false; setProcessing(false, exported ? 'Audio exported' : ''); setExportButton('downloadBtn', exported ? 'done' : 'idle', 'Export audio'); }
+    } catch (error) { if (error.cancelled) showMessage('Export cancelled.', 'info', 2500); else showMessage(`Export failed: ${friendlyError(error, 'Unknown encoder error.')}`, 'error', 0); }
+    finally { Store.mark(''); state.exporting = false; $('downloadBtn').disabled = false; setProcessing(false, exported ? 'Audio exported' : ''); setExportButton('downloadBtn', exported ? 'done' : 'idle', 'Export audio'); }
   }
 
   function bindWaveform() {
@@ -1513,7 +1768,7 @@
     $('presetSearchClose').addEventListener('click', () => setPresetSearch(false));
     $('presetSearchInput').addEventListener('input', filterPresets);
     $('presetSearchInput').addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); setPresetSearch(false); } });
-    $('savePresetBtn').addEventListener('click', () => { try { const record = Core.createPresetRecord($('presetNameInput').value, state.effects); state.userPresets.push(record); saveUserPresets(); renderUserPresets(); Motion.flyArc($('savePresetBtn'), $('myPresetsList').lastElementChild, { label: record.name }); $('presetNameInput').value = ''; if (window.lucide) window.lucide.createIcons(); showMessage(`${record.name} saved on this device.`, 'success'); } catch (error) { showMessage(error.message, 'error'); } });
+    $('savePresetBtn').addEventListener('click', () => { try { const record = Core.createPresetRecord($('presetNameInput').value, state.effects); state.userPresets.push(record); saveUserPresets(); renderUserPresets(); Motion.flyArc($('savePresetBtn'), $('myPresetsList').lastElementChild, { label: record.name }); $('presetNameInput').value = '';Icons.createIcons(); showMessage(`${record.name} saved on this device.`, 'success'); } catch (error) { showMessage(error.message, 'error'); } });
   }
 
   function bindEditorMode() {
@@ -1571,24 +1826,67 @@
     });
   }
 
+  // One broken feature must not take the others down with it.
+  function guard(name, start) {
+    try { return start(); } catch (error) { console.error(`${name} did not start.`, error); return undefined; }
+  }
+
+  let lastFailure = 0;
+  function reportFailure(error) {
+    const text = String(error && error.message || error || '');
+    if (!text || /ResizeObserver loop|Script error/i.test(text) || Date.now() - lastFailure < 5000) return;
+    lastFailure = Date.now();
+    showMessage(friendlyError(error, '') === text ? 'Something went wrong in one tool. The rest of the editor still works, and your project is saved.' : friendlyError(error, ''), 'error', 8000);
+  }
+
+  function showMeter(meter) {
+    $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`;
+    if (meter.clipping !== showMeter.clipping) {
+      showMeter.clipping = meter.clipping;
+      $('clipIndicator').textContent = meter.clipping ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', meter.clipping);
+    }
+    if (meter.clipping) suggestCleanBass();
+  }
+
+  function applyPerformanceMode() {
+    const budgets = Device.budgets;
+    state.history.maxBytes = budgets.history;
+    state.history.maxSingleBytes = budgets.singleStep;
+    if (state.workingData) { waveformCacheKey = ''; resizeWaveform(); if (!engine.playing) drawSpectrumIdle(); }
+  }
+
   function initialize() {
+    window.addEventListener('error', (event) => reportFailure(event.error || event.message));
+    window.addEventListener('unhandledrejection', (event) => reportFailure(event.reason));
     canvas = $('waveform'); canvasContext = canvas.getContext('2d');
-    engine = new EngineApi.AudioEngine({ onMeter: (meter) => { $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`; $('clipIndicator').textContent = meter.clipping ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', meter.clipping); if (meter.clipping) suggestCleanBass(); } });
+    engine = new EngineApi.AudioEngine({ onMeter: showMeter });
     engine.setEffectState(state.effects);
-    aiTools = createAiTools();
+    guard('AI tools', () => { aiTools = createAiTools(); });
+    if (!aiTools) aiTools = { refresh() {}, load() {} };
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
     try { setEditorMode(localStorage.getItem(UI_MODE_STORAGE_KEY), false); } catch (error) { setEditorMode('studio', false); }
-    renderFactoryPresets(); renderUserPresets(); renderAdvancedEq(); syncEffectsToUI();
-    bindUpload(); bindPlayer(); bindWaveform(); bindEditing(); bindEffectControls(); bindAdvanced(); bindPresets(); bindEditorMode(); bindWorkspaceNavigation(); bindKeyboard(); bindFeatures();
+    guard('Presets', () => { renderFactoryPresets(); renderUserPresets(); });
+    guard('Effects', () => { renderAdvancedEq(); syncEffectsToUI(); });
+    Object.entries({ bindUpload, bindPlayer, bindWaveform, bindEditing, bindEffectControls, bindAdvanced, bindPresets, bindEditorMode, bindWorkspaceNavigation, bindKeyboard, bindFeatures }).forEach(([name, bind]) => guard(name, bind));
     document.querySelectorAll('input[type="range"]').forEach(updateRangeFill);
     document.querySelectorAll('input[name="exportFormat"]').forEach((input) => input.addEventListener('change', updateExportUI));
     $('downloadBtn').addEventListener('click', exportCurrentAudio); $('autoProtectBtn').addEventListener('click', autoProtectFromClipping); updateExportUI(); updateSelectionUI(); updateHistoryButtons();
     const prime = () => engine.primeFromGesture(); document.addEventListener('pointerdown', prime, { passive: true }); document.addEventListener('touchend', prime, { passive: true }); document.addEventListener('keydown', prime);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && engine.playing) engine.ensureRunning().catch(() => {}); });
-    window.addEventListener('pagehide', () => { cancelAnimationFrame(state.animationFrame); if (engine) engine.stop(); });
-    if (window.lucide) window.lucide.createIcons();
-    loadPresetFromLink();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { if (engine.playing) engine.ensureRunning().catch(() => {}); }
+      else saveNow();
+    });
+    window.addEventListener('pagehide', () => { cancelAnimationFrame(state.animationFrame); Store.mark(''); if (engine) engine.stop(); });
+    // Any control inside the editor may change the project.
+    ['input', 'change'].forEach((name) => $('editorWorkspace').addEventListener(name, (event) => { if (event.isTrusted) queueSave(false); }));
+    $('editPanel').addEventListener('toggle', scheduleSilenceAnalysis);
+    Device.onChange(applyPerformanceMode);
+    guard('Settings', () => Dialogs.init({ autosave, saveNow, clearProject: () => { clearTimeout(autosave.timer); autosave.fileSaved = false; autosave.audio = null; autosave.audioDirty = state.workingBuffer !== state.originalBuffer; setSaveStatus(''); $('restoreCard').hidden = true; return Store.clear(); } }));
+    Icons.createIcons();
+    guard('Preset link', loadPresetFromLink);
     try { if (localStorage.getItem(CLEAN_BASS_STORAGE_KEY) === '1') setCleanBass(true, false); } catch (error) {}
+    reportCrash();
+    offerRestore();
   }
 
   document.addEventListener('DOMContentLoaded', initialize);

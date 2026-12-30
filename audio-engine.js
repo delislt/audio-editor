@@ -9,7 +9,7 @@
     'input', 'bypassInput', 'pitchShift', 'bass', 'mid', 'treble', 'advancedFilters', 'highPass', 'lowPass',
     'vocalLow', 'vocalPresence', 'vocalCompressor', 'widthSplit', 'widthMidGain', 'widthSideGain',
     'widthMerge', 'pan', 'panLfo', 'distortion', 'delay', 'reverbDry', 'reverbConvolver',
-    'reverbWet', 'reverbSum', 'processingGain', 'compressor', 'limiterDry', 'limiter',
+    'reverbIn', 'reverbWet', 'reverbSum', 'sectionOutputs', 'processingGain', 'compressor', 'limiterDry', 'limiter',
     'limiterWet', 'output', 'headroom',
   ];
 
@@ -184,19 +184,64 @@
     return graph.widthMerge;
   }
 
+  // A silent stereo source. Without it the graph drops to mono when the track
+  // ends, which resets filters and compressors in the middle of a reverb tail.
+  function holdStereo(Tone, input) {
+    const raw = Tone.getContext().rawContext;
+    if (!raw || typeof raw.createBufferSource !== 'function' || !input.input) return null;
+    const source = raw.createBufferSource();
+    source.buffer = raw.createBuffer(2, 128, raw.sampleRate);
+    source.loop = true;
+    Tone.connect(source, input);
+    source.start(0);
+    return source;
+  }
+
+  // An effect that is off is taken out of the signal path, so phones do not
+  // spend CPU on it. The dry path is exact, so the sound does not change. In
+  // `lean` graphs (exports) an unused effect is not even created.
+  function addSection(graph, name, previous, active, create) {
+    const Tone = getTone();
+    const out = new Tone.Gain(1);
+    const section = { previous, out, active: null, input: null };
+    graph.sections[name] = section;
+    graph.sectionOutputs.push(out);
+    if (active || !graph.lean) {
+      const nodes = create();
+      section.input = nodes.input;
+      nodes.output.connect(out);
+    }
+    setSectionActive(section, active);
+    return out;
+  }
+
+  function setSectionActive(section, active) {
+    const next = Boolean(active && section.input);
+    if (section.active === next) return;
+    if (section.active === true) section.previous.disconnect(section.input);
+    if (section.active === false) section.previous.disconnect(section.out);
+    section.previous.connect(next ? section.input : section.out);
+    section.active = next;
+  }
+
   function createToneEffectGraph(effectState, options) {
     const Tone = getTone();
     const state = effectState || {};
-    const graph = { advancedFilters: [] };
+    const graph = { advancedFilters: [], sections: {}, sectionOutputs: [], lean: Boolean(options && options.lean) };
     graph.input = new Tone.Gain(1);
     graph.bypassInput = new Tone.Gain(1);
-    graph.pitchShift = new Tone.PitchShift(pitchShiftOptions(state));
+    graph.keepAlive = holdStereo(Tone, graph.input);
+    const pitchOptions = pitchShiftOptions(state);
+    let previous = addSection(graph, 'pitch', graph.input, pitchOptions.wet > 0, () => {
+      graph.pitchShift = new Tone.PitchShift(pitchOptions);
+      return { input: graph.pitchShift, output: graph.pitchShift };
+    });
 
     graph.bass = new Tone.Filter({ type: 'lowshelf', frequency: 200, gain: clamp(state.bass, -18, 24) });
     graph.mid = new Tone.Filter({ type: 'peaking', frequency: 1000, Q: 0.8, gain: clamp(state.mid, -18, 18) });
     graph.treble = new Tone.Filter({ type: 'highshelf', frequency: 3500, gain: clamp(state.treble, -18, 18) });
-    graph.input.chain(graph.pitchShift, graph.bass, graph.mid, graph.treble);
-    let previous = graph.treble;
+    previous.chain(graph.bass, graph.mid, graph.treble);
+    previous = graph.treble;
 
     (Array.isArray(state.advancedEq) ? state.advancedEq : []).forEach((band) => {
       if (!band || !band.enabled) return;
@@ -261,37 +306,42 @@
       graph.panLfo.start(0);
     }
 
-    graph.distortion = new Tone.Distortion({
-      distortion: clamp(state.distortionDrive, 0, 100) / 100,
-      oversample: '2x',
-      wet: clamp(state.distortionMix, 0, 100) / 100,
+    previous = addSection(graph, 'distortion', previous, clamp(state.distortionMix, 0, 100) > 0, () => {
+      graph.distortion = new Tone.Distortion({
+        distortion: clamp(state.distortionDrive, 0, 100) / 100,
+        oversample: '2x',
+        wet: clamp(state.distortionMix, 0, 100) / 100,
+      });
+      return { input: graph.distortion, output: graph.distortion };
     });
-    previous.connect(graph.distortion);
-    previous = graph.distortion;
 
     const echoAmount = clamp(state.echo, 0, 100) / 100;
-    graph.delay = new Tone.FeedbackDelay({
-      delayTime: 0.3,
-      feedback: Math.min(0.55, echoAmount * 0.5),
-      wet: echoAmount,
+    previous = addSection(graph, 'delay', previous, echoAmount > 0, () => {
+      graph.delay = new Tone.FeedbackDelay({
+        delayTime: 0.3,
+        feedback: Math.min(0.55, echoAmount * 0.5),
+        wet: echoAmount,
+      });
+      return { input: graph.delay, output: graph.delay };
     });
-    previous.connect(graph.delay);
-    previous = graph.delay;
 
     const reverbAmount = clamp(state.reverb, 0, 100) / 100;
-    graph.reverbDry = new Tone.Gain(Math.cos(reverbAmount * Math.PI / 2));
-    graph.reverbConvolver = new Tone.Convolver({
-      url: createImpulseBuffer(Tone, 2, reverbAmount, state.reverbDecay),
-      normalize: true,
+    previous = addSection(graph, 'reverb', previous, reverbAmount > 0, () => {
+      graph.reverbIn = new Tone.Gain(1);
+      graph.reverbDry = new Tone.Gain(Math.cos(reverbAmount * Math.PI / 2));
+      graph.reverbConvolver = new Tone.Convolver({
+        url: createImpulseBuffer(Tone, 2, reverbAmount, state.reverbDecay),
+        normalize: true,
+      });
+      graph.reverbWet = new Tone.Gain(Math.sin(reverbAmount * Math.PI / 2) * 0.72);
+      graph.reverbSum = new Tone.Gain(1);
+      graph.reverbIn.connect(graph.reverbDry);
+      graph.reverbDry.connect(graph.reverbSum);
+      graph.reverbIn.connect(graph.reverbConvolver);
+      graph.reverbConvolver.connect(graph.reverbWet);
+      graph.reverbWet.connect(graph.reverbSum);
+      return { input: graph.reverbIn, output: graph.reverbSum };
     });
-    graph.reverbWet = new Tone.Gain(Math.sin(reverbAmount * Math.PI / 2) * 0.72);
-    graph.reverbSum = new Tone.Gain(1);
-    previous.connect(graph.reverbDry);
-    graph.reverbDry.connect(graph.reverbSum);
-    previous.connect(graph.reverbConvolver);
-    graph.reverbConvolver.connect(graph.reverbWet);
-    graph.reverbWet.connect(graph.reverbSum);
-    previous = graph.reverbSum;
 
     graph.processingGain = new Tone.Gain(dbToGain(clamp(state.gainDb, -12, 12)));
     graph.compressor = new Tone.Compressor({
@@ -332,6 +382,7 @@
 
   function disposeToneGraph(graph) {
     if (!graph) return;
+    if (graph.keepAlive) { try { graph.keepAlive.stop(); graph.keepAlive.disconnect(); } catch (error) {} graph.keepAlive = null; }
     DISPOSABLE_KEYS.forEach((key) => {
       const value = graph[key];
       if (Array.isArray(value)) {
@@ -375,6 +426,10 @@
       if (typeof graph.panLfo.frequency.rampTo === 'function') graph.panLfo.frequency.rampTo(frequency, 0.15);
       else graph.panLfo.frequency.value = frequency;
     }
+    setSectionActive(graph.sections.pitch, pitchOptions.wet > 0);
+    setSectionActive(graph.sections.distortion, clamp(state.distortionMix, 0, 100) > 0);
+    setSectionActive(graph.sections.delay, clamp(state.echo, 0, 100) > 0);
+    setSectionActive(graph.sections.reverb, clamp(state.reverb, 0, 100) > 0);
     graph.distortion.distortion = clamp(state.distortionDrive, 0, 100) / 100;
     graph.distortion.wet.value = clamp(state.distortionMix, 0, 100) / 100;
     const echo = clamp(state.echo, 0, 100) / 100;
@@ -469,6 +524,8 @@
     primeFromGesture() {
       const now = Date.now();
       if (now - this.lastPrimeAt < 100) return;
+      // Already unlocked: repeating this on every tap only costs memory and battery.
+      if (this.primed && this.graphContextRunning()) return;
       this.lastPrimeAt = now;
       if (isIOSDevice()) {
         if (!this.iosAudio) {
@@ -493,7 +550,12 @@
         source.connect(rawContext.destination);
         source.onended = () => { try { source.disconnect(); } catch (error) {} };
         source.start();
+        this.primed = true;
       } catch (error) {}
+    }
+
+    graphContextRunning() {
+      try { return getTone().getContext().rawContext.state === 'running'; } catch (error) { return false; }
     }
 
     async ensureRunning() {
@@ -671,7 +733,7 @@
       if (!this.analyser || typeof this.options.onMeter !== 'function') return;
       const data = new Float32Array(this.analyser.fftSize);
       this.meterTimer = setInterval(() => {
-        if (!this.analyser) return;
+        if (!this.analyser || (root.document && root.document.hidden)) return;
         this.analyser.getFloatTimeDomainData(data);
         let peak = 0;
         let sum = 0;
@@ -724,6 +786,7 @@
     pitchShiftOptions,
     isIOSDevice,
     mapFilterType,
+    setSectionActive,
     updateGraphValues,
   };
 });
