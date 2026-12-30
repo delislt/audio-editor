@@ -169,7 +169,7 @@
     flowhigh: {
       task: 'highs', level: 'Advanced', name: 'FLowHigh', author: 'Jun-Hak Yun and others, with NVIDIA BigVGAN', licence: 'MIT',
       files: [
-        { name: 'flow', bytes: 141891849, sha256: '6c3ebcabdfa51ef12be7f7a18dc7e12bbc06bd4535d011f7c11cfd9d1a2c909a', url: `${HF}/AudioSRonnx/flowhigh/resolve/0e9984c96ee5e61188c4506ebb4743e061c557cb/flowfield.onnx` },
+        { name: 'flow', repair: true, bytes: 141891849, sha256: '6c3ebcabdfa51ef12be7f7a18dc7e12bbc06bd4535d011f7c11cfd9d1a2c909a', url: `${HF}/AudioSRonnx/flowhigh/resolve/0e9984c96ee5e61188c4506ebb4743e061c557cb/flowfield.onnx` },
         { name: 'voice', bytes: 57256240, sha256: 'd4955bea5340dc20184fd1a73efffd04beedd212d6f762a2750782ee467e948f', url: `${HF}/AudioSRonnx/flowhigh/resolve/0e9984c96ee5e61188c4506ebb4743e061c557cb/bigvgan.onnx` },
       ],
       parts: [], gpu: 'optional', ram: 'About 2 GB', vram: '2 GB or more', heavy: 2,

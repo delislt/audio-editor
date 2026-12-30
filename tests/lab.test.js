@@ -87,3 +87,11 @@ test('changing the rate and back keeps the highs', () => {
   // Going down leaves nothing folded back.
   const low = Dsp.resample(sound, 16000 / 48000); assert.ok(Math.max(...low.subarray(100, 15000).map(Math.abs)) < 0.001);
 });
+
+test('the 64-bit constant of FLowHigh becomes a 32-bit one in the same bytes', () => {
+  const bytes = new Uint8Array(30).fill(9); bytes.set([0x76, 0x61, 0x6c, 0x75, 0x65, 0x2a, 0x0c, 0x10, 0x0b, 0x4a, 0x08], 3);
+  const view = new DataView(bytes.buffer); view.setFloat64(14, 1e-12, true);
+  assert.equal(Highs.floatConstants(bytes), 1); assert.equal(bytes[11], 1); assert.equal(bytes[13], 4);
+  assert.ok(Math.abs(view.getFloat32(14, true) - 1e-12) < 1e-18); assert.deepEqual([...bytes.subarray(18)], [0x62, 2, 0x31, 0x32, 9, 9, 9, 9, 9, 9, 9, 9]);
+  assert.equal(Highs.floatConstants(bytes), 0);
+});

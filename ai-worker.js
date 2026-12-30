@@ -2,7 +2,7 @@
 // only moves between the page and this worker. Model files are the one thing
 // that comes from the network, once: they are checked before use and cached.
 // Stopping the worker gives all of its memory back.
-importScripts('ai-models.js?v=6', 'ai-dsp.js?v=3');
+importScripts('ai-models.js?v=7', 'ai-dsp.js?v=3');
 
 const { MODELS } = self.AudioEditorModels;
 const Dsp = self.AudioEditorDsp;
@@ -114,6 +114,7 @@ async function startModel(model, optimize) {
       if (file.data) continue; // not a network: the task reads it itself
       const bytes = await loadFile(file, before, model.bytes);
       before += file.bytes;
+      if (file.repair) self.AudioEditorHighs.floatConstants(bytes);
       post('progress', { stage: 'loading' });
       sessions[file.name] = await ort.InferenceSession.create(bytes, { executionProviders: [provider], graphOptimizationLevel: optimize || 'basic', enableCpuMemArena: false });
     }
@@ -376,7 +377,7 @@ async function removeRoom({ modelId, channels, sampleRate }) {
 
 // ---- High frequencies of a voice: 48 kHz ----
 async function rebuildHighs({ modelId, channels, edge }) {
-  importScripts('ai-highs.js?v=1');
+  importScripts('ai-highs.js?v=2');
   const Highs = self.AudioEditorHighs;
   // Both sides together, so the new highs do not wander between them.
   const mono = new Float32Array(channels[0].length); channels.forEach((channel) => { for (let i = 0; i < mono.length; i++) mono[i] += channel[i] / channels.length; });

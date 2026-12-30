@@ -54,6 +54,20 @@
     return k * RATE / N;
   }
 
+  // The published network keeps one tiny constant (1e-12) as a 64-bit number, and
+  // the browser build of ONNX Runtime cannot read those. This rewrites it as a
+  // 32-bit one in the same bytes; a two-letter comment fills the space left.
+  function floatConstants(bytes) {
+    const mark = [0x76, 0x61, 0x6c, 0x75, 0x65, 0x2a, 0x0c, 0x10, 0x0b, 0x4a, 0x08]; // value: tensor, 64-bit, 8 bytes
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let count = 0;
+    for (let at = bytes.indexOf(mark[0]); at >= 0 && at + 19 <= bytes.length; at = bytes.indexOf(mark[0], at + 1)) {
+      let same = 1; while (same < mark.length && bytes[at + same] === mark[same]) same++;
+      if (same < mark.length) continue;
+      const value = view.getFloat64(at + 11, true); bytes[at + 8] = 1; bytes[at + 10] = 4; view.setFloat32(at + 11, value, true); bytes.set([0x62, 2, 0x31, 0x32], at + 15); count++;
+    }
+    return count;
+  }
+
   // Splits the sound at `edge` with a smooth 300 Hz step. `keepHigh` picks a side.
   function band(audio, edge, keepHigh) {
     const hop = N / 4; const out = new Float32Array(audio.length); const spare = new Float32Array(audio.length);
@@ -117,5 +131,5 @@
     return out;
   }
 
-  return { RATE, HOP, MELS, FRAMES, STEPS, findEdge, band, picture, noise, rebuild };
+  return { floatConstants, RATE, HOP, MELS, FRAMES, STEPS, findEdge, band, picture, noise, rebuild };
 });
