@@ -45,10 +45,6 @@
     root.style.setProperty('--vibe-primary', colors[0]);
     root.style.setProperty('--vibe-secondary', colors[1]);
     root.style.setProperty('--on-vibe', luminance(colors[0]) > 0.26 ? '#121318' : '#ffffff');
-    if (!window.LiquidGlass) return;
-    document.querySelectorAll('[data-glass-tint]').forEach((element) => {
-      try { window.LiquidGlass.apply(element, { tint: colors[0] }); } catch (error) {}
-    });
   }
 
   // ---------------- Waveform ----------------
@@ -197,14 +193,27 @@
   }
 
   playButton.addEventListener('click', () => { if (playing) pause(); else play(current); });
-  tabs.addEventListener('lg:change', (event) => {
-    const button = tabs.querySelectorAll('[role="tab"]')[event.detail.index];
+  const tabButtons = [...tabs.querySelectorAll('[role="tab"]')];
+  function choose(button) {
     if (!button || button.dataset.key === current) return;
+    tabButtons.forEach((other) => { other.setAttribute('aria-selected', String(other === button)); other.tabIndex = other === button ? 0 : -1; });
+    tabs.style.setProperty('--tab', String(tabButtons.indexOf(button)));
     current = button.dataset.key;
     paint(CLIPS[current].colors);
     describe(current);
     wake();
     if (playing) play(current);
+  }
+  tabButtons.forEach((button, index) => { button.tabIndex = index ? -1 : 0; });
+  tabs.addEventListener('click', (event) => choose(event.target.closest('[role="tab"]')));
+  tabs.addEventListener('keydown', (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    const at = tabButtons.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabButtons.length - 1 : step && at >= 0 ? (at + step + tabButtons.length) % tabButtons.length : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    tabButtons[next].focus();
+    choose(tabButtons[next]);
   });
   window.addEventListener('pagehide', () => { if (playing) pause(); });
   window.addEventListener('resize', wake);

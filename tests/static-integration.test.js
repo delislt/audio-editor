@@ -154,45 +154,36 @@ test('playback UI survives graph rebuilds and keyboard input stays safe', () => 
   assert.doesNotMatch(script, /engine\.rebuildGraph\(\)\.catch/);
   assert.doesNotMatch(script, /if \(rebuild\) await engine\.rebuildGraph\(\)/);
   // the seek bar is a range input: keyboard and drag never jump to 0:00
-  assert.match(html, /<span class="lg-slider seek-slider"><input type="range" id="progressBar"/);
+  assert.match(html, /<span class="slider seek-slider"><input type="range" id="progressBar"/);
   assert.match(script, /bar\.addEventListener\('change', \(event\) => \{\s*if \(!event\.isTrusted/);
   assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'j'/);
   assert.match(script, /plain && event\.key\.toLowerCase\(\) === 'l'/);
   assert.match(script, /isActivatableTarget\(event\.target\)/);
 });
 
-test('liquid glass is vendored, loaded before the app and used for buttons and sliders', () => {
-  ['liquid-glass.js', 'liquid-glass.css', 'LICENSE'].forEach((name) => {
-    assert.ok(fs.existsSync(path.join(root, 'vendor', 'liquid-glass-2.0.0', name)), `${name} is missing`);
+test('controls are solid surfaces and no glass library or live blur is left', () => {
+  const landing = ['index.html', 'landing.css', 'landing.js'].map((name) => fs.readFileSync(path.join(root, name), 'utf8')).join('\n');
+  const studio = fs.readdirSync(path.join(root, 'studio')).map((name) => fs.readFileSync(path.join(root, 'studio', name), 'utf8')).join('\n');
+  const others = ['device.js', 'theme.js', 'motion.js', 'loader.js', 'sw.js', 'settings.js'].map((name) => fs.readFileSync(path.join(root, name), 'utf8')).join('\n');
+  [html, styles, script, landing, studio, others].forEach((text) => {
+    assert.doesNotMatch(text, /liquid.?glass|\blg-[a-z]|\bglass\b|data-glass/i);
+    assert.doesNotMatch(text, /backdrop-filter/);
   });
-  const glassCss = html.indexOf('vendor/liquid-glass-2.0.0/liquid-glass.css');
-  assert.ok(glassCss > -1 && glassCss < html.indexOf('styles.css'), 'liquid-glass.css must load before styles.css');
-  const glassJs = html.indexOf('vendor/liquid-glass-2.0.0/liquid-glass.js');
-  assert.ok(glassJs > -1 && glassJs < html.indexOf('script.js?'), 'liquid-glass.js must load before script.js');
-  ['id="playBtn"', 'id="backBtn"', 'id="stopBtn"', 'id="forwardBtn"', 'id="presetToast"', 'id="processingOverlay"'].forEach((id) => {
+  assert.ok(!fs.readdirSync(path.join(root, 'vendor')).some((name) => /glass/.test(name)));
+  ['id="playBtn"', 'id="backBtn"', 'id="stopBtn"', 'id="forwardBtn"', 'id="presetToast"', 'id="processingOverlay"', 'id="trimBtn"', 'id="downloadBtn"'].forEach((id) => {
     const tag = html.slice(html.lastIndexOf('<', html.indexOf(id)), html.indexOf('>', html.indexOf(id)));
-    assert.match(tag, /class="(?:[^"]*\s)?glass(?:\s[^"]*)?"/, `${id} should be a glass element`);
-  });
-  assert.match(html, /class="workspace-nav glass"/);
-  const buttons = [...html.matchAll(/<button[^>]*>/g)].map((match) => match[0]);
-  buttons.filter((tag) => /glass-btn/.test(tag)).forEach((tag) => {
-    assert.match(tag, /class="[^"]*glass-btn glass\b/, `${tag} should use liquid glass`);
-    assert.match(tag, /data-glass-interactive/);
-  });
-  ['trimBtn', 'cutBtn', 'copyBtn', 'pasteBtn', 'deleteBtn', 'fadeInBtn', 'fadeOutBtn', 'reverseBtn', 'normalizeBtn'].forEach((id) => {
-    assert.match(html, new RegExp(`class="glass" data-glass-interactive id="${id}"`));
+    assert.match(tag, /class="(?:[^"]*\s)?solid(?:\s[^"]*)?"/, `${id} should be a solid control`);
   });
   const ranges = [...html.matchAll(/<input[^>]*type="range"[^>]*>/g)].length;
-  assert.equal([...html.matchAll(/<span class="lg-slider[^"]*"><input[^>]*type="range"[^>]*><\/span>/g)].length, ranges, 'every range uses the glass slider');
-  assert.match(script, /function syncRangeVisual\(/);
+  assert.equal([...html.matchAll(/<span class="slider[^"]*"><input[^>]*type="range"[^>]*><\/span>/g)].length, ranges, 'every range uses the slider');
+  assert.match(script, /setProperty\('--to'/);
   assert.match(script, /if \(!event\.isTrusted\) return;/);
   assert.doesNotMatch(html, /fonts\.googleapis|fontshare/);
-  assert.match(html, /data-glass-appearance="dark"/);
 });
 
 test('preset toast visibility class matches the script', () => {
   assert.match(script, /presetToast'\)\.classList\.add\('show'\)/);
-  assert.match(styles, /\.preset-toast\.glass\.show/);
+  assert.match(styles, /\.preset-toast\.solid\.show/);
 });
 
 test('new tools are present and wired', () => {
@@ -209,7 +200,7 @@ test('new tools are present and wired', () => {
 });
 
 test('clean bass is an opt-in experimental switch with a visible hint', () => {
-  assert.match(html, /<label class="lg-switch"><input type="checkbox" id="cleanBassToggle"(?![^>]*checked)[^>]*>/);
+  assert.match(html, /<label class="toggle-switch"><input type="checkbox" id="cleanBassToggle"(?![^>]*checked)[^>]*>/);
   assert.match(html, /Turn this on if the audio sounds distorted or clipped/);
   assert.match(script, /CLEAN_BASS_STORAGE_KEY/);
   assert.match(script, /cleanLimiter: state\.cleanBass/);
@@ -217,9 +208,9 @@ test('clean bass is an opt-in experimental switch with a visible hint', () => {
   assert.match(exportEngine, /exportSettings\.cleanLimiter/);
 });
 
-test('effect switches are Liquid Glass switches backed by native checkboxes', () => {
+test('effect switches are native checkboxes', () => {
   ['eightDToggle', 'highPassToggle', 'lowPassToggle', 'compressorToggle', 'limiterToggle', 'cleanBassToggle'].forEach((id) => {
-    assert.match(html, new RegExp(`<label class="lg-switch"><input type="checkbox" id="${id}" aria-label="[^"]+"`));
+    assert.match(html, new RegExp(`<label class="toggle-switch"><input type="checkbox" id="${id}" aria-label="[^"]+"`));
   });
   assert.match(html, /id="limiterToggle"[^>]* checked>/);
   assert.doesNotMatch(html, /class="switch"/);

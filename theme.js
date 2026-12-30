@@ -9,7 +9,6 @@
 
   function apply(theme) {
     root.setAttribute('data-theme', theme);
-    root.setAttribute('data-glass-appearance', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#121318' : '#e7e9ee');
     document.querySelectorAll('[data-theme-toggle]').forEach((button) => button.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'));

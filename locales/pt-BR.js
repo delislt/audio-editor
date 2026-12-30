@@ -131,7 +131,7 @@
   // ---- First visit ----
   'Welcome to the studio': 'Bem-vindo ao estúdio',
   'Do you want to use Performance Mode? The exported audio is the same either way.': 'Quer usar o modo desempenho? O áudio exportado é igual nos dois casos.',
-  'Full visuals': 'Visual completo', 'Moving light, glass and smooth animations.': 'Luzes em movimento, vidro e animações suaves.',
+  'Full visuals': 'Visual completo', 'Moving light and smooth animations.': 'Luzes em movimento e animações suaves.',
   'Simpler visuals and less memory. Best for phones and older computers.': 'Visual mais simples e menos memória. Melhor para celulares e computadores antigos.',
   'Tutorial': 'Tutorial', 'Short tips that point at each part of the editor.': 'Dicas curtas que mostram cada parte do editor.', 'See it again': 'Ver de novo',
   'Skip': 'Pular', 'Next': 'Próximo', 'Got it': 'Entendi',

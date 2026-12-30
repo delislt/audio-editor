@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-glass-appearance="dark">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <script>if (/[#&](preset|use)=/.test(location.hash)) location.replace('painel/' + location.hash);</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121318">
-  <script src="theme.js?v=2"></script>
-  <script src="i18n.js?v=9"></script>
+  <script src="theme.js?v=3"></script>
+  <script src="i18n.js?v=10"></script>
   <title>Audio Editor: slowed, 8D, reverb and more in your browser</title>
   <meta name="description" content="A free audio studio in your browser. Change speed and pitch, add reverb and 8D, cut, tag and export. Your files never leave your device.">
   <meta property="og:title" content="Audio Editor">
@@ -21,14 +21,13 @@
   <link rel="manifest" href="site.webmanifest?v=3">
   <link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="landing.css?v=9">
+  <link rel="stylesheet" href="landing.css?v=10">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <div class="lava" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
-  <header class="topbar glass" data-glass-refraction="18">
+  <header class="topbar solid">
     <a class="brand" href="./" aria-label="Audio Editor"><svg width="34" height="34" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="13" fill="url(#logoFill)" fill-opacity=".14" stroke="url(#logoStroke)"/><path d="M11 27V17M17 32V12M23 28V16M29 34V10M35 25V19" stroke="url(#logoStroke)" stroke-width="3.25" stroke-linecap="round"/><defs><linearGradient id="logoFill" x1="6" y1="5" x2="39" y2="40"><stop stop-color="#8B5CF6"/><stop offset="1" stop-color="#22D3EE"/></linearGradient><linearGradient id="logoStroke" gradientUnits="userSpaceOnUse" x1="9" y1="10" x2="36" y2="34"><stop stop-color="#A78BFA"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs></svg><span>Audio Editor</span></a>
     <nav aria-label="Page"><a href="#presets">Presets</a><a href="#modes">Modes</a><a href="#functions">Functions</a><a href="#private">Privacy</a></nav>
     <button class="language" data-language-toggle type="button" translate="no"></button>
@@ -41,13 +40,13 @@
       <h1 id="title">Hear your song in another room.</h1>
       <div class="hero-side">
         <p>A free audio studio that runs in your browser. Slow it down, drown it in reverb, cut it, export it. No account, and nothing to install.</p>
-        <a class="glass lg-button cta" data-glass-interactive data-glass-tint="#8b5cf6" href="painel/"><span>Open the editor</span></a>
+        <a class="solid cta tinted" href="painel/"><span>Open the editor</span></a>
       </div>
       <div class="player" role="group" aria-label="Preset demo">
-        <button class="glass lg-button lg-icon play" data-glass-interactive data-glass-tint="#8b5cf6" id="play" type="button" aria-label="Play the demo" aria-pressed="false"><span class="play-icons"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.5h3v13h-3zM13.5 5.5h3v13h-3z"/></svg></span></button>
+        <button class="solid play tinted" id="play" type="button" aria-label="Play the demo" aria-pressed="false"><span class="play-icons"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.5h3v13h-3zM13.5 5.5h3v13h-3z"/></svg></span></button>
         <canvas id="wave" aria-hidden="true"></canvas>
         <div class="player-foot">
-          <div class="glass lg-tabs" id="demoTabs" aria-label="Demo preset"><div class="lg-tabs-list" role="tablist"><button role="tab" type="button" aria-selected="true" data-key="normal">Original</button><button role="tab" type="button" aria-selected="false" data-key="slowedreverb">Slowed</button><button role="tab" type="button" aria-selected="false" data-key="clubbathroom">Bathroom</button><button role="tab" type="button" aria-selected="false" data-key="nightcore">Nightcore</button><button role="tab" type="button" aria-selected="false" data-key="8daudio">8D</button></div></div>
+          <div class="solid demo-tabs" id="demoTabs" aria-label="Demo preset"><div class="demo-tabs-list" role="tablist"><button role="tab" type="button" aria-selected="true" data-key="normal">Original</button><button role="tab" type="button" aria-selected="false" data-key="slowedreverb">Slowed</button><button role="tab" type="button" aria-selected="false" data-key="clubbathroom">Bathroom</button><button role="tab" type="button" aria-selected="false" data-key="nightcore">Nightcore</button><button role="tab" type="button" aria-selected="false" data-key="8daudio">8D</button></div></div>
           <p id="demoNote" aria-live="polite">Press play, then switch presets. Music: Okie Dokie by Scandinavianz.</p>
         </div>
       </div>
@@ -193,13 +192,11 @@
 
     <section class="last" aria-labelledby="lastTitle">
       <h2 id="lastTitle">Got a song in mind?</h2>
-      <a class="glass lg-button cta" data-glass-interactive data-glass-tint="#8b5cf6" href="painel/"><span>Open the editor</span></a>
+      <a class="solid cta tinted" href="painel/"><span>Open the editor</span></a>
     </section>
   </main>
 
   <footer><span>Audio Editor</span><span>Demo music: <a href="https://soundcloud.com/scandinavianz">Okie Dokie by Scandinavianz</a>, edited with the studio's presets</span><a href="https://github.com/delislt/audio-editor">Source on GitHub</a></footer>
-
-  <script defer src="vendor/liquid-glass-2.0.0/liquid-glass.js"></script>
-  <script defer src="landing.js?v=5"></script>
+  <script defer src="landing.js?v=6"></script>
 </body>
 </html>

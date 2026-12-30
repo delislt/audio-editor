@@ -112,11 +112,11 @@
   }
 
   // ---------------- 3. Squash and stretch ----------------
-  // The Liquid Glass switch already moves with `translate` and `scale`, so
-  // `transform` is free for the stretch in flight and the squash on landing.
+  // The thumb moves with `translate`, so `transform` is free for the stretch in
+  // flight and the squash on landing.
   function squashSwitch(input) {
-    const label = input && input.closest('.lg-switch');
-    const knob = label && label.querySelector('.lg-switch-knob');
+    const label = input && input.closest('.toggle-switch');
+    const knob = label && label.querySelector('i');
     if (!canAnimate(knob)) return;
     knob.animate([
       { transform: 'scale(1, 1)' },

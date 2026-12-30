@@ -55,7 +55,7 @@ Both environments share the import and export formats, presets, AI models, theme
 - An animated lava-lamp background in the active preset's colours (static when Reduce Motion is on).
 - Clean bass (experimental, off by default): an AudioWorklet lookahead limiter (`limiter-worklet.js`) replaces the standard limiter and adds headroom when EQ boosts are high. It applies to playback and export, is remembered per browser, and falls back to the standard limiter where AudioWorklet is unavailable.
 - Real WAV 16/24-bit, MP3, FLAC and M4A/AAC output with sample-rate, channel, bitrate and filename settings.
-- Performance Mode: automatic on phones and weak computers, or set by hand in Settings. Solid colours instead of Liquid Glass, simpler visuals, fewer screen updates and smaller memory budgets; exported audio is not affected.
+- Performance Mode: automatic on phones and weak computers, or set by hand in Settings. A still background, no shadows or decorative motion, fewer screen updates and smaller memory budgets; exported audio is not affected.
 - The open project (original file, edits, settings, metadata) is saved in IndexedDB and offered again after a reload or a crash.
 - Exports are encoded in a Web Worker with real progress and a Cancel button.
 - Device detection from processor threads, memory and the graphics card name, with a Device power setting to correct it. It decides which AI models are recommended.
@@ -111,10 +111,9 @@ Noise removal: RNNoise (Lightweight, included) and [DeepFilterNet 3](https://git
 | Mediabunny | 1.53.0 | MPL-2.0 | FLAC and MP4 container output |
 | @mediabunny/flac-encoder | 1.53.0 | MPL-2.0 | Real libFLAC WebAssembly encoding |
 | @mediabunny/aac-encoder | 1.53.0 | MPL-2.0 | AAC-LC WebAssembly encoding for M4A output, including Safari fallback |
-| Liquid Glass for the web | 2.0.0 (commit 65cd87d) | MIT | Refracting glass material for buttons, sliders, the workspace navigation, preset toast and processing HUD |
 | Geist / Bricolage Grotesque (Fontsource) | 5.3.1 / 5.3.2 | OFL-1.1 | Self-hosted interface and display typefaces under `vendor/fonts/` |
 
-Liquid Glass (`liquid-glass.js` and `liquid-glass.css` from asimov-academy/liquid-glass-skill) is vendored under `vendor/liquid-glass-2.0.0/` with its MIT license. It is used for buttons, sliders and floating controls; content panels keep quiet, solid surfaces so nothing behind the glass creates a backdrop root. Chromium browsers get live refraction, Safari and Firefox get the library's frosted fallback, and Reduce Transparency/Increase Contrast switch to an opaque material.
+Surfaces are solid colours with a thin edge: no blur, no filter over live content and no library. Buttons, sliders and switches are native elements styled in `styles.css`; the moving background is five gradients that only change `transform`.
 
 Mediabunny and its codec extensions are version-pinned under `vendor/mediabunny-1.53.0/` so FLAC and M4A/AAC export does not depend on a runtime package CDN. The bundled MPL-2.0 license is included beside those files.
 

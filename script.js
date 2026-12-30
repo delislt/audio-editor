@@ -286,9 +286,7 @@
     queueSave(true);
   }
 
-  // The seek bar is a native range inside a Liquid Glass slider: the glass
-  // knob follows 'input' events, so playback updates dispatch an untrusted one
-  // that the editor's own handlers ignore.
+  // Playback moves the seek bar without an event: only its value and fill change.
   function setSeekBar(time, duration) {
     const bar = $('progressBar');
     const max = Math.max(0.001, duration || 0);
@@ -297,14 +295,14 @@
     if (Math.abs(Number(bar.value) - value) < 0.004) return;
     bar.value = String(value);
     bar.setAttribute('aria-valuetext', `${formatTime(value)} of ${formatTime(duration)}`);
-    bar.dispatchEvent(new Event('input', { bubbles: true }));
+    updateRangeFill(bar);
   }
 
   let lastSeekMove = 0;
   function updateProgress(time) {
     const duration = playbackDuration();
     state.playhead = Core.clamp(time, 0, duration);
-    // Each move also animates the glass knob, so Performance Mode moves it less often.
+    // Each move paints the bar again, so Performance Mode moves it less often.
     const now = performance.now();
     if (!state.seeking && (!Device.lite || !engine.playing || now - lastSeekMove > 500)) { lastSeekMove = now; setSeekBar(state.playhead, duration); }
     $('currentTime').textContent = formatTime(state.playhead);
@@ -549,15 +547,12 @@
   function updateRangeFill(input) {
     if (!input || input.type !== 'range') return;
     const min = Number(input.min); const max = Number(input.max); const value = Number(input.value);
-    input.style.setProperty('--range-progress', `${max === min ? 0 : (value - min) / (max - min) * 100}%`);
+    input.style.setProperty('--to', String(max === min ? 0 : (value - min) / (max - min)));
   }
+  document.addEventListener('input', (event) => updateRangeFill(event.target));
+  document.querySelectorAll('.slider > input').forEach(updateRangeFill);
 
-  // Liquid Glass sliders follow the native input through 'input' events; programmatic
-  // value changes dispatch an untrusted one, which the editor's own handlers ignore.
-  function syncRangeVisual(input) {
-    updateRangeFill(input);
-    if (input && input.closest && input.closest('.lg-slider')) input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
+  const syncRangeVisual = updateRangeFill;
 
   function syncSpeedShortcuts() {
     const speed = Number(state.effects.speed);
@@ -651,10 +646,9 @@
     limiterSelect.addEventListener('change', () => { if (isBusy()) { syncEffectsToUI(); return showBusyMessage(); } state.effects.limiterThreshold = Number(limiterSelect.value); $('limiterThresholdValue').textContent = `${limiterSelect.value} dB`; markCustom('advanced', ['limiterThreshold']); engine.setEffectState(state.effects); });
   }
 
-  // Switches are native checkboxes inside Liquid Glass .lg-switch labels. The
-  // library flips the checkbox itself after a drag and animates the knob on
-  // 'change', so programmatic updates dispatch 'change' while syncingSwitch
-  // tells the editor's own handlers to ignore it.
+  // Switches are native checkboxes. Programmatic updates dispatch 'change', which
+  // moves the thumb's animation, while syncingSwitch tells the editor's own
+  // handlers to ignore it.
   let syncingSwitch = false;
   function setSwitch(id, active) {
     const input = $(id);
@@ -756,9 +750,7 @@
   function tintPlayButton(color) {
     if (!/^#[0-9a-f]{6}$/i.test(String(color || ''))) return;
     ['playBtn', 'downloadBtn'].forEach((id) => {
-      $(id).dataset.glassTint = color;
-      $(id).style.setProperty('--lg-tint', color);
-      if (!Device.lite && window.LiquidGlass) { try { window.LiquidGlass.apply($(id), { tint: color }); } catch (error) {} }
+      $(id).style.setProperty('--tint', color);
     });
   }
 
@@ -1539,7 +1531,7 @@
   }
 
   function bindFeatures() {
-    document.querySelectorAll('.lg-switch input').forEach((input) => input.addEventListener('change', () => Motion.squashSwitch(input)));
+    document.querySelectorAll('.toggle-switch input').forEach((input) => input.addEventListener('change', () => Motion.squashSwitch(input)));
     bindMetadata();
     $('cleanBassToggle').addEventListener('change', () => {
       if (syncingSwitch) return;

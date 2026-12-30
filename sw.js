@@ -5,7 +5,7 @@
 // when there is no connection. Files with a version in their address never
 // change, so the saved copy comes first. Everything else (demo songs, AI models,
 // which have their own storage) is left to the browser.
-const CACHE = 'audio-editor-app-1';
+const CACHE = 'audio-editor-app-2';
 // Libraries of an exact version. AI models have other endings.
 const PINNED = /^https:\/\/(?:(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/(?:@[^/]+\/)?[^/@]+@\d|cdnjs\.cloudflare\.com\/ajax\/libs\/[^/]+\/\d)[^?]*\.(?:js|mjs|wasm)$/;
 const scope = self.registration ? new URL(self.registration.scope) : null;
