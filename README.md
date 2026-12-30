@@ -125,3 +125,14 @@ The app centralizes audio startup around the first user gesture, resumes the sha
 
 All the processing stays on the user's device. The editor reuses Web Audio channel storage for its data views, keeps history byte-bounded and renders only the visible slice of a zoomed waveform. Large files and long, high-quality exports still require browser memory proportional to decoded and rendered audio duration.
 
+
+## Contributors
+
+Thanks to everyone who helps improve Audio Editor.
+
+<a href="https://github.com/delislt/audio-editor/graphs/contributors"><img src="https://contrib.rocks/image?repo=delislt/audio-editor" alt="Contributors to Audio Editor"></a>
+
+- [@delislt](https://github.com/delislt): creator and maintainer
+- [@maximillions-dev](https://github.com/maximillions-dev): fixed missing tags in odd-length 24-bit mono WAV exports ([#11](https://github.com/delislt/audio-editor/pull/11))
+
+Found a bug or have an idea? Open an [issue](https://github.com/delislt/audio-editor/issues) or send a pull request.
