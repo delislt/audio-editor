@@ -3704,3 +3704,42 @@ a.brand { color: inherit; text-decoration: none; border-radius: 14px; }
 a.brand:focus-visible { outline: 2px solid var(--vibe-primary); outline-offset: 6px; }
 h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill-color: currentColor; color: var(--text); }
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+
+/* AI panel: split a song into parts, remove noise */
+.text-btn { padding: 4px 2px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ai-panel .panel-content { display: grid; gap: 22px; }
+.ai-tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 32px; }
+.ai-tool + .ai-tool, .stem-mixer + .ai-tool { padding-top: 22px; border-top: 1px solid var(--control-border); }
+.ai-tool strong { font-size: 1rem; }
+.ai-tool p, .ai-note { max-width: 62ch; margin: 6px 0 0; color: var(--text-muted); font-size: .88rem; line-height: 1.5; }
+.ai-tool .glass-btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.ai-tool .glass-btn svg { width: 17px; height: 17px; }
+.ai-denoise { display: grid; gap: 12px; width: 220px; }
+.ai-denoise label { display: grid; grid-template-columns: 1fr auto; font-size: .85rem; }
+.ai-denoise .lg-slider { grid-column: 1 / -1; }
+.ai-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 18px; }
+.ai-progress progress { grid-row: 2; width: 100%; height: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--track); accent-color: var(--vibe-primary); appearance: none; }
+.ai-progress progress::-webkit-progress-bar { background: var(--track); }
+.ai-progress progress::-webkit-progress-value { border-radius: 8px; background: linear-gradient(90deg, var(--vibe-primary), var(--vibe-secondary)); transition: width .3s ease; }
+.ai-progress progress::-moz-progress-bar { background: var(--vibe-primary); }
+.ai-progress .compact-btn { grid-row: 1 / 3; grid-column: 2; }
+.ai-progress[hidden], .ai-tool[hidden], .stem-mixer[hidden], .ai-note[hidden], .text-btn[hidden] { display: none; }
+.stem-mixes { display: flex; flex-wrap: wrap; gap: 8px; }
+.stem-mixes button, .stem-buttons button { min-height: 42px; padding: 0 16px; border: 1px solid var(--control-border); border-radius: 999px; background: var(--control-surface); color: var(--text); font: 600 .85rem var(--font-body, inherit); cursor: pointer; }
+.stem-mixes button[aria-pressed="true"], .stem-buttons button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+.stem-list { display: grid; margin-top: 14px; }
+.stem-row { display: grid; grid-template-columns: 8.5em minmax(120px, 1fr) 3.4em auto; align-items: center; gap: 10px 18px; padding: 10px 0; border-bottom: 1px solid var(--control-border); }
+.stem-row > strong, .stem-row > output { transition: opacity .2s ease; }
+.stem-row.silent > strong, .stem-row.silent > output { opacity: .45; }
+.stem-row output { font-size: .9rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.stem-buttons { display: flex; gap: 6px; }
+.stem-buttons .stem-save { display: grid; place-items: center; width: 42px; padding: 0; }
+.stem-buttons svg { width: 16px; height: 16px; }
+@media (max-width: 720px) {
+  .ai-tool { grid-template-columns: minmax(0, 1fr); }
+  .ai-denoise { width: 100%; }
+  .stem-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .stem-row > .lg-slider { grid-column: 1 / 3; grid-row: 2; }
+  .stem-row > output { grid-column: 3; grid-row: 2; }
+  .stem-buttons { grid-column: 2 / 4; grid-row: 1; }
+}

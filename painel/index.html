@@ -19,7 +19,7 @@
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../vendor/liquid-glass-2.0.0/liquid-glass.css">
-  <link rel="stylesheet" href="../styles.css?v=20261229-2">
+  <link rel="stylesheet" href="../styles.css?v=20261229-3">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -69,6 +69,7 @@
     </label>
     <div class="record-row" id="recordRow">
       <button data-glass-interactive class="glass-btn glass record-btn" id="recordBtn" type="button" aria-pressed="false"><span class="record-dot" aria-hidden="true"></span><span class="morph-label" id="recordLabel">Record from microphone</span></button>
+      <button class="text-btn" id="demoSongBtn" type="button">Try it with a demo song</button>
       <span class="record-status" id="recordStatus" aria-live="polite"></span>
     </div>
 
@@ -126,6 +127,7 @@
         <span class="workspace-nav-label"><i data-lucide="panel-top"></i>Workspace</span>
         <button class="active" type="button" data-panel-target="basicPanel" aria-controls="basicPanel"><i data-lucide="sliders-horizontal"></i><span>Controls</span></button>
         <button class="studio-only-nav" type="button" data-panel-target="editPanel" aria-controls="editPanel"><i data-lucide="scissors"></i><span>Edit</span></button>
+        <button type="button" data-panel-target="aiPanel" aria-controls="aiPanel"><i data-lucide="mic-vocal"></i><span>AI</span></button>
         <button class="studio-only-nav" type="button" data-panel-target="advancedPanel" aria-controls="advancedPanel"><i data-lucide="audio-waveform"></i><span>FX</span></button>
         <button class="studio-only-nav" type="button" data-panel-target="historyPanel" aria-controls="historyPanel"><i data-lucide="history"></i><span>History</span></button>
         <button type="button" data-panel-target="metadataPanel" aria-controls="metadataPanel"><i data-lucide="tag"></i><span>Tags</span></button>
@@ -158,6 +160,31 @@
             <div class="edit-actions"><button class="glass" data-glass-interactive id="trimBtn" type="button"><i data-lucide="crop"></i>Trim</button><button class="glass" data-glass-interactive id="cutBtn" type="button"><i data-lucide="scissors"></i>Cut</button><button class="glass" data-glass-interactive id="copyBtn" type="button"><i data-lucide="copy"></i>Copy</button><button class="glass" data-glass-interactive id="pasteBtn" type="button"><i data-lucide="clipboard-paste"></i>Paste</button><button class="glass" data-glass-interactive id="deleteBtn" type="button"><i data-lucide="trash-2"></i>Delete</button><button class="glass" data-glass-interactive id="fadeInBtn" type="button">Fade In</button><button class="glass" data-glass-interactive id="fadeOutBtn" type="button">Fade Out</button><button class="glass" data-glass-interactive id="reverseBtn" type="button"><i data-lucide="flip-horizontal-2"></i>Reverse</button><button class="glass" data-glass-interactive id="normalizeBtn" type="button"><i data-lucide="audio-lines"></i>Normalize</button><button class="glass" data-glass-interactive id="monoBtn" type="button"><i data-lucide="circle-dot"></i>Make mono</button></div>
             <div class="add-track-row"><div><strong>Add another track</strong><small>Mix a second file over the audio, or insert it, starting at the playhead.</small></div><div class="add-track-controls"><label for="trackGain">Level <output id="trackGainValue">0 dB</output><span class="lg-slider"><input id="trackGain" type="range" min="-24" max="6" step="0.5" value="0"></span></label><button data-glass-interactive class="glass-btn glass" id="overlayTrackBtn" type="button"><i data-lucide="layers"></i>Mix over</button><button data-glass-interactive class="glass-btn glass" id="insertTrackBtn" type="button"><i data-lucide="between-horizontal-start"></i>Insert</button></div><input class="file-input-native" type="file" id="trackFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" tabindex="-1"></div>
             <div class="remove-silence-row"><label>Silence Threshold <span><output id="silenceThresholdValue">-45 dB</output><span class="lg-slider"><input id="silenceThreshold" type="range" min="-70" max="-20" step="1" value="-45"></span></span></label><label>Minimum Silence <span><output id="silenceDurationValue">0.50 s</output><span class="lg-slider"><input id="silenceDuration" type="range" min="0.2" max="3" step="0.1" value="0.5"></span></span></label><button data-glass-interactive class="glass-btn glass" id="removeSilenceBtn" type="button">Remove Silence</button><small id="silenceEstimate">Analyze a track to estimate removable silence.</small></div>
+          </div>
+        </details>
+
+        <details id="aiPanel" class="editor-panel glass-card ai-panel">
+          <summary><span><i data-lucide="mic-vocal"></i><strong>AI</strong><small>Split a song, remove noise</small></span><i data-lucide="chevron-down"></i></summary>
+          <div class="panel-content">
+            <div class="ai-progress" id="aiProgress" hidden><span id="aiStatus" role="status"></span><progress id="aiBar" max="100" aria-label="AI progress"></progress><button class="glass-btn glass compact-btn" data-glass-interactive id="aiCancelBtn" type="button">Cancel</button></div>
+            <div class="ai-tool" id="splitIntro">
+              <div><strong>Split vocals and instruments <small class="experimental-badge">Experimental</small></strong><p>Turns the song into four parts you can mute, solo or save. Best on a computer: a phone may be slow or run out of memory.</p><p class="ai-note"><span id="modelNote"></span> <button class="text-btn" id="modelRemoveBtn" type="button" hidden>Remove it</button></p><p class="ai-note" id="splitStale" hidden>The audio changed after the last split. Undo to get that mix back, or split it again.</p></div>
+              <button data-glass-interactive class="glass-btn glass" id="splitBtn" type="button"><i data-lucide="split"></i>Split the song</button>
+            </div>
+            <div class="stem-mixer" id="stemMixer" hidden>
+              <div class="stem-mixes" role="group" aria-label="Quick mixes"><button type="button" data-stem-mix="all" aria-pressed="true">Full song</button><button type="button" data-stem-mix="karaoke" aria-pressed="false">Karaoke</button><button type="button" data-stem-mix="acapella" aria-pressed="false">Vocals only</button><button type="button" data-stem-mix="drumless" aria-pressed="false">No drums</button></div>
+              <div class="stem-list">
+                <div class="stem-row" data-stem="vocals"><strong>Vocals</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Vocals level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute vocals">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo vocals">Solo</button><button class="stem-save" type="button" aria-label="Save vocals as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="drums"><strong>Drums</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Drums level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute drums">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo drums">Solo</button><button class="stem-save" type="button" aria-label="Save drums as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="bass"><strong>Bass</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Bass level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute bass">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo bass">Solo</button><button class="stem-save" type="button" aria-label="Save bass as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="other"><strong>Everything else</strong><span class="lg-slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Everything else level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute everything else">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo everything else">Solo</button><button class="stem-save" type="button" aria-label="Save everything else as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+              </div>
+              <p class="ai-note">The export uses the mix you hear. The save button on each part gives you that part alone, without effects.</p>
+            </div>
+            <div class="ai-tool">
+              <div><strong>Remove noise from a voice</strong><p>Cleans hiss, fans and street noise from a recording. Made for speech: it damages music.</p></div>
+              <div class="ai-denoise"><label for="denoiseAmount">Amount <output id="denoiseAmountValue">90%</output><span class="lg-slider"><input id="denoiseAmount" type="range" min="10" max="100" step="5" value="90"></span></label><button data-glass-interactive class="glass-btn glass" id="denoiseBtn" type="button"><i data-lucide="wind"></i>Remove noise</button></div>
+            </div>
           </div>
         </details>
 
@@ -241,7 +268,8 @@
   <script src="../audio-engine.js?v=20261229-1"></script>
   <script src="../export-engine.js?v=20261219-3"></script>
   <script src="../motion.js?v=20261229-1"></script>
-  <script src="../script.js?v=20261229-2"></script>
+  <script src="../ai-tools.js?v=1"></script>
+  <script src="../script.js?v=20261229-3"></script>
 </body>
 </html>
 

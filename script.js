@@ -162,9 +162,9 @@
   }
 
   function currentDuration() { return state.workingData ? Core.bufferDuration(state.workingData) : 0; }
-  function isBusy() { return state.loading || state.exporting; }
+  function isBusy() { return state.loading || state.exporting || state.aiRunning; }
   function showBusyMessage() {
-    showMessage(state.exporting ? 'Wait for the export to finish.' : 'Wait for the current operation to finish.', 'error', 2500);
+    showMessage(state.aiRunning ? 'Wait for the AI to finish, or cancel it.' : state.exporting ? 'Wait for the export to finish.' : 'Wait for the current operation to finish.', 'error', 2500);
   }
   function playbackDuration() {
     return state.compareMode === 'original' && state.originalBuffer ? state.originalBuffer.duration : currentDuration();
@@ -179,6 +179,7 @@
     engine.stop();
     state.workingBuffer = dataToNative(snapshot.buffer);
     state.workingData = nativeToData(state.workingBuffer);
+    state.workingData.stemMix = snapshot.buffer.stemMix;
     state.selection = Core.normalizeSelection(snapshot.selection, currentDuration());
     state.playhead = Core.clamp(snapshot.playhead, 0, currentDuration());
     engine.setWorkingBuffer(state.workingBuffer);
@@ -237,6 +238,7 @@
     scheduleSilenceAnalysis();
     scheduleMusicAnalysis();
     syncLoopRegion();
+    if (aiTools) aiTools.refresh();
   }
 
   // The seek bar is a native range inside a Liquid Glass slider: the glass
@@ -785,6 +787,7 @@
   }
 
   async function loadAudioFile(file) {
+    if (state.aiRunning) return showBusyMessage();
     if (state.loading || state.exporting) return;
     if (!file || (!(file.type || '').startsWith('audio/') && !SUPPORTED_EXTENSION.test(file.name || ''))) return showMessage('Choose an MP3, WAV, FLAC, M4A/AAC or OGG audio file.', 'error');
     let ready = false;
@@ -810,6 +813,7 @@
       $('exportFilename').value = Core.defaultEditedFilename(file.name, 'wav');
       loadFileMetadata(file);
       $('editorWorkspace').hidden = false;
+      aiTools.load();
       $('uploadSection').classList.add('has-file');
       updateZoom(1); updateAfterBufferChange(); state.spectrumLevels = null; requestAnimationFrame(() => { drawSpectrumIdle(); }); updateHistoryButtons(); setPlayIcon(false); compare('modified');
       ready = true;
@@ -1052,6 +1056,50 @@
         return { buffer: mixed.buffer, selection: mixed.mixedSelection, playhead: mixed.mixedSelection.start };
       });
     }
+  }
+
+  // ---------------- AI tools ----------------
+  // What ai-tools.js may touch: read the audio, swap it, and block other edits.
+  let aiTools = null;
+  function createAiTools() {
+    return window.AudioEditorAI.init({
+      data: () => state.workingData,
+      busy: isBusy,
+      begin() {
+        if (isBusy()) { showBusyMessage(); return false; }
+        if (!state.workingData) { showMessage('Load an audio file first.', 'error'); return false; }
+        state.aiRunning = true;
+        return true;
+      },
+      end() { state.aiRunning = false; },
+      message: showMessage,
+      edit(label, data) { performEdit(label, () => ({ buffer: data, selection: state.selection, playhead: state.playhead })); },
+      // Fader moves replace the audio in place. Only the first one after a split
+      // adds an undo step, so one undo brings the full song back.
+      replace(data, addStep, tag) {
+        const playing = engine.playing;
+        const position = playing ? engine.currentOffset() : state.playhead;
+        if (addStep) state.history.push(currentSnapshot('Mix parts'));
+        setWorkingData(data, state.selection, position);
+        state.workingData.stemMix = tag;
+        updateHistoryButtons();
+        aiTools.refresh();
+        if (playing) engine.play(state.playhead).then(resyncPlaybackUI).catch((error) => { setPlayIcon(false); showMessage(error.message, 'error'); });
+      },
+      download(data, part) {
+        const base = String(state.file && state.file.name || 'audio').replace(/\.[^.]+$/, '');
+        triggerDownload(ExportApi.encodeWav(dataToNative(data), 16, null), `${base} - ${part}.wav`);
+      },
+    });
+  }
+
+  async function loadDemoSong() {
+    if (isBusy()) return showBusyMessage();
+    try {
+      const response = await fetch('../demo/normal.mp3?v=2');
+      if (!response.ok) throw new Error();
+      await loadAudioFile(new File([await response.blob()], 'Okie Dokie demo.mp3', { type: 'audio/mpeg' }));
+    } catch (error) { showMessage('The demo song could not be loaded.', 'error'); }
   }
 
   // ---------------- Shareable preset links ----------------
@@ -1339,6 +1387,7 @@
   }
 
   async function exportCurrentAudio() {
+    if (state.aiRunning) return showBusyMessage();
     if (!state.workingBuffer || state.exporting) return showMessage('Load an audio file first.', 'error');
     const format = document.querySelector('input[name="exportFormat"]:checked').value;
     let settings;
@@ -1468,6 +1517,7 @@
   }
 
   function bindEditorMode() {
+    $('demoSongBtn').addEventListener('click', loadDemoSong);
     $('simpleModeBtn').addEventListener('click', () => setEditorMode('simple', true));
     $('studioModeBtn').addEventListener('click', () => setEditorMode('studio', true));
   }
@@ -1525,6 +1575,7 @@
     canvas = $('waveform'); canvasContext = canvas.getContext('2d');
     engine = new EngineApi.AudioEngine({ onMeter: (meter) => { $('peakValue').textContent = `${meter.peakDb.toFixed(1)} dB`; $('rmsValue').textContent = `${meter.rmsDb.toFixed(1)} dB`; $('clipIndicator').textContent = meter.clipping ? 'CLIPPING DETECTED' : 'Clipping: No'; $('clipIndicator').classList.toggle('active', meter.clipping); if (meter.clipping) suggestCleanBass(); } });
     engine.setEffectState(state.effects);
+    aiTools = createAiTools();
     try { state.userPresets = Core.parsePresetCollection(localStorage.getItem(PRESET_STORAGE_KEY)); } catch (error) { state.userPresets = []; }
     try { setEditorMode(localStorage.getItem(UI_MODE_STORAGE_KEY), false); } catch (error) { setEditorMode('studio', false); }
     renderFactoryPresets(); renderUserPresets(); renderAdvancedEq(); syncEffectsToUI();
