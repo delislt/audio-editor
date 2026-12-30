@@ -60,3 +60,39 @@ test('RoFormer plumbing: an untouched spectrum gives the song back, short or lon
     near(vocals[1], input.right, 0.5, `right ${length}`);
   }
 });
+
+test('the sizes that are five times a power of two transform like the others', () => {
+  const n = 5120; const wave = Float64Array.from({ length: n }, (_, i) => Math.cos(2 * Math.PI * 37 * i / n) * 0.5);
+  let peak = 0; let where = 0;
+  Dsp.forwardPair(n, (i) => wave[i], () => 0, (k, re, im) => { const size = Math.hypot(re, im); if (size > peak) { peak = size; where = k; } });
+  assert.equal(where, 37);
+  assert.ok(Math.abs(peak - n * 0.5 / 4) < 1e-6 * n, String(peak));
+});
+
+test('KARA 2 plumbing: what the network answers comes back as sound, without the top bins', async () => {
+  for (const length of [60000, 700000]) {
+    const tone = (hz) => Float32Array.from({ length }, (_, i) => 0.4 * Math.sin(2 * Math.PI * hz * i / 44100));
+    const input = { left: tone(440), right: tone(3000) };
+    const { backing } = await Dsp.roformer(input, async (spec) => [spec.map((x) => x * 0.5)], () => {}, Dsp.KARAOKE, ['backing']);
+    // A tone that stops at once has a click above the bins this network knows.
+    const inner = (packed, wave, gain, label) => near(packed.subarray(5120, length - 5120), wave.subarray(5120, length - 5120), gain, `${label} ${length}`);
+    inner(backing[0], input.left, 0.5, 'left');
+    inner(backing[1], input.right, 0.5, 'right');
+    inner(Dsp.voices([input.left, input.right], backing, 16384).lead[0], input.left, 0.5, 'the lead is the rest');
+  }
+});
+
+test('the voice masks: vocals of the song, then the backing of those vocals', async () => {
+  const { bins, frames } = Dsp.VOICES; const input = song(600000); const total = bins * frames * 4;
+  const answer = await Dsp.roformer(input, async (spec) => {
+    const seen = Dsp.voicesInput(spec);
+    // bin 3, right channel, frame 7: where the network looks for it
+    assert.equal(seen[(3 * 2 + 1) * frames * 2 + 7 * 2 + 1], spec[bins * frames * 3 + 3 * frames + 7]);
+    const masks = new Float32Array(total * 2);
+    for (let i = 0; i < total; i += 2) { masks[i] = 0.5; masks[total + i] = 0.5; }
+    return Dsp.voicesOutput(spec, masks);
+  }, () => {}, Dsp.VOICES, ['vocals', 'backing']);
+  near(answer.vocals[0], input.left, 0.5, 'vocals');
+  near(answer.backing[1], input.right, 0.25, 'backing');
+  near(Dsp.voices(answer.vocals, answer.backing, 1).lead[0], input.left, 0.25, 'lead');
+});

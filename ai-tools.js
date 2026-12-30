@@ -8,19 +8,22 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.AudioEditorAI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Models) {
-  const PARTS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
-  const LABELS = { vocals: 'Vocals', drums: 'Drums', bass: 'Bass', guitar: 'Guitar', piano: 'Piano', other: 'Everything else' };
+  const PARTS = ['vocals', 'lead', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'];
+  const SUNG = ['vocals', 'lead', 'backing'];
+  const LABELS = { vocals: 'Vocals', lead: 'Lead vocals', backing: 'Backing vocals', drums: 'Drums', bass: 'Bass', guitar: 'Guitar', piano: 'Piano', other: 'Everything else' };
   const MIXES = {
     all: () => 1,
-    karaoke: (name) => (name === 'vocals' ? 0 : 1),
-    acapella: (name) => (name === 'vocals' ? 1 : 0),
+    karaoke: (name) => (SUNG.includes(name) ? 0 : 1),
+    acapella: (name) => (SUNG.includes(name) ? 1 : 0),
     drumless: (name) => (name === 'drums' ? 0 : 1),
+    leadonly: (name) => (name === 'backing' ? 0 : 1),
+    backed: (name) => (name === 'lead' ? 0 : 1),
   };
   const CHOICE_KEY = 'audio-editor-ai-choice';
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
   const RESAMPLE_URL = typeof document !== 'undefined' && document.currentScript ? new URL('resample-worker.js?v=1', document.currentScript.src).href : 'resample-worker.js';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=14', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=15', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -37,9 +40,10 @@
   }
 
   // 'other' is not stored. It is the song minus the other parts, so with every
-  // part at 100% the mix is the original, sample for sample.
+  // part at 100% the mix is the original, sample for sample. A recording that is
+  // only vocals has no 'other': there, the first part is what the rest leaves.
   function mixStems(source, stems, gains) {
-    const rest = gains.other;
+    const rest = 'other' in gains ? gains.other : gains[Object.keys(stems)[0]];
     const parts = Object.keys(stems).map((name) => ({ channels: stems[name], gain: (gains[name] - rest) / 16384 })).filter((part) => part.gain !== 0);
     return {
       sampleRate: source.sampleRate,
@@ -143,7 +147,7 @@
     }
 
     function describeLines() {
-      [['split', 'splitModel'], ['denoise', 'denoiseModel']].forEach(([task, prefix]) => {
+      [['split', 'splitModel'], ['voices', 'voicesModel'], ['denoise', 'denoiseModel']].forEach(([task, prefix]) => {
         const model = chosen(task);
         $(`${prefix}Name`).textContent = model.name;
         $(`${prefix}Level`).textContent = model.level;
@@ -173,7 +177,7 @@
       $('modelDevice').replaceChildren(...facts.map((fact) => { const item = document.createElement('li'); item.textContent = fact; return item; }));
       const card = Device.graphics();
       $('modelGpu').textContent = gpu ? 'The AI can use the graphics card.' : Device.softwareGraphics ? 'Graphics acceleration is off in this browser. Turn it on in the browser settings to make the AI faster.' : card ? 'This browser does not let the AI use the graphics card. A recent Chrome or Edge does.' : 'The AI will use the processor: this browser offers no graphics card.';
-      $('modelDialogTitle').textContent = { split: 'AI model for splitting songs', denoise: 'AI model for removing noise', transcribe: 'AI model for transcribing', notes: 'AI model for finding notes', speak: 'AI model for reading text aloud', room: 'AI model for removing echo', highs: 'AI model for rebuilding highs' }[task];
+      $('modelDialogTitle').textContent = { split: 'AI model for splitting songs', voices: 'AI model for separating voices', denoise: 'AI model for removing noise', transcribe: 'AI model for transcribing', notes: 'AI model for finding notes', speak: 'AI model for reading text aloud', room: 'AI model for removing echo', highs: 'AI model for rebuilding highs' }[task];
       const missing = Models.LEVELS.filter((level) => !Models.forTask(task).some((model) => model.level === level));
       $('modelMissing').hidden = task !== 'denoise' || !missing.length;
       $('modelList').replaceChildren(...Models.forTask(task).map((model) => {
@@ -276,19 +280,29 @@
       write(MEASURED_KEY, { ...read(MEASURED_KEY), [model.id]: { ratio: result.seconds / seconds, peak: result.peak, backend: result.backend } });
     }
 
-    async function withModel(task, job) {
+    // The models a job runs. Some that separate voices need the vocals first, so
+    // the splitting model goes before them.
+    const team = (task, ready) => { const model = chosen(task); return model.from === 'vocals' && !ready ? [chosen('split'), model] : [model]; };
+    function limitOf(model) {
+      const { aiSeconds } = Device.budgets;
+      if (model.task === 'split') return aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1);
+      return aiSeconds * (model.task === 'voices' || model.heavy >= 2 ? 1 : 6);
+    }
+
+    async function withModel(task, job, ready) {
       if (host.busy() || !host.data()) { host.begin(); return; } // says what is missing
       await checkGpu();
-      const model = chosen(task);
-      if (Models.fit(model, device()) === 'blocked') return host.message('This AI model needs a graphics card that the browser can use (WebGPU).', 'error', 0);
+      const models = team(task, ready);
+      const model = models[models.length - 1];
+      if (models.some((one) => Models.fit(one, device()) === 'blocked')) return host.message('This AI model needs a graphics card that the browser can use (WebGPU).', 'error', 0);
       const data = host.data();
       const seconds = data.channels[0].length / data.sampleRate;
-      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1) : Device.budgets.aiSeconds * 6;
+      const limit = Math.min(...models.map(limitOf));
       if (seconds > limit) return host.message(`On this device this AI model works with up to ${Math.floor(limit / 60)} minutes. Trim the track first.`, 'error', 0);
-      if (!(await warn(model))) return;
+      for (const one of models) if (!(await warn(one))) return;
       await host.save(); // if the page dies, the project is already safe
       if (!host.begin()) return;
-      $('splitBtn').disabled = $('denoiseBtn').disabled = true;
+      $('splitBtn').disabled = $('voicesBtn').disabled = $('denoiseBtn').disabled = true;
       let done = '';
       try { done = await job(model, seconds); } catch (error) {
         host.end();
@@ -300,7 +314,7 @@
       } finally {
         host.end();
         setProgress('');
-        $('splitBtn').disabled = $('denoiseBtn').disabled = false;
+        $('splitBtn').disabled = $('voicesBtn').disabled = $('denoiseBtn').disabled = false;
         refresh();
         checkSaved();
       }
@@ -310,6 +324,7 @@
     // Runs a splitting model over some audio. Resolves to 16-bit parts at the
     // rate and with the channels of the source.
     async function splitAudio(source, model, show) {
+      const voices = model.task === 'voices';
       const write = show || setProgress;
       const length = source.channels[0].length;
       write('Getting the song ready...');
@@ -317,11 +332,11 @@
       const left = at44[0].slice();
       const right = (at44[1] || at44[0]).slice();
       at44 = null;
-      const result = await run({ type: 'split', modelId: model.id, left, right }, [left.buffer, right.buffer], (progress) => {
+      const result = await run({ type: model.task, modelId: model.id, left, right }, [left.buffer, right.buffer], (progress) => {
         const slow = progress.backend === 'wasm' && model.gpu !== 'unused' ? ' No graphics acceleration here, so this is slow.' : '';
         const remaining = progress.count - progress.done;
-        if (!progress.done) write(`Listening to the song.${slow}`, 0, resources(progress));
-        else if (remaining) write(`Splitting the song, ${formatWait(remaining * progress.seconds)}.${slow}`, progress.done / progress.count * 100, resources(progress));
+        if (!progress.done) write(`${voices ? 'Listening to the voices' : 'Listening to the song'}.${slow}`, 0, resources(progress));
+        else if (remaining) write(`${voices ? 'Separating the voices' : 'Splitting the song'}, ${formatWait(remaining * progress.seconds)}.${slow}`, progress.done / progress.count * 100, resources(progress));
         else write('Finishing...', 100, resources(progress));
       }, show);
       remember(model, result, length / source.sampleRate);
@@ -344,6 +359,35 @@
       source.stemMix = { id: split.id, rows: copyRows(rows), touched: false };
       return 'Song split. Mute, solo or change each part.';
     });
+
+    // Lead and backing vocals. `base` is a split that already has the vocals;
+    // `only` says that there is nothing but vocals in the source.
+    async function voiceParts(source, model, { base, only }, show) {
+      if (only || !model.from) {
+        const stems = await splitAudio(source, model, show);
+        return { stems, parts: only ? ['lead', 'backing'] : ['lead', 'backing', 'other'] };
+      }
+      const first = chosen('split');
+      const { vocals, ...rest } = base ? base.stems : await splitAudio(source, first, show);
+      const stems = { ...await splitAudio({ sampleRate: source.sampleRate, channels: vocals.map(unpack) }, model, show), ...rest };
+      const had = base ? base.parts : first.parts;
+      return { stems, parts: PARTS.filter((name) => name in stems || (name === 'other' && had.includes(name))) };
+    }
+
+    function separateVoices() {
+      const base = live() ? split : null; const only = !base && $('voicesOnly').checked;
+      return withModel('voices', async (model) => {
+        const source = base ? base.source : host.data();
+        const { stems, parts } = await voiceParts(source, model, { base, only });
+        // Going on from a split keeps its mix, and its place in the undo history.
+        const was = base ? copyRows(host.data().stemMix.rows) : null;
+        split = { id: base ? base.id : nextId++, source, stems, parts };
+        rows = was ? inherit(was) : freshRows();
+        const { touched } = base ? host.data().stemMix : { touched: false };
+        host.data().stemMix = { id: split.id, rows: copyRows(rows), voices: true, touched };
+        return 'Voices separated. Mute the backing vocals, or change each voice.';
+      }, base || only);
+    }
 
     async function cleanAudio(source, model, amount, show) {
       const write = show || setProgress;
@@ -369,12 +413,13 @@
     const studioJob = (task, source, ui, work) => job(task, source.channels[0].length / source.sampleRate, ui, work);
     async function job(task, seconds, ui, work) {
       await checkGpu();
-      const model = chosen(task);
-      if (Models.fit(model, device()) === 'blocked') throw new Error('This AI model needs a graphics card that the browser can use (WebGPU).');
-      const limit = task === 'split' ? Device.budgets.aiSeconds * (model.parts.length > 4 && Device.profile.tier === 'low' ? 0.5 : 1) : Device.budgets.aiSeconds * (model.heavy >= 2 ? 1 : 6);
+      const models = team(task, ui.only);
+      const model = models[models.length - 1];
+      if (models.some((one) => Models.fit(one, device()) === 'blocked')) throw new Error('This AI model needs a graphics card that the browser can use (WebGPU).');
+      const limit = Math.min(...models.map(limitOf));
       if (seconds > limit) throw new Error(`On this device this AI model works with up to ${Math.floor(limit / 60)} minutes. Trim the track first.`);
       if (cancel) throw new Error('Wait for the AI to finish, or cancel it.');
-      if (!(await warn(model))) return null;
+      for (const one of models) if (!(await warn(one))) return null;
       const stop = () => { if (cancel) cancel(); };
       ui.signal.addEventListener('abort', stop);
       try { return await work(model); } catch (error) {
@@ -392,6 +437,16 @@
       const rest = Object.fromEntries(parts.map((name) => [name, 0]));
       PARTS.filter((name) => model.parts.includes(name)).forEach((name) => { stems[name] = name === 'other' ? mixStems(source, packed, { ...rest, other: 1 }).channels : packed[name].map(unpack); });
       return { stems, labels: { ...LABELS, other: model.parts.length === 2 ? 'Instrumental' : LABELS.other } };
+    })) || {};
+    // Lead, backing and everything else as one part, whatever model split the song.
+    const studioVoices = async (source, only, ui) => (await studioJob('voices', source, { ...ui, only }, async (model) => {
+      const { stems } = await voiceParts(source, model, { only }, ui.report);
+      const packed = { lead: stems.lead, backing: stems.backing };
+      const made = {};
+      if (!only) made.other = mixStems(source, packed, { lead: 0, backing: 0, other: 1 }).channels;
+      made.lead = only ? mixStems(source, packed, { lead: 1, backing: 0 }).channels : packed.lead.map(unpack);
+      made.backing = packed.backing.map(unpack);
+      return { stems: Object.fromEntries(PARTS.filter((name) => made[name]).map((name) => [name, made[name]])), labels: { ...LABELS, other: 'Instrumental' } };
     })) || {};
     const studioClean = (source, amount, ui) => studioJob('denoise', source, ui, (model) => cleanAudio(source, model, amount, ui.report));
 
@@ -470,11 +525,14 @@
     // ---------------- Part mixer ----------------
     const live = () => { const data = host.data(); return Boolean(split && data && data.stemMix && data.stemMix.id === split.id); };
 
+    // After the vocals become two voices, both start where the vocals were.
+    const inherit = (from) => ({ ...from, lead: { ...from.vocals }, backing: { ...from.vocals } });
+
     function applyMix() {
       clearTimeout(mixTimer);
       if (!live()) return;
       if (host.busy()) { mixTimer = setTimeout(applyMix, 300); return; }
-      host.replace(mixStems(split.source, split.stems, effectiveGains(rows, split.parts)), !host.data().stemMix.touched, { id: split.id, rows: copyRows(rows), touched: true });
+      host.replace(mixStems(split.source, split.stems, effectiveGains(rows, split.parts)), !host.data().stemMix.touched, { id: split.id, rows: copyRows(rows), voices: split.parts.includes('lead'), touched: true });
     }
 
     function change(delay) {
@@ -484,7 +542,7 @@
     }
 
     const rowOf = (name) => document.querySelector(`.stem-row[data-stem="${name}"]`);
-    const partLabel = (name) => (name === 'other' && split && split.parts.length === 2 ? 'Instrumental' : LABELS[name]);
+    const partLabel = (name) => (name === 'other' && split && !split.parts.includes('drums') ? 'Instrumental' : LABELS[name]);
 
     // Shows the parts this split has. With two parts, the rest is the backing track.
     function layoutRows() {
@@ -498,7 +556,9 @@
         element.querySelector('.stem-solo').setAttribute('aria-label', `Solo ${label.toLowerCase()}`);
         element.querySelector('.stem-save').setAttribute('aria-label', `Save ${label.toLowerCase()} as WAV`);
       });
-      document.querySelector('[data-stem-mix="drumless"]').hidden = !split.parts.includes('drums');
+      const has = (name) => split.parts.includes(name);
+      const show = { drumless: has('drums'), karaoke: has('other'), acapella: has('other'), leadonly: has('backing'), backed: has('backing') };
+      Object.entries(show).forEach(([mix, on]) => { document.querySelector(`[data-stem-mix="${mix}"]`).hidden = !on; });
     }
 
     function renderRows() {
@@ -520,7 +580,10 @@
     function refresh() {
       const data = host.data();
       const active = live();
-      if (active) rows = copyRows(data.stemMix.rows);
+      const voices = active && split.parts.includes('lead');
+      if (active) { rows = copyRows(data.stemMix.rows); if (voices && !data.stemMix.voices) rows = inherit(rows); }
+      $('voicesIntro').hidden = voices;
+      $('voicesOnlyRow').hidden = active;
       $('stemMixer').hidden = !active;
       $('splitIntro').hidden = active;
       $('splitStale').hidden = active || !split;
@@ -546,6 +609,8 @@
     }
 
     $('splitBtn').addEventListener('click', splitSong);
+    $('voicesBtn').addEventListener('click', separateVoices);
+    $('voicesModelBtn').addEventListener('click', () => chooseModel('voices'));
     $('splitAgainBtn').addEventListener('click', splitAgain);
     $('denoiseBtn').addEventListener('click', cleanVoice);
     $('splitModelBtn').addEventListener('click', () => chooseModel('split'));
@@ -575,7 +640,7 @@
       refresh,
       load,
       lab,
-      studio: { split: studioSplit, clean: studioClean, choose: chooseModel, manage, chosen, lab },
+      studio: { split: studioSplit, voices: studioVoices, clean: studioClean, choose: chooseModel, manage, chosen, lab },
       report: () => Object.values(MODELS).map((model) => ({ name: model.name, saved: isSaved(model), bytes: model.bytes })),
       // After a crash during AI work the next try starts from the recommended model.
       backToRecommended() { try { localStorage.removeItem(CHOICE_KEY); } catch (error) {} describeLines(); },

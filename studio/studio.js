@@ -21,6 +21,7 @@
   const LATENCY_KEY = 'audio-editor-record-latency';
   const SLIVER = RATE * 0.03; // silence this close to the edge of a clip reaches it
   const LAST_KEY = 'audio-editor-studio-last';
+  const worth = (item) => Boolean(item.clips || (item.assets || []).length); // a saved project with something in it
   const mac = /Mac|iPhone|iPad/.test(root.navigator.platform || '');
   const CTRL = mac ? '\u2318' : 'Ctrl ';
   const read = (key, fallback) => { try { const value = JSON.parse(root.localStorage.getItem(key)); return value === null || value === undefined ? fallback : value; } catch (error) { return fallback; } };
@@ -40,17 +41,20 @@
       this.history = new M.History(Device.profile.mobile ? 4e6 : 24e6);
       this.selection = new Set(); this.selectedTrack = 'master'; this.range = null; this.clipboard = null; this.dragged = null; this.recording = null;
       this.levels = new Map(); this.frames = []; this.recent = []; this.queue = Promise.resolve(); this.jobs = []; this.ai = { version: 0, running: null }; this.saved = new Set(); this.active = false;
-      this.bank = new AssetBank({ context: () => this.engine.ctx || this.decoder(), load: (id) => Store.loadAsset(id), decode: (file) => this.decode(file), limit: () => Device.budgets.history, onChange: () => { this.timeline.redraw(); this.refreshPanel(); } });
+      this.bank = new AssetBank({ context: () => this.engine.ctx || this.decoder(), load: (id) => (this.files && this.files.get(id)) || Store.loadAsset(id), decode: (file) => this.decode(file), limit: () => Device.budgets.history, onChange: () => { this.timeline.redraw(); this.refreshPanel(); } });
       this.engine = new Engine({ assets: this.bank, lite: () => Device.lite, onMeter: (id, data) => this.meter(id, data), onProblem: (error) => this.fail(error), onState: () => { this.showPlaying(); if (this.wake) this.wake(); }, onEnd: () => { this.engine.stop(0); this.engine.start = this.startedAt || 0; this.timeline.moveHead(true); } });
       this.touchedAt = 0; ['pointerdown', 'pointermove', 'keydown', 'wheel', 'input'].forEach((name) => root.addEventListener(name, () => { this.touchedAt = root.performance.now(); if (this.wake) this.wake(); }, { passive: true, capture: true }));
       this.build(); this.bindKeys(); this.commands();
       Device.onChange(() => { this.timeline.redraw(); });
-      root.addEventListener('beforeunload', (event) => { if (this.dirty && this.active && this.hasContent) { this.saveNow(); event.preventDefault(); } });
+      root.addEventListener('beforeunload', (event) => { if (this.dirty && this.active && this.hasWork) { this.saveNow(); event.preventDefault(); } });
       document.addEventListener('visibilitychange', () => { if (document.hidden && this.dirty) this.saveNow(); });
     }
 
     get lite() { return Device.lite; }
     get playing() { return this.engine.playing; }
+    // Something to hear, and something to keep: files stay in the project when
+    // their clips leave the timeline.
+    get hasWork() { return this.hasContent || Object.values(this.project.assets).some((asset) => asset.kind !== 'freeze'); }
     get hasContent() { return this.project.tracks.some((track) => track.clips.length || track.frozen); }
     position() { return this.engine.position(); }
     formatDb(value) { return Panels.db(value); }
@@ -119,7 +123,7 @@
       const song = this.host.simpleSong(); const { empty } = this.timeline;
       empty.replaceChildren(icon('audio-waveform'), el('h2', { text: 'Drop your audio here' }), el('p', { text: 'Several files at once, on as many tracks as you need. Free, open source and 100% local, AI included.' }),
         el('div.st-row', {}, el('button.st-primary', { text: 'Choose audio', onclick: () => this.run('import') }), song ? Ui.button(`Bring ${song.name} from Simple Mode`, () => this.bringSong()) : null, Ui.button('Try it with a demo', () => this.demo()), Ui.button('Record', () => this.run('record'), { icon: 'mic' })),
-        !this.project.tracks.length && !Object.keys(this.project.assets).length && this.recent.filter((item) => item.id !== this.project.id && item.clips).length ? el('div.st-recent', {}, el('h3', { text: 'Continue a project' }), this.recent.filter((item) => item.id !== this.project.id && item.clips).slice(0, 4).map((item) => el('button', { onclick: () => this.openProject(item.id) }, el('strong', { text: item.name, translate: 'no' }), el('small', { text: `${new Date(item.savedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, translate: 'no' })))) : '');
+        !this.project.tracks.length && !Object.keys(this.project.assets).length && this.recent.filter((item) => item.id !== this.project.id && worth(item)).length ? el('div.st-recent', {}, el('h3', { text: 'Continue a project' }), this.recent.filter((item) => item.id !== this.project.id && worth(item)).slice(0, 4).map((item) => el('button', { onclick: () => this.openProject(item.id) }, el('strong', { text: item.name, translate: 'no' }), el('small', { text: `${new Date(item.savedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, translate: 'no' })))) : '');
     }
 
     // ------------------------------------------------------------------
@@ -131,7 +135,7 @@
       await this.loadRecent();
       // Reloading the page goes on where it stopped, unless heavy work is what
       // closed it: then the project waits in the list.
-      if (!this.entered) { this.entered = true; const last = read(LAST_KEY); if (last && !this.hasContent && !root.AudioEditorDevice.crashed && this.recent.some((item) => item.id === last && item.clips)) await this.openProject(last); }
+      if (!this.entered) { this.entered = true; const last = read(LAST_KEY); if (last && !this.hasWork && !root.AudioEditorDevice.crashed && this.recent.some((item) => item.id === last && worth(item))) await this.openProject(last); }
     }
     exit() { this.engine.stop(); this.engine.rest(); this.active = false; root.cancelAnimationFrame(this.loopFrame); root.clearTimeout(this.resting); this.resting = 0; this.node.hidden = true; document.body.classList.remove('studio-mode'); if (this.dirty) this.saveNow(); }
 
@@ -387,14 +391,19 @@
       return this.host.confirm({ title: 'This is a lot of audio for this device', text: `These files need about ${Math.round(bytes / 1e6)} MB of memory once open, on top of the ${Math.round(now / 1e6)} MB in use. The page may become slow or close.`, confirm: 'Import anyway' });
     }
 
+    // A file without clips is only read when someone asks for it.
+    async fetchAudio(id) {
+      const failed = await this.bank.ensure([id]); this.refresh(); if (failed.length) this.message('This audio file is missing. Its clips stay silent.', 'error', 0); return !failed.length;
+    }
+
     placeAsset(id, at, trackId) {
       const asset = this.project.assets[id]; if (!asset) return; const start = at === undefined ? Math.round(this.position()) : at;
       const made = this.edit('Add to the timeline', (project) => { let track = trackId && M.trackOf(project, trackId); if (!track || track.type === 'bus' || track.locked || track.frozen) track = this.freeTrack(project, asset.name, start, asset.frames, Boolean(trackId === '')); const clip = M.createClip(asset, start); track.clips.push(clip); M.sortClips(track); return { clip: clip.id, track: track.id }; });
-      if (made) { this.selectClips([made.clip]); this.selectTrack(made.track, true); }
+      if (made) { this.selectClips([made.clip]); this.selectTrack(made.track, true); this.fetchAudio(id); }
     }
     async renameAsset(id) { const name = await Ui.ask('Rename file', this.project.assets[id].name); if (name) this.edit('Rename file', (project) => { project.assets[id].name = name; }); }
     selectAssetClips(id) { const ids = []; M.eachClip(this.project, (clip) => { if (clip.assetId === id) ids.push(clip.id); }); this.selectClips(ids); if (ids.length) this.timeline.reveal(M.find(this.project, ids[0]).clip.start); }
-    saveAsset(id) { const buffer = this.bank.buffer(id); if (buffer) this.host.download(this.host.exporter.encodeWav(buffer, 24, null), `${this.project.assets[id].name}.wav`); }
+    async saveAsset(id) { if (!(await this.fetchAudio(id))) return; const buffer = this.bank.buffer(id); if (buffer) this.host.download(this.host.exporter.encodeWav(buffer, 24, null), `${this.project.assets[id].name}.wav`); }
     async removeAsset(id) {
       const used = M.usedAssets(this.project).has(id); if (used && !(await this.host.confirm({ title: 'Remove this file?', text: 'Its clips leave the timeline too. You can undo this.', confirm: 'Remove' }))) return;
       this.edit('Remove file', (project) => { project.tracks.forEach((track) => { track.clips = track.clips.filter((clip) => clip.assetId !== id); if (track.frozen && track.frozen.assetId === id) track.frozen = null; }); delete project.assets[id]; });
@@ -503,12 +512,15 @@
       await this.saveNow(); this.ai.running = label;
       try { await this.task(label, async (report, signal) => work(audio, { report: (text, percent) => report(Number.isFinite(percent) ? percent / 100 : null, text), signal })); } catch (error) { this.fail(error); } finally { this.ai.running = null; this.ai.version += 1; this.refreshPanel(); }
     }
-    aiSplit() {
+    aiSplit() { this.toTracks('Splitting into parts', 'Split into parts', 'Song split. Each part is on its own track.', (audio, ui) => this.host.ai.split(audio, ui)); }
+    aiVoices() { const only = this.panels.ai.only; this.toTracks('Separating the voices', 'Separate voices', 'Voices separated. Each one is on its own track.', (audio, ui) => this.host.ai.voices(audio, only, ui)); }
+    // Puts what a model separated on tracks of their own, under the original.
+    toTracks(doing, name, done, separate) {
       const { item: clip, kind } = this.owner(); if (kind !== 'clip') { this.message('Select a clip first.', 'info'); return; }
-      this.withAi('Splitting into parts', clip, async (audio, ui) => {
-        const { stems, labels } = await this.host.ai.split(audio, ui); if (!stems) return; const context = this.engine.ctx || this.decoder(); const names = Object.keys(stems);
+      this.withAi(doing, clip, async (audio, ui) => {
+        const { stems, labels } = await separate(audio, ui); if (!stems) return; const context = this.engine.ctx || this.decoder(); const names = Object.keys(stems);
         const buffers = names.map((name) => { const buffer = context.createBuffer(stems[name].length, stems[name][0].length, audio.sampleRate); stems[name].forEach((channel, c) => buffer.copyToChannel(channel, c)); stems[name] = null; return buffer; }); const start = audio.from / audio.sampleRate * RATE;
-        const ids = this.edit('Split into parts', (project) => { const found = M.find(project, clip.id); if (!found) return []; const at = project.tracks.indexOf(found.track); const made = names.map((name, index) => { const label = root.AudioEditorI18n.t(labels[name]); const asset = this.addAsset(buffers[index], { name: `${clip.name} - ${label}`, kind: 'stem' }); const track = M.createTrack(project, 'audio', label); const next = M.cloneClip(found.clip); next.assetId = asset.id; next.name = label; next.color = ''; next.offset = Math.max(0, found.clip.offset - start); next.muted = false; track.clips.push(next); track.volume = found.track.volume; track.pan = found.track.pan; track.output = found.track.output; project.tracks.splice(at + 1 + index, 0, track); return next.id; }); found.clip.muted = true; return made; }); this.selectClips(ids || []); this.message('Song split. Each part is on its own track.', 'success', 5000);
+        const ids = this.edit(name, (project) => { const found = M.find(project, clip.id); if (!found) return []; const at = project.tracks.indexOf(found.track); const made = names.map((name, index) => { const label = root.AudioEditorI18n.t(labels[name]); const asset = this.addAsset(buffers[index], { name: `${clip.name} - ${label}`, kind: 'stem' }); const track = M.createTrack(project, 'audio', label); const next = M.cloneClip(found.clip); next.assetId = asset.id; next.name = label; next.color = ''; next.offset = Math.max(0, found.clip.offset - start); next.muted = false; track.clips.push(next); track.volume = found.track.volume; track.pan = found.track.pan; track.output = found.track.output; project.tracks.splice(at + 1 + index, 0, track); return next.id; }); found.clip.muted = true; return made; }); this.selectClips(ids || []); this.message(done, 'success', 5000);
       });
     }
     aiClean() {
@@ -525,7 +537,7 @@
     // ------------------------------------------------------------------
     // Projects
     // ------------------------------------------------------------------
-    queueSave() { if (!this.hasContent && !this.saved.size) return; this.saveState.textContent = 'Saving...'; root.clearTimeout(this.saveTimer); this.saveTimer = root.setTimeout(() => this.saveNow(), 1500); }
+    queueSave() { if (!this.hasWork && !this.saved.size) return; this.saveState.textContent = 'Saving...'; root.clearTimeout(this.saveTimer); this.saveTimer = root.setTimeout(() => this.saveNow(), 1500); }
     // Audio first, then the project that points to it, so a crash in between
     // never leaves a project without its files.
     saveNow() {
@@ -550,7 +562,7 @@
       this.engine.close(); this.levels.clear(); this.bank.clear(); this.history.clear(); this.selection.clear(); this.range = null; this.project = project; this.files = new Map(); this.saved = new Set(); this.dirty = false; this.saveWarned = false; this.engine.start = 0; this.engine.project = project;
       this.selectedTrack = project.tracks.length ? project.tracks[0].id : 'master'; this.saveState.textContent = ''; this.fillEmpty(); this.refresh(); this.timeline.fit();
     }
-    async closeCurrent() { if (this.engine.recording) await this.stopRecording(); if (this.jobs.length) { this.message('Wait for the current task to finish, or cancel it.', 'error'); return false; } if (this.dirty && this.hasContent && !(await this.saveNow())) return this.host.confirm({ title: 'This project is not saved', text: 'If you go on, its changes are lost.', confirm: 'Go on without saving' }); return true; }
+    async closeCurrent() { if (this.engine.recording) await this.stopRecording(); if (this.jobs.length) { this.message('Wait for the current task to finish, or cancel it.', 'error'); return false; } if (this.dirty && this.hasWork && !(await this.saveNow())) return this.host.confirm({ title: 'This project is not saved', text: 'If you go on, its changes are lost.', confirm: 'Go on without saving' }); return true; }
     async newProject() { if (!(await this.closeCurrent())) return; write(LAST_KEY, ''); this.show(M.createProject(root.AudioEditorI18n.t('Untitled project'))); this.loadRecent(); }
     async openProject(id) {
       if (!(await this.closeCurrent())) return;
@@ -593,7 +605,7 @@
     fileMenu() { return this.items('new', 'open', 'openFile', '-', 'save', 'saveAs', 'saveFile', ...(this.host.hasDrive ? ['drive'] : []), 'rename', '-', 'import', ...(this.host.hasDrive ? ['driveImport'] : []), 'metadata', 'export'); }
     editMenu() { return [{ ...this.item('undo'), label: this.history.past.length ? `Undo: ${this.history.past[this.history.past.length - 1].label}` : 'Undo' }, { ...this.item('redo'), label: this.history.future.length ? `Redo: ${this.history.future[this.history.future.length - 1].label}` : 'Redo' }, '-', ...this.items('cut', 'copy', 'paste', 'pasteInsert', 'duplicate', 'delete', 'rippleDelete', '-', 'selectAll', 'split', 'keepRange', 'crossfade', 'normalize', 'reverse', 'consolidate', '-', 'addTrack', 'addBus', 'duplicateTrack', 'deleteTrack')]; }
     viewMenu() { return [...this.items('browser', 'inspector', 'bottom', 'maximize', '-', 'zoomIn', 'zoomOut', 'fit', 'fitSelection', 'taller', 'shorter', '-', 'ruler', 'follow', 'snap', 'ripple', '-', 'tutorials', 'shortcuts')]; }
-    clipMenu(at) { Ui.menu([...this.items('cut', 'copy', 'duplicate', 'delete', 'rippleDelete', '-', 'split', 'crossfade', 'normalize', 'reverse', 'muteClips', 'lockClips', 'consolidate', '-', 'aiSplit', 'aiClean', 'aiTranscript', 'aiNotes', 'aiRoom', 'aiHighs', 'detect', '-', 'clipToSimple'), { label: 'Open in the Clip Editor', run: () => this.showPanel('clip') }], at); }
+    clipMenu(at) { Ui.menu([...this.items('cut', 'copy', 'duplicate', 'delete', 'rippleDelete', '-', 'split', 'crossfade', 'normalize', 'reverse', 'muteClips', 'lockClips', 'consolidate', '-', 'aiSplit', 'aiVoices', 'aiClean', 'aiTranscript', 'aiNotes', 'aiRoom', 'aiHighs', 'detect', '-', 'clipToSimple'), { label: 'Open in the Clip Editor', run: () => this.showPanel('clip') }], at); }
     laneMenu(track, t, at) { Ui.menu([{ label: 'Paste here', enabled: Boolean(this.clipboard), run: () => this.paste(t) }, { label: 'Import audio here', run: () => { this.engine.seek(t); this.run('import'); } }, ...(this.range ? ['-', ...this.items('cut', 'copy', 'delete', 'rippleDelete', 'keepRange', 'loopSelection')] : []), '-', ...this.items('addTrack', 'addBus')], at); }
     trackMenu(id, at) { this.selectTrack(id); const track = M.trackOf(this.project, id); const bus = track.type === 'bus'; Ui.menu([{ label: 'Rename', run: () => this.renameTrack(id) }, this.item('duplicateTrack'), { label: 'Track effects', run: () => this.showPanel('effects') }, { label: 'Automation', run: () => this.showPanel('automation') }, '-', ...(bus ? [] : [{ label: track.frozen ? 'Unfreeze' : 'Freeze', run: () => this.run('freeze') }, this.item('bounce'), { label: 'Select all its clips', run: () => { this.selectClips(track.clips.map((clip) => clip.id)); } }, '-']), { label: track.locked ? 'Unlock track' : 'Lock track', run: () => this.edit('Lock track', (project) => { const own = M.trackOf(project, id); own.locked = !own.locked; }) }, this.item('deleteTrack')], at); }
 
@@ -618,7 +630,7 @@
         normalize: { label: 'Normalize', enabled: some, run: () => this.normalize() }, reverse: { label: 'Reverse', enabled: some, run: () => each('Reverse', (clip) => { clip.reverse = !clip.reverse; }) }, muteClips: { label: 'Mute or unmute clips', key: 'Shift M', enabled: some, run: () => { const on = [...this.selection].some((id) => !M.find(this.project, id).clip.muted); each('Mute clips', (clip) => { clip.muted = on; }); } }, lockClips: { label: 'Lock or unlock clips', enabled: some, run: () => { const on = [...this.selection].some((id) => !M.find(this.project, id).clip.locked); each('Lock clips', (clip) => { clip.locked = on; }); } },
         consolidate: { label: 'Make one clip', enabled: some, run: () => this.consolidate() }, spreadEffects: { label: 'Copy effects to all', enabled: () => this.selection.size > 1, run: () => { const chain = this.owner().item.fx; each('Copy effects', (clip) => { clip.fx = chain.map((fx) => ({ ...FX.create(fx.type, M.copy(fx.params)), enabled: fx.enabled })); }); } }, detect: { label: 'Find tempo and key', enabled: some, run: () => this.detect() }, clipToSimple: { label: 'Edit in Simple Mode', enabled: () => this.selection.size === 1, run: () => this.clipToSimple() },
         addTrack: { label: 'Add track', key: `${CTRL}Shift T`, run: () => this.addTrack() }, addBus: { label: 'Add bus', run: () => this.addTrack('bus') }, duplicateTrack: { label: 'Duplicate track', enabled: track, run: () => { const made = this.edit('Duplicate track', (project) => M.duplicateTrack(project, this.selectedTrack)); if (made) this.selectTrack(made.id); } }, deleteTrack: { label: 'Delete track', danger: true, enabled: track, run: () => this.edit('Delete track', (project) => M.deleteTrack(project, this.selectedTrack)) },
-        freeze: { label: 'Freeze or unfreeze track', enabled: track, run: () => this.freeze() }, bounce: { label: 'Render to a new track', enabled: track, run: () => this.bounce() }, aiSplit: { label: 'Split into parts with AI', enabled: some, run: () => this.aiSplit() }, aiClean: { label: 'Remove noise with AI', enabled: some, run: () => this.aiClean() }, aiTranscript: { label: 'Edit by text', enabled: some, run: () => this.openLab('transcript') }, aiNotes: { label: 'Audio to MIDI', enabled: some, run: () => this.openLab('notes') }, aiSpeech: { label: 'Text to speech', run: () => this.openLab('speech') }, aiRoom: { label: 'Remove echo with AI', enabled: some, run: () => this.openLab('room') }, aiHighs: { label: 'Rebuild the highs with AI', enabled: some, run: () => this.openLab('highs') }, models: { label: 'Model manager', run: () => this.host.ai.manage().then(() => { this.ai.version += 1; this.refreshPanel(); }) },
+        freeze: { label: 'Freeze or unfreeze track', enabled: track, run: () => this.freeze() }, bounce: { label: 'Render to a new track', enabled: track, run: () => this.bounce() }, aiSplit: { label: 'Split into parts with AI', enabled: some, run: () => this.aiSplit() }, aiVoices: { label: 'Remove backing vocals with AI', enabled: some, run: () => this.aiVoices() }, aiClean: { label: 'Remove noise with AI', enabled: some, run: () => this.aiClean() }, aiTranscript: { label: 'Edit by text', enabled: some, run: () => this.openLab('transcript') }, aiNotes: { label: 'Audio to MIDI', enabled: some, run: () => this.openLab('notes') }, aiSpeech: { label: 'Text to speech', run: () => this.openLab('speech') }, aiRoom: { label: 'Remove echo with AI', enabled: some, run: () => this.openLab('room') }, aiHighs: { label: 'Rebuild the highs with AI', enabled: some, run: () => this.openLab('highs') }, models: { label: 'Model manager', run: () => this.host.ai.manage().then(() => { this.ai.version += 1; this.refreshPanel(); }) },
         play: { label: 'Play or pause', key: 'Space', run: () => this.play() }, stop: { label: 'Stop', run: () => { if (this.engine.recording) { this.stopRecording(); return; } const back = this.playing ? this.startedAt || 0 : 0; this.engine.stop(back); this.engine.start = back; this.timeline.moveHead(true); this.timeline.reveal(back); } }, record: { label: 'Record', key: 'Shift R', run: () => this.record() }, loop: { label: 'Loop', key: 'L', run: () => this.edit('Loop', (project) => { const { loop } = project; if (loop.end <= loop.start) { const box = this.span(); project.loop = { on: true, start: box.from, end: box.to }; } else loop.on = !loop.on; }) },
         loopSelection: { label: 'Loop the selection', enabled: part, run: () => { const box = this.span(); this.edit('Loop region', (project) => { project.loop = { on: true, start: box.from, end: box.to }; }); } }, start: { label: 'Go to the start', key: 'Home', run: () => { this.seek(0); this.timeline.scrollTo(0); } }, end: { label: 'Go to the end', key: 'End', run: () => { const end = M.projectEnd(this.project); this.seek(end); this.timeline.reveal(end); } }, metronome: { label: 'Metronome', key: 'K', run: () => { this.engine.metronome = !this.engine.metronome; press(this.clickButton, this.engine.metronome); } },
         goto: { label: 'Go to a time', key: 'G', run: async () => { const text = await Ui.ask('Go to a time', M.formatTime(this.position()), 'Go'); const t = text && M.parseTime(text); if (t !== null && t !== undefined && text) { this.seek(t); this.timeline.reveal(t); } else if (text) this.message('Write a time such as 1:23.5', 'error'); } }, addMarker: { label: 'Add marker', key: 'M', run: () => this.addMarker() },

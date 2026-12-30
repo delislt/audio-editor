@@ -2,7 +2,7 @@
 // only moves between the page and this worker. Model files are the one thing
 // that comes from the network, once: they are checked before use and cached.
 // Stopping the worker gives all of its memory back.
-importScripts('ai-models.js?v=7', 'ai-dsp.js?v=3');
+importScripts('ai-models.js?v=8', 'ai-dsp.js?v=4');
 
 const { MODELS } = self.AudioEditorModels;
 const Dsp = self.AudioEditorDsp;
@@ -113,14 +113,17 @@ async function startModel(model, optimize) {
   // The file is dropped as soon as the session has it.
   const open = async (provider) => {
     if (model.id === 'basicpitch') { const response = await fetch('vendor/basic-pitch-0.4.0/nmp.onnx?v=1'); if (!response.ok) throw new Error('The AI model could not be downloaded. Check your connection and try again.'); sessions.model = await ort.InferenceSession.create(new Uint8Array(await response.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: optimize || 'basic' }); return; }
-    let before = 0;
+    let before = 0; let weights = null;
     for (const file of model.files) {
+      // Some networks keep their weights in a file of their own.
+      if (file.goesWith) { weights = [{ path: file.as, data: await loadFile(file, before, model.bytes) }]; before += file.bytes; continue; }
       if (file.data) continue; // not a network: the task reads it itself
       const bytes = await loadFile(file, before, model.bytes);
       before += file.bytes;
       if (file.repair) self.AudioEditorHighs.floatConstants(bytes);
       post('progress', { stage: 'loading' });
-      sessions[file.name] = await ort.InferenceSession.create(bytes, { executionProviders: [provider], graphOptimizationLevel: optimize || 'basic', enableCpuMemArena: false });
+      sessions[file.name] = await ort.InferenceSession.create(bytes, { executionProviders: [provider], graphOptimizationLevel: optimize || 'basic', enableCpuMemArena: false, ...(weights ? { externalData: weights } : {}) });
+      weights = null;
     }
   };
   const isDownloadError = (error) => /download|damaged/.test(error.message);
@@ -192,6 +195,30 @@ async function split({ modelId, left, right }) {
       free(result);
       return copy;
     }, report);
+  } else if (modelId === 'kara2') {
+    // Hears only vocals. Its answer is everything but the lead voice.
+    const { bins, frames, level } = Dsp.KARAOKE; const size = bins * frames;
+    const { backing } = await Dsp.roformer({ left, right }, async (spectrum) => {
+      for (let c = 0; c < 4; c++) spectrum.fill(0, c * size, c * size + 3 * frames); // it was trained without the lowest bins
+      const result = await engine.run('model', [spectrum, [1, 4, bins, frames]]);
+      const { data } = result[engine.sessions.model.outputNames[0]];
+      if (data.length !== spectrum.length) throw new Error('The AI model gave an unexpected result.');
+      const copy = data.map((value) => value * level);
+      free(result);
+      return [copy];
+    }, report, Dsp.KARAOKE, ['backing']);
+    stems = Dsp.voices([left, right], backing, 16384);
+  } else if (modelId === 'duality') {
+    const { bins, frames } = Dsp.VOICES;
+    const { vocals, backing } = await Dsp.roformer({ left, right }, async (spectrum) => {
+      const result = await engine.run('model', [Dsp.voicesInput(spectrum), [1, bins * 2, frames, 2]]);
+      const { data } = result[engine.sessions.model.outputNames[0]];
+      if (data.length !== spectrum.length * 2) throw new Error('The AI model gave an unexpected result.');
+      const answer = Dsp.voicesOutput(spectrum, data);
+      free(result);
+      return answer;
+    }, report, Dsp.VOICES, ['vocals', 'backing']);
+    stems = Dsp.voices(vocals, backing, 1);
   } else {
     const { segment } = Dsp.DEMUCS;
     // The last part is whatever the others leave behind, so the parts always
@@ -399,7 +426,7 @@ async function rebuildHighs({ modelId, channels, edge }) {
   post('highs', { low, highs, edge: from, backend: engine.backend, seconds: (performance.now() - start) / 1000, peak: memoryInUse() }, [highs.buffer, ...low.map((channel) => channel.buffer)]);
 }
 
-const TASKS = { split, denoise, transcribe, notes: findNotes, speak, room: removeRoom, highs: rebuildHighs };
+const TASKS = { split, voices: split, denoise, transcribe, notes: findNotes, speak, room: removeRoom, highs: rebuildHighs };
 
 self.addEventListener('message', async (event) => {
   try {

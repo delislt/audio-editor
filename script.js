@@ -1482,7 +1482,7 @@
 
   function currentProject() {
     const app = studioApp();
-    if (app) return app.hasContent ? { key: `studio:${app.project.id}`, name: app.project.name, mode: 'studio', pack: (report) => app.pack(report) } : null;
+    if (app) return app.hasWork ? { key: `studio:${app.project.id}`, name: app.project.name, mode: 'studio', pack: (report) => app.pack(report) } : null;
     if (state.editorMode === 'studio' || !state.workingBuffer) return null;
     const edited = state.workingBuffer !== state.originalBuffer;
     return {

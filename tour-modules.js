@@ -88,6 +88,7 @@
     ] },
     { id: 'simple-ai', group: 'simple', mode: 'simple', song: true, title: 'AI tools', text: 'Split songs, clean voices, and more, all on your device.', steps: () => [
       { before: panel('aiPanel'), target: () => { const intro = document.getElementById('splitIntro'); return intro && !intro.hidden ? intro : document.getElementById('stemMixer'); }, title: 'Split a song', text: 'Take the vocals off for karaoke, or keep only them. The model runs on your device, without uploading the song.' },
+      inPanel('aiPanel', '#voicesIntro', 'Remove backing vocals', 'Separates the lead voice from the backing vocals. Use it for a clean lead, or for karaoke that keeps the choir.'),
       inPanel('aiPanel', '.ai-denoise', 'Remove noise', 'Cleans hiss, fans and street noise from voice recordings.'),
       inPanel('aiPanel', '#aiPanel [data-lab="transcript"]', 'Edit by text', 'Transcribes speech and lets you edit the audio by the words.'),
       inPanel('aiPanel', '#aiPanel [data-lab="notes"]', 'Audio to MIDI', 'Turns a melody into a .mid file for any music program.'),

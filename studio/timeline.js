@@ -122,7 +122,8 @@
         if (row.type !== type) { row.type = type; if (row.tag) row.tag.remove(); row.tag = type ? el('em', { text: type, translate: 'no' }) : null; if (row.tag) row.state.before(row.tag); }
       });
       this.headers.style.height = `${Math.max(this.total, 1)}px`;
-      const nothing = !project.tracks.some((track) => track.clips.length) && !app.recording;
+      // Only over an empty timeline: tracks without clips stay in view and in reach.
+      const nothing = !project.tracks.length && !app.recording;
       this.empty.hidden = !nothing; this.head.hidden = nothing;
       this.redraw();
     }

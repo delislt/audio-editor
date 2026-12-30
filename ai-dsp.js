@@ -10,7 +10,12 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const plans = new Map();
   function plan(n) {
-    if (!plans.has(n)) {
+    if (!plans.has(n) && n % 5 === 0) {
+      // Five transforms of a power of two, put together (see transformFive).
+      const hann = new Float64Array(n); const cos = new Float64Array(n); const sin = new Float64Array(n);
+      for (let i = 0; i < n; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); hann[i] = 0.5 - 0.5 * cos[i]; }
+      plans.set(n, { five: plan(n / 5), cos, sin, hann, re: new Float64Array(n), im: new Float64Array(n), re5: new Float64Array(n), im5: new Float64Array(n) });
+    } else if (!plans.has(n)) {
       const cos = new Float64Array(n / 2);
       const sin = new Float64Array(n / 2);
       for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
@@ -26,6 +31,7 @@
 
   // In place, on the plan's own buffers. `sign` is -1 forward, 1 backward.
   function transform(p, n, sign) {
+    if (p.five) { transformFive(p, n, sign); return; }
     const { cos, sin, order, re, im } = p;
     for (let i = 0; i < n; i++) { const j = order[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
     for (let size = 2; size <= n; size *= 2) {
@@ -43,6 +49,21 @@
           re[a] += tr; im[a] += ti;
         }
       }
+    }
+  }
+
+  // Sizes that are five times a power of two.
+  function transformFive(p, n, sign) {
+    const { five, cos, sin, re, im, re5, im5 } = p; const m = n / 5;
+    for (let part = 0; part < 5; part++) {
+      for (let i = 0; i < m; i++) { five.re[i] = re[i * 5 + part]; five.im[i] = im[i * 5 + part]; }
+      transform(five, m, sign);
+      re5.set(five.re.subarray(0, m), part * m); im5.set(five.im.subarray(0, m), part * m);
+    }
+    for (let k = 0; k < n; k++) {
+      const row = k % m; let sumRe = re5[row]; let sumIm = im5[row];
+      for (let part = 1; part < 5; part++) { const turn = (k * part) % n; const wr = cos[turn]; const wi = sign * sin[turn]; const a = re5[part * m + row]; const b = im5[part * m + row]; sumRe += a * wr - b * wi; sumIm += a * wi + b * wr; }
+      re[k] = sumRe; im[k] = sumIm;
     }
   }
 
@@ -255,6 +276,12 @@
   // at a time: its two halves of the spectrum are the left and the right one.
   const ROOM = { n: 2048, hop: 512, segment: 384000, frames: 751, bins: 1025 };
 
+  // Two more networks with the same kind of input. KARA 2 takes the lead voice out
+  // of what it hears; the highest bins are not its business, and it answers a
+  // little low. The RoFormer below answers with masks, for longer sections.
+  const KARAOKE = { n: 5120, hop: 1024, segment: 261120, frames: 256, bins: 2048, step: 195840, level: 1.065 };
+  const VOICES = { n: 2048, hop: 441, segment: 484659, frames: 1100, bins: 1025 };
+
   function roformerInput(left, right, spec, sizes) {
     const { n, hop, frames, bins } = sizes || ROFORMER;
     const size = bins * frames;
@@ -262,6 +289,7 @@
     for (let f = 0; f < frames; f++) {
       const at = f * hop - n / 2;
       forwardPair(n, (i) => left[reflect(at + i, length)], (i) => right[reflect(at + i, length)], (k, lr, li, rr, ri) => {
+        if (k >= bins) return;
         const o = k * frames + f;
         spec[o] = lr; spec[size + o] = li; spec[size * 2 + o] = rr; spec[size * 3 + o] = ri;
       });
@@ -273,22 +301,26 @@
     const size = bins * frames;
     left.fill(0); right.fill(0);
     for (let f = 0; f < frames; f++) {
-      backwardPair(n, (k, bin) => { const o = k * frames + f; bin[0] = spec[o]; bin[1] = spec[size + o]; bin[2] = spec[size * 2 + o]; bin[3] = spec[size * 3 + o]; }, left, right, f * hop - n / 2);
+      backwardPair(n, (k, bin) => { if (k >= bins) { bin[0] = bin[1] = bin[2] = bin[3] = 0; return; } const o = k * frames + f; bin[0] = spec[o]; bin[1] = spec[size + o]; bin[2] = spec[size * 2 + o]; bin[3] = spec[size * 3 + o]; }, left, right, f * hop - n / 2);
     }
-    if (roformerWave.hop !== hop) { roformerWave.window = envelope(n, hop, frames, -n / 2, segment); roformerWave.hop = hop; }
+    const key = `${n}:${hop}:${segment}`;
+    if (roformerWave.key !== key) { roformerWave.window = envelope(n, hop, frames, -n / 2, segment); roformerWave.key = key; }
     for (let i = 0; i < segment; i++) { const w = roformerWave.window[i]; left[i] /= w; right[i] /= w; }
   }
 
-  async function roformer({ left, right }, infer, onProgress, sizes) {
+  // `names` are the parts the network answers with: one spectrum, or a list of
+  // spectra in that order.
+  async function roformer({ left, right }, infer, onProgress, sizes, names) {
+    const parts = names || ['vocals'];
     const { segment, frames, bins } = sizes || ROFORMER;
-    const step = segment / 2;
-    const fade = segment / 10;
+    const step = (sizes && sizes.step) || Math.floor(segment / 2);
+    const fade = Math.floor(segment / 10);
     const length = left.length;
     const border = length > step * 2 ? step : 0; // longer songs also start and end on a full section
     const end = length + border;
     const starts = [];
     for (let s = -border; ; s += step) { starts.push(s); if (s + segment >= end) break; }
-    const out = new Stitcher(length, ['vocals'], segment);
+    const out = new Stitcher(length, parts, segment);
     const inLeft = new Float32Array(segment);
     const inRight = new Float32Array(segment);
     const waveLeft = new Float32Array(segment);
@@ -305,12 +337,43 @@
         inLeft[i] = from < 0 ? 0 : left[from]; inRight[i] = from < 0 ? 0 : right[from];
       }
       roformerInput(inLeft, inRight, spec, sizes);
-      roformerWave(await infer(spec), waveLeft, waveRight, sizes);
-      out.add(start, segment, (i) => Math.max(1e-6, Math.min(index > 0 ? Math.min(1, i / (fade - 1)) : 1, index < starts.length - 1 ? Math.min(1, (segment - 1 - i) / (fade - 1)) : 1)), 0, waveLeft, waveRight);
+      const answer = await infer(spec); const answers = names ? answer : [answer];
+      const weight = (i) => Math.max(1e-6, Math.min(index > 0 ? Math.min(1, i / (fade - 1)) : 1, index < starts.length - 1 ? Math.min(1, (segment - 1 - i) / (fade - 1)) : 1));
+      answers.forEach((one, part) => { roformerWave(one, waveLeft, waveRight, sizes); out.add(start, segment, weight, part, waveLeft, waveRight); });
       onProgress(index + 1, starts.length);
     }
-    const [vocals] = out.finish();
-    return { vocals };
+    return Object.fromEntries(out.finish().map((channels, part) => [parts[part], channels]));
+  }
+
+  // The RoFormer that tells voices apart wants the two channels side by side in
+  // each bin, with the real and imaginary parts together, and answers with two
+  // masks: the vocals of the song, and the backing vocals of those vocals.
+  function voicesInput(spec) {
+    const { bins, frames } = VOICES; const size = bins * frames; const out = new Float32Array(size * 4);
+    for (let k = 0; k < bins; k++) for (let c = 0; c < 2; c++) {
+      let to = (k * 2 + c) * frames * 2; let from = k * frames;
+      for (let f = 0; f < frames; f++, from++) { out[to++] = spec[c * 2 * size + from]; out[to++] = spec[(c * 2 + 1) * size + from]; }
+    }
+    return out;
+  }
+
+  function voicesOutput(spec, masks) {
+    const { bins, frames } = VOICES; const size = bins * frames; const vocals = new Float32Array(size * 4); const backing = new Float32Array(size * 4);
+    for (let k = 0; k < bins; k++) for (let c = 0; c < 2; c++) {
+      let at = (k * 2 + c) * frames * 2; const re = c * 2 * size + k * frames; const im = re + size;
+      for (let f = 0; f < frames; f++, at += 2) {
+        const a = spec[re + f]; const b = spec[im + f]; const x = masks[at]; const y = masks[at + 1];
+        const p = a * x - b * y; const q = a * y + b * x; const u = masks[size * 4 + at]; const v = masks[size * 4 + at + 1];
+        vocals[re + f] = p; vocals[im + f] = q; backing[re + f] = p * u - q * v; backing[im + f] = p * v + q * u;
+      }
+    }
+    return [vocals, backing];
+  }
+
+  // The lead voice is what the backing vocals leave behind, so the two always add
+  // up to the vocals. `scale` turns the vocals into the 16-bit parts kept here.
+  function voices(vocals, backing, scale) {
+    return { lead: vocals.map((channel, c) => { const lead = new Int16Array(channel.length); for (let i = 0; i < lead.length; i++) lead[i] = Math.max(-32768, Math.min(32767, Math.round(channel[i] * scale - backing[c][i]))); return lead; }), backing };
   }
 
   // Windowed-sinc resampling. `ratio` is output length over input length. The
@@ -367,5 +430,5 @@
     return output;
   }
 
-  return { resample, forwardPair, backwardPair, envelope, reflect, Stitcher, SPLEETER, DEMUCS, ROFORMER, ROOM, spleeter, demucs, demucsWave, roformer };
+  return { resample, forwardPair, backwardPair, envelope, reflect, Stitcher, SPLEETER, DEMUCS, ROFORMER, ROOM, KARAOKE, VOICES, voicesInput, voicesOutput, voices, spleeter, demucs, demucsWave, roformer };
 });

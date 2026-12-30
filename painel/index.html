@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#121318">
   <script src="../theme.js?v=3"></script>
   <script src="../device.js?v=7"></script>
-  <script src="../i18n.js?v=21"></script>
+  <script src="../i18n.js?v=22"></script>
   <title>Dashboard - Audio Editor</title>
   <meta name="description" content="A free, open source audio editor with AI that runs on your device.">
   <link rel="icon" href="../favicon.ico?v=2" sizes="48x48">
@@ -17,7 +17,7 @@
   <link rel="manifest" href="../site.webmanifest?v=3">
   <link rel="preload" href="../vendor/fonts/geist-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/bricolage-grotesque-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../styles.css?v=20261230-31">
+  <link rel="stylesheet" href="../styles.css?v=20261230-32">
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -182,9 +182,11 @@
               <button class="btn solid" id="splitBtn" type="button"><i data-lucide="split"></i>Split the song</button>
             </div>
             <div class="stem-mixer" id="stemMixer" hidden>
-              <div class="stem-mixes" role="group" aria-label="Quick mixes"><button type="button" data-stem-mix="all" aria-pressed="true">Full song</button><button type="button" data-stem-mix="karaoke" aria-pressed="false">Karaoke</button><button type="button" data-stem-mix="acapella" aria-pressed="false">Vocals only</button><button type="button" data-stem-mix="drumless" aria-pressed="false">No drums</button></div>
+              <div class="stem-mixes" role="group" aria-label="Quick mixes"><button type="button" data-stem-mix="all" aria-pressed="true">Full song</button><button type="button" data-stem-mix="karaoke" aria-pressed="false">Karaoke</button><button type="button" data-stem-mix="acapella" aria-pressed="false">Vocals only</button><button type="button" data-stem-mix="drumless" aria-pressed="false">No drums</button><button type="button" data-stem-mix="leadonly" aria-pressed="false">No backing vocals</button><button type="button" data-stem-mix="backed" aria-pressed="false">Karaoke with backing vocals</button></div>
               <div class="stem-list">
                 <div class="stem-row" data-stem="vocals"><strong>Vocals</strong><span class="slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Vocals level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute vocals">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo vocals">Solo</button><button class="stem-save" type="button" aria-label="Save vocals as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="lead" hidden><strong>Lead vocals</strong><span class="slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Lead vocals level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute lead vocals">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo lead vocals">Solo</button><button class="stem-save" type="button" aria-label="Save lead vocals as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
+                <div class="stem-row" data-stem="backing" hidden><strong>Backing vocals</strong><span class="slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Backing vocals level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute backing vocals">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo backing vocals">Solo</button><button class="stem-save" type="button" aria-label="Save backing vocals as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
                 <div class="stem-row" data-stem="drums"><strong>Drums</strong><span class="slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Drums level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute drums">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo drums">Solo</button><button class="stem-save" type="button" aria-label="Save drums as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
                 <div class="stem-row" data-stem="bass"><strong>Bass</strong><span class="slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Bass level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute bass">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo bass">Solo</button><button class="stem-save" type="button" aria-label="Save bass as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
                 <div class="stem-row" data-stem="guitar" hidden><strong>Guitar</strong><span class="slider"><input type="range" min="0" max="150" step="1" value="100" aria-label="Guitar level"></span><output>100%</output><div class="stem-buttons"><button class="stem-mute" type="button" aria-pressed="false" aria-label="Mute guitar">Mute</button><button class="stem-solo" type="button" aria-pressed="false" aria-label="Solo guitar">Solo</button><button class="stem-save" type="button" aria-label="Save guitar as WAV" title="Save as WAV"><i data-lucide="download"></i></button></div></div>
@@ -193,6 +195,10 @@
               </div>
               <p class="ai-note">The export uses the mix you hear. The save button on each part gives you that part alone, without effects.</p>
               <button class="text-btn" id="splitAgainBtn" type="button">Split again or use another model</button>
+            </div>
+            <div class="ai-tool" id="voicesIntro">
+              <div><strong>Remove backing vocals <small class="experimental-badge">Experimental</small></strong><p>Separates the lead voice from the backing vocals, so you can mute, solo or save each one.</p><p class="ai-model">AI model: <strong id="voicesModelName" translate="no"></strong> <small id="voicesModelLevel"></small> <button class="text-btn" id="voicesModelBtn" type="button" aria-label="Change the AI model for separating voices">Change</button><span class="ai-note" id="voicesModelNote"></span></p><label class="ai-check" id="voicesOnlyRow"><input id="voicesOnly" type="checkbox"><span>This audio has only vocals, with no instruments</span></label></div>
+              <button class="btn solid" id="voicesBtn" type="button"><i data-lucide="users-round"></i>Separate the voices</button>
             </div>
             <div class="ai-tool">
               <div><strong>Remove noise from a voice</strong><p>Cleans hiss, fans and street noise from a recording. Made for speech: it damages music.</p><p class="ai-model">AI model: <strong id="denoiseModelName" translate="no"></strong> <small id="denoiseModelLevel"></small> <button class="text-btn" id="denoiseModelBtn" type="button" aria-label="Change the AI model for removing noise">Change</button><span class="ai-note" id="denoiseModelNote"></span></p></div>
@@ -357,8 +363,8 @@
   </dialog>
 
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-  <script defer src="../loader.js?v=23"></script>
-  <script defer src="../icons.js?v=5"></script>
+  <script defer src="../loader.js?v=24"></script>
+  <script defer src="../icons.js?v=6"></script>
   <script defer src="../audio-editor-core.js?v=20261230-4"></script>
   <script defer src="../audio-engine.js?v=20261230-10"></script>
   <script defer src="../export-engine.js?v=20261230-21"></script>
@@ -366,11 +372,11 @@
   <script defer src="../motion.js?v=20261230-4"></script>
   <script defer src="../settings.js?v=5"></script>
   <script defer src="../tour.js?v=4"></script>
-  <script defer src="../ai-models.js?v=7"></script>
-  <script defer src="../ai-tools.js?v=17"></script>
+  <script defer src="../ai-models.js?v=8"></script>
+  <script defer src="../ai-tools.js?v=18"></script>
   <script defer src="../fine-drag.js?v=1"></script>
   <script defer src="../offline.js?v=1"></script>
-  <script defer src="../script.js?v=20261230-27"></script>
+  <script defer src="../script.js?v=20261230-28"></script>
 </body>
 </html>
 

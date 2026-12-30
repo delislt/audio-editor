@@ -193,7 +193,7 @@
     if (code === 'en') return Promise.resolve();
     return Promise.all([...packs].filter((name) => !packed.has(`${code}.${name}`)).map((name) => new Promise((resolve) => {
       const script = document.createElement('script');
-      script.src = new URL(`locales/${code}.${name}.js?v=7`, base).href;
+      script.src = new URL(`locales/${code}.${name}.js?v=8`, base).href;
       script.onload = () => { packed.add(`${code}.${name}`); if (language === code) { compile(dictionaries[code]); render(document); } resolve(); };
       script.onerror = () => { script.remove(); resolve(); };
       document.head.appendChild(script);
@@ -206,7 +206,7 @@
     const mine = ++request;
     return new Promise((resolve) => {
       const script = document.createElement('script');
-      script.src = new URL(`locales/${code}.js?v=19`, base).href;
+      script.src = new URL(`locales/${code}.js?v=20`, base).href;
       script.onload = () => { if (dictionaries[code]) loadPacks(code); if (mine === request && dictionaries[code]) apply(code); resolve(Boolean(dictionaries[code])); };
       script.onerror = () => { script.remove(); document.documentElement.classList.remove('i18n-wait'); controls(); resolve(false); };
       document.head.appendChild(script);

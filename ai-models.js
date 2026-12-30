@@ -18,7 +18,7 @@
   const KOKORO = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
   const voice = (id, name, language, kind, sha256) => ({ name, language, kind, file: { name: id, bytes: 522240, sha256, url: `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/${KOKORO}/voices/${id}.bin` } });
   // What each kind of model is for.
-  const TASKS = { split: 'Split songs into parts', denoise: 'Remove noise from a voice', transcribe: 'Transcribe speech', notes: 'Find the notes', speak: 'Read a text aloud', room: 'Remove the echo of a room', highs: 'Rebuild the highs of a voice' };
+  const TASKS = { split: 'Split songs into parts', voices: 'Separate lead and backing vocals', denoise: 'Remove noise from a voice', transcribe: 'Transcribe speech', notes: 'Find the notes', speak: 'Read a text aloud', room: 'Remove the echo of a room', highs: 'Rebuild the highs of a voice' };
 
   const MODELS = {
     spleeter: {
@@ -63,6 +63,29 @@
       hardware: 'Computer with 16 GB of memory and a dedicated or Apple M graphics card',
       strengths: 'The cleanest vocals and the cleanest karaoke.',
       limits: 'Two parts only: vocals and instrumental. Does not run without WebGPU. Large download.',
+    },
+    kara2: {
+      task: 'voices', level: 'Balanced', name: 'UVR MDX-NET KARA 2', author: 'Ultimate Vocal Remover', licence: 'MIT',
+      files: [{ name: 'model', bytes: 52786726, sha256: 'bf32e15105a09c0f7dddd2b67346146334d6f3ecb399ed7638eba2ab07cbf5f4', url: `${HF}/TheDailyOWO/splitwave-models/resolve/195447d741329f217f9d253fce6a22892c1a165f/mdx_kara_2.onnx` }],
+      from: 'vocals', parts: ['lead', 'backing'], gpu: 'optional', ram: 'About 900 MB', vram: 'About 1 GB', heavy: 1,
+      quality: 'Good. The lead can leak a little when the voices sing the same notes.',
+      speed: 'Medium with a graphics card, slow without one',
+      hardware: 'Computer with 8 GB of memory. A graphics card helps a lot.',
+      strengths: 'Small download. Works on the vocals of any splitting model.',
+      limits: 'Needs the vocals first: if the song is not split yet, the splitting model runs before it.',
+    },
+    duality: {
+      task: 'voices', level: 'Professional', name: 'Musetric Duality + KARA 2', author: 'Musetric, from Ultimate Vocal Remover models', licence: 'Apache-2.0',
+      files: [
+        { name: 'weights', data: true, goesWith: 'model', as: 'duality_kara2_student_core_t1100.onnx.data', bytes: 235400588, sha256: '176673d2446d8578976dd1a17ebca5fa0651dd23446967ff44fad5bf22c45d5c', url: `${HF}/musetric/mel-band-roformer-duality-kara2-student-onnx/resolve/48a53200678a45f88e21dc1af957f1e4b55ba5ae/duality_kara2_student_core_t1100.onnx.data` },
+        { name: 'model', bytes: 6230015, sha256: '86a884e0225233a7d77f88e60d9a7e2febdb0d386d19ddc9476fcf51ed858228', url: `${HF}/musetric/mel-band-roformer-duality-kara2-student-onnx/resolve/48a53200678a45f88e21dc1af957f1e4b55ba5ae/duality_kara2_student_core_t1100.onnx` },
+      ],
+      parts: ['lead', 'backing'], gpu: 'optional', ram: 'About 3 GB', vram: '2 GB or more', heavy: 3,
+      quality: 'Very good. Finds the vocals and tells the voices apart in one go.',
+      speed: 'Medium with a graphics card, very slow without one',
+      hardware: 'Computer with 16 GB of memory and a dedicated or Apple M graphics card',
+      strengths: 'Listens to the whole song, so it does not depend on a splitting model.',
+      limits: 'Large download. Phones usually run out of memory.',
     },
     rnnoise: {
       task: 'denoise', level: 'Lightweight', name: 'RNNoise', author: 'Xiph.Org', licence: 'BSD-3-Clause',

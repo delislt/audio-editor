@@ -2,6 +2,7 @@
 
 // Português (Brasil), words only the tutorials use (tour-modules.js). The rest is in pt-BR.js.
 (typeof window !== 'undefined' ? window : globalThis).AudioEditorI18n.add('pt-BR', {
+  'Separates the lead voice from the backing vocals. Use it for a clean lead, or for karaoke that keeps the choir.': 'Separa a voz principal das vozes de fundo. Serve para deixar só a voz principal ou para um karaokê que mantém o coro.',
   'Welcome to the studio': 'Bem-vindo ao Modo Estúdio',
   'Start: {0}': 'Começar: {0}',
   'Repeat: {0}': 'Repetir: {0}',

@@ -3647,6 +3647,9 @@ h1.brand-name { margin: 0; line-height: 1.2; background: none; -webkit-text-fill
 .ai-tool p, .ai-note { max-width: 62ch; margin: 6px 0 0; color: var(--text-muted); font-size: .88rem; line-height: 1.5; }
 .ai-tool .btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 .ai-tool .btn svg { width: 17px; height: 17px; }
+.ai-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 4px; font-size: .88rem; cursor: pointer; }
+.ai-check input { flex: none; width: 18px; height: 18px; accent-color: var(--vibe-primary); }
+.ai-check[hidden] { display: none; }
 .ai-denoise { display: grid; gap: 12px; width: 220px; }
 .ai-denoise label { display: grid; grid-template-columns: 1fr auto; font-size: .85rem; }
 .ai-denoise .slider { grid-column: 1 / -1; }

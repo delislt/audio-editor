@@ -110,6 +110,11 @@ Player volume is monitor-only and is intentionally excluded from exports. Proces
 | Advanced | [HTDemucs 6 parts](https://huggingface.co/yanivbl/stem-splitter-htdemucs-6s) (Meta, MIT) | 6 | 216 MB | GPU or CPU |
 | Professional | [Mel-Band RoFormer](https://huggingface.co/audiojs/mel-roformer) (Kimberley Jensen, MIT) | 2 | 464 MB | GPU only |
 
+| Level | Lead and backing vocals | Download | Runs on |
+| --- | --- | --- | --- |
+| Balanced | [UVR MDX-NET KARA 2](https://github.com/TRvlvr/model_repo) (Ultimate Vocal Remover, MIT), after a splitting model | 53 MB | GPU or CPU |
+| Professional | [Duality + KARA 2](https://huggingface.co/musetric/mel-band-roformer-duality-kara2-student-onnx) (Musetric, from Ultimate Vocal Remover models, Apache-2.0) | 242 MB | GPU or CPU |
+
 Noise removal: RNNoise (Lightweight, included) and [DeepFilterNet 3](https://github.com/lofcz/DeepFilterNet) (Balanced, 34 MB). Meta released the HTDemucs code under MIT and does not state a separate licence for the weights.
 
 | Tool | Model | Download | Runs on | Licence |

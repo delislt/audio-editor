@@ -291,6 +291,8 @@
 .st-ai-tool > strong { font: 650 14px var(--font-display); }
 .st-ai-tool > p { color: var(--text-muted); line-height: 1.45; }
 .st-ai-tool .st-slider { width: min(260px, 100%); }
+.st-ai-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.st-ai-check input { flex: none; width: 16px; height: 16px; accent-color: var(--vibe-primary); }
 .st-ai-model strong { color: var(--text); }
 .st-ai > .st-hint { grid-column: 1 / -1; }
 

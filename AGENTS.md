@@ -17,6 +17,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `index.html`, `landing.css`, `landing.js`, `demo/`: landing page. The demo clips are eight bars of "Okie Dokie" by Scandinavianz (credited in the footer; keep the credit) rendered through the export graph with factory presets. The page says the editor is free, open source, local and has AI: only list AI tools that exist. The creator's credit (Instagram and GitHub profile logos) and the repository (GitHub logo after a word, so the two are not confused) stay here, at the end of the dashboard and in Settings, as links with `class="social"` and a label for screen readers. The logos are unmodified files in `vendor/simple-icons-16.42.0`, used as CSS masks.
 - `ai-tools.js`: AI panel (song splitting, voice noise removal), part mixer and its pure helpers. It only touches the editor through the host object made by `createAiTools()` in `script.js`.
 - `ai-models.js`: every AI model offered, with its files, needs, limits and the rules for recommending or warning. Only real published models that were run in the editor belong here. Files are pinned to a revision with their SHA-256.
+- Voice separation (`voices` in `ai-models.js`) gives the parts `lead` and `backing`. A model with `from: 'vocals'` needs the vocals of a split first: `team()` in `ai-tools.js` adds the splitting model, and an existing split is reused with its mix. The lead is always the vocals minus the backing, so the parts add up to the song.
 - `ai-worker.js`: downloads, checks, caches (Cache API) and runs the models off the page, with WebGPU or WebAssembly. ONNX Runtime Web is pinned on jsDelivr. Never send audio over the network.
 - `ai-dsp.js`: transforms, section joining and sample-rate change around the models, tested in Node. `resample-worker.js` runs the last one: never resample through an `OfflineAudioContext`, it dulls the highs.
 - `media-import.js`: the sound of a video (MP4, MOV, MKV, WebM, TS), loaded by `AudioEditorLoader.needVideo()` with Mediabunny when a video is imported. It copies the compressed audio into an audio file without encoding it again, asks which track when there are several, and only decodes to WAV what the browser cannot open that way. `skipStart` writes an edit list so AAC does not start late.
@@ -191,11 +192,13 @@ Do not repeat these without new evidence.
 - Testing a model only with a small stand-in: it has none of the real operators. ONNX Runtime Web cannot read 64-bit constants, for example, which is why `floatConstants` in `ai-highs.js` rewrites the one in FLowHigh.
 - `aria-label` in CSS selectors: labels are translated. Use classes or data attributes.
 - Google Picker inside the page (`apis.google.com/js/api.js`): it lives in a frame that needs third-party cookies. Where they are blocked it only shows "Sign in to your Google Account", even with a valid token.
+- Reading "no clips" as "empty project" in the studio: tracks and files outlive their clips. The big drop notice shows only when there are no tracks (`refresh()` in `studio/timeline.js`), `hasWork` decides what is worth saving, and `fetchAudio()` reads a file that had no clips when the project opened.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps
 
-- WebGPU was not tested with the real files of Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. The first three ran on the processor.
+- KARA 2 was compared with a Python reference on a real song with harmonies (33 dB apart with the same sections) and ran in Chrome on the processor only.
+- WebGPU was not tested with the real files of KARA 2, Duality, Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. All but the last ran on the processor.
 - Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
 - Nobody has judged by ear the echo removal and the rebuilt highs.
 - Google Drive, its file chooser included, was only tested against a simulated Google, never with a real account.

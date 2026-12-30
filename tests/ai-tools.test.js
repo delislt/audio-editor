@@ -103,3 +103,14 @@ test('the panel has a row for every part', () => {
   Object.keys(AI.MIXES).forEach((name) => assert.ok(html.includes(`data-stem-mix="${name}"`)));
   assert.ok(html.indexOf('ai-models.js') < html.indexOf('ai-tools.js') && html.indexOf('ai-tools.js') < html.indexOf('../script.js'));
 });
+
+test('without the backing vocals, or without the lead, the rest stays', () => {
+  const parts = { lead: part(0.3), backing: part(0.2) };
+  const near = (gains, expected) => AI.mixStems(source, parts, gains).channels.forEach((channel, c) => channel.forEach((value, i) => assert.ok(Math.abs(value - source.channels[c][i] * expected) < 2e-4)));
+  const song = ['lead', 'backing', 'other'];
+  near(gainsOf('leadonly', song), 0.8); near(gainsOf('backed', song), 0.7); near(gainsOf('karaoke', song), 0.5); near(gainsOf('acapella', song), 0.5);
+  // Only vocals: no 'other', and still exact with everything at 100%.
+  const only = { lead: part(0.8), backing: part(0.2) };
+  assert.deepEqual(AI.mixStems(source, only, { lead: 1, backing: 1 }).channels.map((c) => Array.from(c)), source.channels.map((c) => Array.from(c)));
+  AI.mixStems(source, only, { lead: 1, backing: 0 }).channels.forEach((channel, c) => channel.forEach((value, i) => assert.ok(Math.abs(value - source.channels[c][i] * 0.8) < 2e-4)));
+});
