@@ -20,7 +20,7 @@
   const MEASURED_KEY = 'audio-editor-ai-measured';
   const CACHE = 'audio-editor-ai-v1';
   const RESAMPLE_URL = typeof document !== 'undefined' && document.currentScript ? new URL('resample-worker.js?v=1', document.currentScript.src).href : 'resample-worker.js';
-  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=12', document.currentScript.src).href : 'ai-worker.js';
+  const WORKER_URL = typeof document !== 'undefined' && document.currentScript ? new URL('ai-worker.js?v=13', document.currentScript.src).href : 'ai-worker.js';
   const WARNING = 'This AI model requires significant computational resources. On lower-end computers and mobile devices, processing may cause severe performance degradation, freezing, browser crashes, or system instability. Make sure your device meets the recommended hardware requirements before proceeding.';
 
   // Parts are kept as 16-bit with 6 dB of headroom: half the memory of floats.
@@ -175,7 +175,7 @@
       $('modelGpu').textContent = gpu ? 'The AI can use the graphics card.' : Device.softwareGraphics ? 'Graphics acceleration is off in this browser. Turn it on in the browser settings to make the AI faster.' : card ? 'This browser does not let the AI use the graphics card. A recent Chrome or Edge does.' : 'The AI will use the processor: this browser offers no graphics card.';
       $('modelDialogTitle').textContent = { split: 'AI model for splitting songs', denoise: 'AI model for removing noise', transcribe: 'AI model for transcribing', notes: 'AI model for finding notes', speak: 'AI model for reading text aloud', room: 'AI model for removing echo', highs: 'AI model for rebuilding highs' }[task];
       const missing = Models.LEVELS.filter((level) => !Models.forTask(task).some((model) => model.level === level));
-      $('modelMissing').hidden = !missing.length;
+      $('modelMissing').hidden = task !== 'denoise' || !missing.length;
       $('modelList').replaceChildren(...Models.forTask(task).map((model) => {
         const fit = Models.fit(model, info);
         const card = document.createElement('label'); card.className = 'model-card'; card.dataset.fit = fit;

@@ -55,6 +55,15 @@ test('every message, label and error in the code has a translation', () => {
   assert.deepEqual(missing(found), []);
 });
 
+test('sentences about the models have their own translation, not a piece of one', () => {
+  const words = read('locales/pt-BR.js');
+  const own = (text) => words.includes(`'${text.replace(/'/g, "\\'")}':`);
+  const sentences = Object.values(Models.MODELS).flatMap((model) => [model.quality, model.speed, model.hardware, model.strengths, model.limits]);
+  const titles = [...read('ai-tools.js').matchAll(/'(AI model for [^']+)'/g)].map((match) => match[1]);
+  assert.ok(titles.length >= 7);
+  assert.deepEqual([...new Set([...sentences, ...titles])].filter((text) => !own(text)), []);
+});
+
 test('model descriptions and preset names are translated', () => {
   const models = Object.values(Models.MODELS).flatMap((model) => [model.level, model.ram, model.vram, model.quality, model.speed, model.hardware, model.strengths, model.limits]);
   const presets = [...read('script.js').matchAll(/factoryPreset\(\{ label: '([^']+)'.*?description: '([^']+)'/g)].flatMap((match) => [match[1], match[2]]);

@@ -53,13 +53,17 @@ async function loadFile(file, before, total) {
   post('progress', { stage: 'download', loaded: before, total });
   while (loaded < bytes.length) {
     const start = loaded;
+    // A connection that goes quiet for 25 seconds is dropped and asked for again.
+    const quiet = new AbortController(); let timer = 0;
+    const alive = () => { self.clearTimeout(timer); timer = self.setTimeout(() => quiet.abort(), 25000); };
+    alive();
     try {
-      const response = await fetch(file.url, bytes.length > PIECE ? { headers: { Range: `bytes=${start}-${Math.min(start + PIECE, bytes.length) - 1}` } } : {});
+      const response = await fetch(file.url, bytes.length > PIECE ? { signal: quiet.signal, headers: { Range: `bytes=${start}-${Math.min(start + PIECE, bytes.length) - 1}` } } : { signal: quiet.signal });
       if (!response.ok) throw new Error(String(response.status));
       if (response.status !== 206) loaded = 0; // the server sent the whole file
       const reader = response.body.getReader();
       for (;;) {
-        const part = await reader.read();
+        const part = await reader.read(); alive();
         if (part.done) break;
         if (loaded + part.value.length > bytes.length) throw new Error('size');
         bytes.set(part.value, loaded);
@@ -72,7 +76,7 @@ async function loadFile(file, before, total) {
       failures += 1;
       if (failures > 3 || error.message === '404') throw new Error(loaded ? 'The AI model download was interrupted. Try again.' : 'The AI model could not be downloaded. Check your connection and try again.');
       await new Promise((resolve) => self.setTimeout(resolve, 1000 * failures));
-    }
+    } finally { self.clearTimeout(timer); }
   }
   post('progress', { stage: 'loading' });
   if (await digest(bytes) !== file.sha256) throw new Error('The AI model arrived damaged. Try again.');
