@@ -3860,3 +3860,5 @@ html:not(.perf-lite) .tour-ring, html:not(.perf-lite) .tour-balloon { animation:
 .model-power select { width: auto; min-height: 44px; min-width: 170px; }
 .setting .model-device { margin-top: 8px; }
 .setting .model-device:empty { display: none; }
+/* Some browsers accept the glass filter and draw nothing: the colour must not depend on it */
+.lg-ready[data-lg-tinted] > .lg-layers > .lg-fill { background: color-mix(in srgb, color-mix(in srgb, var(--lg-tint) 78%, #15111f) 74%, transparent); }

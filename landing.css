@@ -262,3 +262,6 @@ footer a { text-underline-offset: 4px; }
   .formats li { color: var(--text); }
 }
 
+
+/* Some browsers accept the glass filter and draw nothing: the colour must not depend on it */
+.lg-ready[data-lg-tinted] > .lg-layers > .lg-fill { background: color-mix(in srgb, color-mix(in srgb, var(--lg-tint) 78%, #15111f) 74%, transparent); }
