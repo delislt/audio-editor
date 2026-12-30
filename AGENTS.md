@@ -198,6 +198,7 @@ Do not repeat these without new evidence.
 ## Known gaps
 
 - KARA 2 was compared with a Python reference on a real song with harmonies (33 dB apart with the same sections) and ran in Chrome on the processor only.
+- Duality ran on the live site, on the processor, only with a narration: the whole voice went to the lead, and the backing and the instrumental came out almost silent. It was not tried on a song with harmonies.
 - WebGPU was not tested with the real files of KARA 2, Duality, Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. All but the last ran on the processor.
 - Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
 - Nobody has judged by ear the echo removal and the rebuilt highs.
