@@ -377,7 +377,7 @@ async function removeRoom({ modelId, channels, sampleRate }) {
 
 // ---- High frequencies of a voice: 48 kHz ----
 async function rebuildHighs({ modelId, channels, edge }) {
-  importScripts('ai-highs.js?v=2');
+  importScripts('ai-highs.js?v=3');
   const Highs = self.AudioEditorHighs;
   // Both sides together, so the new highs do not wander between them.
   const mono = new Float32Array(channels[0].length); channels.forEach((channel) => { for (let i = 0; i < mono.length; i++) mono[i] += channel[i] / channels.length; });

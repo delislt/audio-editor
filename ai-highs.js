@@ -118,7 +118,7 @@
       const frames = Math.max(8, Math.min(FRAMES, Math.ceil((audio.length - start) / HOP)));
       const cond = picture(low, start, 1 / peak, frames);
       const x = noise(cond.length, 1000 + index); for (let i = 0; i < x.length; i++) x[i] += cond[i];
-      for (let s = 0; s < STEPS; s++) { const speed = await engine.flow(x, s / STEPS, cond, frames); for (let i = 0; i < x.length; i++) x[i] += speed[i] / STEPS; onProgress(index + (s + 1) / (STEPS + 4), count); }
+      for (let s = 0; s < STEPS; s++) { const speed = await engine.flow(x, s / STEPS, cond, frames); for (let i = 0; i < x.length; i++) x[i] += speed[i] / STEPS; onProgress(index + (s + 1) / STEPS * 0.22, count); } // the voice network takes most of the time
       const mel = new Float32Array(x.length); for (let f = 0; f < frames; f++) for (let m = 0; m < MELS; m++) mel[m * frames + f] = x[f * MELS + m];
       const wave = await engine.voice(mel, frames);
       const highs = band(Float32Array.from(wave), edge, true);

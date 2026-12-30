@@ -287,7 +287,8 @@
     const next = String(text);
     const previous = element.textContent;
     if (previous === next) return;
-    if (!canAnimate(element) || !previous || !element.getClientRects().length) { element.textContent = next; return; }
+    // Words go in whole: the translation needs them in one piece.
+    if (/[A-Za-z]{4}/.test(next) || !canAnimate(element) || !previous || !element.getClientRects().length) { element.textContent = next; return; }
     const direction = (parseFloat(next) || 0) >= (parseFloat(previous) || 0) ? 1 : -1;
     element.textContent = '';
     odometerCells(previous, next).forEach((cell, index) => {
