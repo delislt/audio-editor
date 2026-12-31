@@ -231,3 +231,12 @@ test('8D rotation speed updates live while the effect is on', () => {
   const update = audioEngine.slice(audioEngine.indexOf('function updateGraphValues'));
   assert.match(update, /if \(graph\.panLfo\) \{[\s\S]*?clamp\(state\.eightDSpeed, 0\.5, 5\) \/ \(Math\.PI \* 2\)[\s\S]*?graph\.panLfo\.frequency/);
 });
+
+test('every Google Drive button shows the Drive logo, and the AI shine stops when it should', () => {
+  const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+  assert.match(html, /id="driveImportBtn"[^>]*><img class="brand-mark" src="\.\.\/google-drive\.svg/);
+  [...read('projects.js').matchAll(/button\('(?:Connect|Save to) Google Drive'.*/g)].forEach(([line]) => assert.match(line, /icon: 'google-drive'/));
+  assert.match(read('studio/panels.js'), /button\('Google Drive', \(\) => app\.run\('drive'\), \{ icon: 'google-drive' \}/);
+  assert.match(styles, /\.perf-lite [^{]*\[data-lab\]\)::after \{ display: none; \}/);
+  assert.match(styles, /prefers-reduced-motion: reduce\) \{\s*:is\(\[data-panel-target="aiPanel"\]/);
+});

@@ -67,7 +67,7 @@
     if (theDrive().connected()) return Promise.resolve(true);
     return new Promise((resolve) => {
       const status = el('p.pj-status', { role: 'status' });
-      const go = button('Connect Google Drive', async () => { status.textContent = ''; try { await drive.connect(); node.returnValue = 'ok'; node.close('ok'); } catch (error) { if (!error.cancelled) { status.textContent = error.message; status.dataset.kind = 'error'; } } }, { icon: 'cloud', main: true, disabled: true });
+      const go = button('Connect Google Drive', async () => { status.textContent = ''; try { await drive.connect(); node.returnValue = 'ok'; node.close('ok'); } catch (error) { if (!error.cancelled) { status.textContent = error.message; status.dataset.kind = 'error'; } } }, { icon: 'google-drive', main: true, disabled: true });
       const node = el('dialog.app-dialog.pj-connect', { 'aria-labelledby': 'connectTitle' }, el('h2', { id: 'connectTitle', text: 'Connect Google Drive' }), el('p', { text: 'Google asks which account to use. This site only sees the files it creates in your Drive and the ones you choose.' }), status, el('div.pj-row', {}, go, button('Cancel', () => node.close(''))));
       node.addEventListener('close', () => { node.remove(); resolve(node.returnValue === 'ok'); }, { once: true });
       node.addEventListener('keydown', (event) => event.stopPropagation());
@@ -91,7 +91,7 @@
         const width = Math.min(1000, root.screen.availWidth); const height = Math.min(720, root.screen.availHeight);
         page = root.open(address, 'audio-editor-google', `popup,width=${width},height=${height},left=${Math.max(0, (root.screen.availWidth - width) / 2)},top=${Math.max(0, (root.screen.availHeight - height) / 2)}`);
         if (page) say('Choose the files in the Google window.'); else say('The browser blocked Google\'s window. Allow pop-ups for this site and try again.', 'error');
-      }, { icon: 'cloud-download', main: true });
+      }, { icon: 'google-drive', main: true });
       const node = el('dialog.app-dialog.pj-connect', { 'aria-labelledby': 'chooseTitle' }, el('h2', { id: 'chooseTitle', text: 'Import from Google Drive' }), el('p', { text: 'Google opens in a window of its own. This site only gets access to the files you choose there.' }), status, el('div.pj-row', {}, go, button('Cancel', () => node.close())));
       channel.onmessage = ({ data }) => {
         if (!data || data.state !== state) return;
@@ -168,7 +168,7 @@
         el('h3', { text: 'This project' }),
         project ? el('p.pj-name', { text: project.name, translate: 'no' }) : el('p', { text: 'Nothing is open yet. Open a project here, or start with a song.' }),
         el('div.pj-row', {},
-          project && this.wanted ? button('Save to Google Drive', () => this.save(), { main: true, icon: 'cloud-upload', disabled: busy || !this.google }) : null,
+          project && this.wanted ? button('Save to Google Drive', () => this.save(), { main: true, icon: 'google-drive', disabled: busy || !this.google }) : null,
           project ? button('Save project file', () => this.saveFile(), { icon: 'download', main: !this.wanted, disabled: busy }) : null,
           button('Open project file', () => this.input.click(), { icon: 'folder-open', disabled: busy })),
         el('p.pj-note', { text: 'A project keeps the audio and every setting, so you can go on editing later or on another device.' })));
@@ -188,12 +188,12 @@
       if (!drive.connected()) {
         return el('section.pj-part', {}, el('h3', { text: 'Google Drive' }), el('p', { text: 'Keep your projects in your own Google Drive and open them on another device.' }),
           this.googleError ? el('p.pj-status', { 'data-kind': 'error', text: this.googleError }) : null,
-          el('div.pj-row', {}, button('Connect Google Drive', () => this.connect(), { icon: 'cloud', disabled: busy || !this.google })), about);
+          el('div.pj-row', {}, button('Connect Google Drive', () => this.connect(), { icon: 'google-drive', disabled: busy || !this.google })), about);
       }
       const rows = !this.files ? [el('p', { text: 'Reading your projects...' })] : this.files.length ? [el('ul.pj-list', {}, this.files.map((file) => this.row(file, busy)))] : [el('p', { text: 'No projects in your Drive yet.' })];
       return el('section.pj-part', {}, el('h3', { text: 'Google Drive' }),
         el('p.pj-account', {}, el('span', { text: drive.account, translate: 'no' }), el('button.text-btn', { text: 'Disconnect', disabled: busy, onclick: () => { drive.disconnect(); this.files = null; this.say('Disconnected. Your projects are still in your Drive.'); this.draw(); } })),
-        el('div.pj-row', {}, button('Import audio or video', () => { this.node.close(); this.stage.importFromDrive(); }, { icon: 'cloud-download', disabled: busy })),
+        el('div.pj-row', {}, button('Import audio or video', () => { this.node.close(); this.stage.importFromDrive(); }, { icon: 'google-drive', disabled: busy })),
         ...rows, about);
     }
 

@@ -3893,3 +3893,54 @@ html:not(.perf-lite) .tour-ring, html:not(.perf-lite) .tour-balloon { animation:
 .tour-groups small { display: inline-block; margin-top: 4px; color: var(--text); font-size: .82rem; font-weight: 600; }
 .tour-groups button { min-height: 44px; padding: 0 18px; border: 1px solid var(--control-border); border-radius: 999px; background: none; color: var(--text); font: 600 .9rem var(--font-body, inherit); cursor: pointer; }
 .tour-groups .dialog-primary { border-color: var(--text); background: var(--text); color: var(--bg); }
+
+/* ---------------- Google Drive ----------------
+ * Google's logo, only ever resized. */
+.brand-mark { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.text-btn:has(> .brand-mark):not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---------------- Shine of the AI ----------------
+ * Names of AI things carry the preset's two colours, and a light crosses them
+ * now and then. The buttons that start the AI have an edge and a soft glow of
+ * the same colours. Nothing moves in Performance Mode or with Reduce Motion. */
+:is([data-panel-target="aiPanel"], .st-panel-tabs [data-panel="ai"]) > span,
+#aiPanel > summary strong,
+#narrationBtn,
+.st-panel.ai .st-rack-head > strong {
+  --ai-a: color-mix(in srgb, var(--vibe-primary) 62%, var(--text));
+  --ai-b: color-mix(in srgb, var(--vibe-secondary) 62%, var(--text));
+  background: linear-gradient(105deg, var(--ai-a) 0 36%, var(--ai-b) 46%, var(--text) 50%, var(--ai-b) 54%, var(--ai-a) 64% 100%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  text-decoration-color: var(--ai-a);
+  animation: ai-light 7s ease-in-out infinite;
+}
+@keyframes ai-light { 0%, 55% { background-position: 100% 0; } 90%, 100% { background-position: 0 0; } }
+:is([data-panel-target="aiPanel"], .st-panel-tabs [data-panel="ai"], #aiPanel > summary > span) > svg,
+:is(.ai-more, .st-ai-more) svg,
+.st-menu-tick.sparkles svg { color: color-mix(in srgb, var(--vibe-primary) 70%, var(--text)); }
+.st-menu-tick svg, .st-menu-tick img { display: block; width: 14px; height: 14px; }
+
+:is(.ai-tool .btn, .st-ai-tool > .st-btn, .st-ai-more button, .add-track-row [data-lab]):not(:disabled) {
+  position: relative; overflow: hidden;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vibe-primary) 62%, transparent), 0 0 18px -5px color-mix(in srgb, var(--vibe-primary) 80%, transparent), 0 0 26px -10px var(--vibe-secondary);
+}
+:is(.ai-tool .btn, .st-ai-tool > .st-btn, .st-ai-more button, .add-track-row [data-lab]):not(:disabled)::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--vibe-secondary) 26%, transparent) 46%, rgb(255 255 255 / .22) 50%, color-mix(in srgb, var(--vibe-primary) 26%, transparent) 54%, transparent 62%);
+  transform: translateX(-110%);
+  animation: ai-sweep 8s ease-in-out infinite;
+}
+@keyframes ai-sweep { 0%, 62% { transform: translateX(-110%); } 88%, 100% { transform: translateX(110%); } }
+:is(.ai-tool, .st-ai-tool):nth-child(3n + 1) :is(.btn, .st-btn)::after, .st-ai-more button:nth-child(3n + 2)::after { animation-delay: 1.2s; }
+:is(.ai-tool, .st-ai-tool):nth-child(3n + 2) :is(.btn, .st-btn)::after, .st-ai-more button:nth-child(3n)::after { animation-delay: 2.4s; }
+.perf-lite :is([data-panel-target="aiPanel"], .st-panel-tabs [data-panel="ai"]) > span,
+.perf-lite :is(#aiPanel > summary strong, #narrationBtn, .st-panel.ai .st-rack-head > strong) { animation: none; }
+.perf-lite :is(.ai-tool .btn, .st-ai-tool > .st-btn, .st-ai-more button, .add-track-row [data-lab])::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is([data-panel-target="aiPanel"], .st-panel-tabs [data-panel="ai"]) > span, #aiPanel > summary strong, #narrationBtn, .st-panel.ai .st-rack-head > strong { animation: none; }
+  :is(.ai-tool .btn, .st-ai-tool > .st-btn, .st-ai-more button, .add-track-row [data-lab])::after { display: none; }
+}
+@media (forced-colors: active) {
+  :is([data-panel-target="aiPanel"], .st-panel-tabs [data-panel="ai"]) > span, #aiPanel > summary strong, #narrationBtn, .st-panel.ai .st-rack-head > strong { background: none; color: CanvasText; -webkit-text-fill-color: CanvasText; }
+}

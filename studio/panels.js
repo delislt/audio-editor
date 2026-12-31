@@ -59,7 +59,7 @@
         const own = assets.filter((asset) => (asset.kind || 'file') === kind); if (!own.length) return [];
         return [el('h3', { text: title }), ...own.map((asset) => this.row({ name: asset.name, own: true, note: M.formatTime(asset.frames, false), noteOwn: true, icon: kind === 'recording' ? 'mic' : kind === 'stem' ? 'split' : 'file-audio', drag: ['asset', asset.id], frames: asset.frames, run: () => app.placeAsset(asset.id), runLabel: 'Add to the timeline at the playhead', menu: () => [{ label: 'Rename', run: () => app.renameAsset(asset.id) }, { label: 'Select its clips', run: () => app.selectAssetClips(asset.id) }, { label: 'Save as WAV', run: () => app.saveAsset(asset.id) }, '-', { label: 'Remove from project', danger: true, run: () => app.removeAsset(asset.id) }] }))];
       });
-      return [el('div.st-browser-actions', {}, button('Import audio', () => app.run('import'), { icon: 'file-music' }), app.host.hasDrive ? button('Google Drive', () => app.run('driveImport'), { icon: 'cloud-download' }) : null), list.length ? list : el('p.st-hint', { text: 'Files you import, record or make with the AI are listed here. Drag them to the timeline.' })];
+      return [el('div.st-browser-actions', {}, button('Import audio', () => app.run('import'), { icon: 'file-music' }), app.host.hasDrive ? button('Google Drive', () => app.run('driveImport'), { icon: 'google-drive' }) : null), list.length ? list : el('p.st-hint', { text: 'Files you import, record or make with the AI are listed here. Drag them to the timeline.' })];
     }
 
     search(placeholder, fill) {
@@ -83,7 +83,7 @@
 
     projects() {
       const { app } = this;
-      return [el('div.st-browser-actions', {}, button('New', () => app.run('new'), { icon: 'file-plus' }), button('Open file', () => app.run('openFile'), { icon: 'folder-open' }), app.host.hasDrive ? button('Google Drive', () => app.run('drive'), { icon: 'cloud' }) : null),
+      return [el('div.st-browser-actions', {}, button('New', () => app.run('new'), { icon: 'file-plus' }), button('Open file', () => app.run('openFile'), { icon: 'folder-open' }), app.host.hasDrive ? button('Google Drive', () => app.run('drive'), { icon: 'google-drive' }) : null),
         ...(app.recent.length ? app.recent.map((item) => this.row({ name: item.name, own: true, note: `${new Date(item.savedAt).toLocaleString(root.document.documentElement.lang, { dateStyle: 'short', timeStyle: 'short' })}, ${M.formatTime(item.length, false)}`, noteOwn: true, icon: item.id === app.project.id ? 'circle-dot' : 'layers', run: item.id === app.project.id ? null : () => app.openProject(item.id), runIcon: 'folder-open', runLabel: 'Open project', menu: () => app.projectMenu(item) })) : [el('p.st-hint', { text: 'Projects saved on this device are listed here.' })]),
         el('p.st-hint', { text: 'The browser may erase its storage. Keep a copy of important projects with File, Save project file.' })];
     }

@@ -103,8 +103,14 @@
     });
   }
 
+  // The Google Drive logo is Google's own and may only be resized, so it is a
+  // picture and not an icon in the text colour.
+  const PICTURES = { 'google-drive': 'google-drive.svg?v=1' };
+  const base = root.document && root.document.currentScript ? root.document.currentScript.src : '';
+
   // One icon as markup, for parts of the page made in code.
   function svg(name) {
+    if (PICTURES[name]) return `<img class="brand-mark" src="${new URL(PICTURES[name], base || 'http://localhost/').href}" alt="" width="18" height="17">`;
     return ICONS[name] ? `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="lucide lucide-${name}">${ICONS[name]}</svg>` : '<svg aria-hidden="true"></svg>';
   }
 

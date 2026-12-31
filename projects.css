@@ -6,7 +6,7 @@
 .projects .pj-head h2 { margin: 0; }
 .pj-close, .pj-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
 .pj-close:hover, .pj-icon:hover:not(:disabled) { background: var(--btn); color: var(--text); }
-.projects svg { flex: none; width: 18px; height: 18px; }
+.projects :is(svg, .brand-mark) { flex: none; width: 18px; height: 18px; }
 .pj-body { min-height: 0; padding: 0 24px 22px; overflow: hidden auto; overscroll-behavior: contain; }
 .pj-part { display: grid; gap: 12px; padding: 14px 0 20px; }
 .pj-part ~ .pj-part { border-top: 1px solid var(--control-border); padding-top: 20px; }

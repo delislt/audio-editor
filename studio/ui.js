@@ -120,7 +120,7 @@
       if (item === '-') { node.append(el('hr')); return; }
       if (item.title) { node.append(el('p', { text: item.title })); return; }
       const row = el('button', { role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': item.checked === undefined ? undefined : String(Boolean(item.checked)), disabled: item.enabled === false, onclick: () => { closeMenu(); item.run(); } },
-        el('span.st-menu-tick', { text: item.checked ? '\u2713' : '' }), el('span', { text: item.label, translate: item.own ? 'no' : undefined }), item.key ? el('kbd', { text: item.key, translate: 'no' }) : null);
+        item.icon ? el(`span.st-menu-tick.${item.icon}`, {}, icon(item.icon)) : el('span.st-menu-tick', { text: item.checked ? '\u2713' : '' }), el('span', { text: item.label, translate: item.own ? 'no' : undefined }), item.key ? el('kbd', { text: item.key, translate: 'no' }) : null);
       if (item.danger) row.classList.add('danger');
       node.append(row);
     });
