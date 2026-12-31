@@ -145,7 +145,7 @@
   // ---- Settings and saved projects ----
   'Language': 'Idioma', 'Applies to the whole site.': 'Vale para o site inteiro.',
   'Performance Mode': 'Modo Desempenho', 'Fewer visual effects and lighter memory use. The exported audio is never affected.': 'Menos efeitos visuais e menor uso de memória. A qualidade do áudio exportado não muda.',
-  'Buttons and floating bars look like glass that bends what is behind them. It needs a graphics card, and stays off in Performance Mode.': 'Os botões e as barras flutuantes ficam com aparência de vidro, que distorce o que está atrás. Precisa de placa de vídeo e fica desligado no Modo Desempenho.',
+  'Buttons, sliders and floating bars look like glass that bends what is behind them. It needs a graphics card, and stays off in Performance Mode.': 'Os botões, os sliders e as barras flutuantes ficam com aparência de vidro, que distorce o que está atrás. Precisa de placa de vídeo e fica desligado no Modo Desempenho.',
   'Off for now, because Performance Mode is on.': 'Desligado por enquanto, porque o Modo Desempenho está ligado.', 'No graphics card was found, so the editor may become slow with it on.': 'Nenhuma placa de vídeo foi encontrada, então o editor pode ficar lento com esta opção ligada.',
   'This browser only blurs what is behind the glass. Chrome and Edge also bend it.': 'Este navegador só desfoca o que está atrás do vidro. O Chrome e o Edge também distorcem.',
   'Automatic': 'Automático', 'On': 'Ligado', 'Off': 'Desligado',

@@ -274,3 +274,11 @@ test('every Google Drive button shows the Drive logo, and the AI shine stops whe
   assert.match(styles, /\.perf-lite [^{]*\[data-lab\]\)::after \{ display: none; \}/);
   assert.match(styles, /prefers-reduced-motion: reduce\) \{\s*:is\(\[data-panel-target="aiPanel"\]/);
 });
+
+test('sliders keep their own fill, and the glass of a slider is one lens for the whole page', () => {
+  const glass = fs.readFileSync(path.join(root, 'glass.js'), 'utf8');
+  assert.match(script, /input\.type !== 'range' \|\| input\.closest\('\.st-slider'\)\) return;/);
+  assert.equal([...glass.matchAll(/className = 'glass-lens'/g)].length, 1);
+  assert.match(glass, /if \(held\) held\(\);\s*const \{ Spring/, 'a new press ends the lens before it');
+  assert.match(glass, /removeEventListener\('pointerdown', hold, true\)/);
+});

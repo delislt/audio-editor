@@ -557,7 +557,8 @@
   }
 
   function updateRangeFill(input) {
-    if (!input || input.type !== 'range') return;
+    // The studio's sliders draw their own fill, in percent (studio/ui.js).
+    if (!input || input.type !== 'range' || input.closest('.st-slider')) return;
     const min = Number(input.min); const max = Number(input.max); const value = Number(input.value);
     input.style.setProperty('--to', String(max === min ? 0 : (value - min) / (max - min)));
   }

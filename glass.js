@@ -7,7 +7,7 @@
 // away again without a reload. Performance Mode always wins.
 (function (root) {
   const KEY = 'audio-editor-glass';
-  const FILES = ['vendor/liquid-glass-2.0.0/liquid-glass.css?v=1', 'glass.css?v=1', 'vendor/liquid-glass-2.0.0/liquid-glass.js?v=1'];
+  const FILES = ['vendor/liquid-glass-2.0.0/liquid-glass.css?v=1', 'glass.css?v=2', 'vendor/liquid-glass-2.0.0/liquid-glass.js?v=1'];
   const doc = root.document;
   const html = doc.documentElement;
   const Device = root.AudioEditorDevice;
@@ -83,6 +83,74 @@
     root.requestAnimationFrame(() => root.requestAnimationFrame(() => tidy(node)));
   }
 
+  // ---------------- Sliders ----------------
+  // At rest the thumb is clear glass drawn by glass.css alone. While it is held
+  // it swells into a real lens that bends the track. There is one lens for the
+  // whole page, made on press and gone after release, so any number of sliders
+  // costs nothing.
+  const SLIDERS = '.slider > input[type="range"], .st-slider > input[type="range"]';
+  let held = null;
+
+  function hold(event) {
+    const input = event.target;
+    if (event.button || !input.matches || !input.matches(SLIDERS) || input.disabled) return;
+    if (held) held();
+    const { Spring, animate, apply, destroy } = root.LiquidGlass;
+    const calm = root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const upright = Boolean(input.closest('.vertical'));
+    const wide = input.closest('.seek-slider') ? 58 : input.closest('.slider') ? 48 : 34;
+    const tall = Math.round(wide * 0.68);
+    const style = root.getComputedStyle(input);
+    const thumb = [parseFloat(style.getPropertyValue('--thumb')) || (upright ? 24 : 15), parseFloat(style.getPropertyValue('--thumb-height')) || (upright ? 13 : 15)];
+    const share = () => {
+      const min = Number(input.min) || 0;
+      const max = input.max === '' ? 100 : Number(input.max);
+      return max > min ? (Number(input.value) - min) / (max - min) : 0;
+    };
+    const at = new Spring(share(), { stiffness: 900, damping: 52 });
+    const lift = new Spring(0, { stiffness: 420, damping: 26 });
+    const lens = doc.createElement('span');
+    lens.className = 'glass-lens';
+    lens.setAttribute('aria-hidden', 'true');
+    lens.style.width = `${wide}px`; lens.style.height = `${tall}px`;
+    let down = true;
+
+    function place() {
+      const across = input.offsetWidth; const high = input.offsetHeight;
+      const x = upright ? across / 2 : thumb[0] / 2 + at.value * (across - thumb[0]);
+      const y = upright ? thumb[1] / 2 + (1 - at.value) * (high - thumb[1]) : high / 2;
+      // It stretches along the way when it moves fast.
+      const pull = calm ? 0 : Math.min(0.24, Math.abs(at.velocity) / 14);
+      const [w, h] = [thumb[0] / wide, thumb[1] / tall].map((from) => from + (1 - from) * lift.value);
+      lens.style.translate = `${input.offsetLeft + x - wide / 2}px ${input.offsetTop + y - tall / 2}px`;
+      lens.style.scale = upright ? `${w * (1 - pull * 0.4)} ${h * (1 + pull)}` : `${w * (1 + pull)} ${h * (1 - pull * 0.4)}`;
+      lens.style.setProperty('--up', String(Math.min(1, Math.max(0, lift.value))));
+    }
+    function release() { down = false; lift.to(0); }
+    function end() {
+      if (held !== end) return;
+      held = null;
+      destroy(lens); lens.remove(); input.classList.remove('glass-held');
+      root.removeEventListener('pointerup', release, true); root.removeEventListener('pointercancel', release, true);
+    }
+    // The value is read every frame: precise dragging with Shift, for one,
+    // changes it without the browser's own drag.
+    function tick(step) {
+      if (held !== end) return false;
+      if (!input.isConnected) { end(); return false; }
+      if (calm) { at.set(share()); lift.set(down ? 1 : 0); } else { at.to(share()); at.step(step); lift.step(step); }
+      place();
+      if (down || lift.value > 0.04) return true;
+      end();
+      return false;
+    }
+    held = end;
+    input.after(lens); input.classList.add('glass-held'); place();
+    apply(lens, { variant: 'clear', refraction: 9, magnify: 1.12 });
+    lift.to(1); animate(tick);
+    root.addEventListener('pointerup', release, true); root.addEventListener('pointercancel', release, true);
+  }
+
   // ---------------- The page ----------------
   const inside = (node) => [...(node.matches('.solid') ? [node] : []), ...node.querySelectorAll('.solid')];
   const refresh = () => kept.forEach((_, node) => root.LiquidGlass.refresh(node));
@@ -111,12 +179,15 @@
     watcher.observe(html, { attributes: true, attributeFilter: ['data-theme', 'style'] });
     watcher.observe(doc.body, { childList: true, subtree: true });
     still.forEach((query) => query.addEventListener('change', refresh));
+    doc.addEventListener('pointerdown', hold, true);
   }
   // `media` switches a style sheet at once; `disabled` would load it again.
   function stop() {
     running = false;
     watcher.disconnect();
     still.forEach((query) => query.removeEventListener('change', refresh));
+    doc.removeEventListener('pointerdown', hold, true);
+    if (held) held();
     [...kept.keys()].forEach(uncover);
     doc.querySelectorAll('svg[data-liquid-glass]').forEach((node) => node.remove());
     html.classList.remove('glass-on');

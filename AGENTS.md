@@ -115,7 +115,7 @@ There are currently no repository commands for build, lint, formatting, type che
 - Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Write user-facing copy in English (US) in the code and add its translation to every file in `locales/` in the same change. The editor is the "Dashboard" in English and "Painel" in Portuguese; the address stays `/painel/`.
-- Solid surfaces by default: no glass effect and no live blur (`backdrop-filter`) in `styles.css`, the studio or the landing page. It held computers without a graphics card at 10 to 11 frames per second. A test checks it. Liquid Glass exists only as an option in Settings, off by default: `glass.js` downloads the unmodified library of `vendor/liquid-glass-2.0.0/` and `glass.css` when someone turns it on, Performance Mode keeps it off, and turning it off must leave nothing behind.
+- Solid surfaces by default: no glass effect and no live blur (`backdrop-filter`) in `styles.css`, the studio or the landing page. It held computers without a graphics card at 10 to 11 frames per second. A test checks it. Liquid Glass exists only as an option in Settings, off by default: `glass.js` downloads the unmodified library of `vendor/liquid-glass-2.0.0/` and `glass.css` when someone turns it on, Performance Mode keeps it off, and turning it off must leave nothing behind. Slider thumbs are plain CSS at rest and become one shared lens while held (`hold()` in `glass.js`); never give each slider its own filter.
 - AI items shine (end of `styles.css`, `.shine` in `landing.css`): the names carry the preset's two colours and the buttons that start the AI glow. New AI items join those selectors. Nothing moves in Performance Mode or with Reduce Motion.
 - Simple Mode keeps its layout. Structural interface changes belong in the studio.
 - Performance Mode never lowers export quality.
@@ -200,6 +200,7 @@ Do not repeat these without new evidence.
 - Testing the click remover only with made-up tones: it passed there and did almost nothing on real songs, because a click spoils the prediction that finds it. `declick()` in `studio/dsp.js` predicts from both sides and predicts again after each repair. Measure changes to it on dense music.
 - Smoothing the noise reduction over every band: it also lowered loud notes. Bands well over the sample are left alone (`sure` in `denoise()`).
 - Adding a studio menu without checking `menu(n)` in `tour-modules.js`: the tour finds menus by position.
+- Filling every `input[type=range]` of the page from `script.js`: it wrote over the studio's `--to`, in percent, and the track of the slider vanished while it was dragged. `updateRangeFill` leaves `.st-slider` alone.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps
