@@ -201,7 +201,7 @@ Do not repeat these without new evidence.
 - KARA 2 was compared with a Python reference on a real song with harmonies (33 dB apart with the same sections) and ran in Chrome on the processor only.
 - Duality ran on the live site, on the processor, only with a narration: the whole voice went to the lead, and the backing and the instrumental came out almost silent. It was not tried on a song with harmonies.
 - WebGPU was not tested with the real files of KARA 2, Duality, Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. All but the last ran on the processor.
-- The studio records from the browser's default microphone only: no choice of device or of mono and stereo. Stereo editing was measured in Chrome with test tones (each side, live and exported), not in other browsers.
+- Recording was tested with Chrome's simulated microphone, never with a real interface of two inputs. Stereo editing was measured in Chrome with test tones (each side, live and exported), not in other browsers.
 - Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
 - Nobody has judged by ear the echo removal and the rebuilt highs.
 - Google Drive, its file chooser included, was only tested against a simulated Google, never with a real account.

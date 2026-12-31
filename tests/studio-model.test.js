@@ -265,3 +265,39 @@ test('stereo: sides are saved, and nonsense from a file is dropped', () => {
   const { project, track } = stereo(); M.setSides(track.clips[0], (sides) => { sides[0].gain = -4; }); track.clips[1].sides = [{ from: 'X' }, null];
   const opened = M.normalize(M.copy(project)).tracks[0].clips; assert.deepEqual(opened[0].sides, track.clips[0].sides); assert.equal(opened[1].sides, null);
 });
+
+// ---------------- The volume line of a clip ----------------
+const lined = () => { const made = stereo(); const [clip] = made.track.clips; [[48000, 0], [96000, -20], [192000, -10]].forEach(([t, v]) => M.bend(clip, t, v)); return { ...made, clip }; };
+const levels = (project, times) => times.map((t) => { const clip = project.tracks[0].clips.find((item) => item.start <= t && M.clipEnd(item) > t); return Math.round(M.envelopeAt(clip, t - clip.start) * 1000) / 1000; });
+
+test('volume line: straight in dB, flat before and after, and none is 0 dB', () => {
+  const { clip, track } = lined();
+  assert.deepEqual([0, 48000, 72000, 96000, 144000, 200000].map((t) => M.envelopeAt(clip, t)), [0, 0, -10, -20, -15, -10]);
+  assert.equal(M.envelopeAt(track.clips[1], 100), 0);
+  M.bend(clip, 1e9, 99); assert.deepEqual(clip.envelope[clip.envelope.length - 1], { t: clip.length, v: 12 });
+});
+
+test('volume line: splitting, trimming, moving and undoing a trim keep the level of every moment', () => {
+  const { project, clip } = lined(); const times = [10000, 60000, 80000, 100000, 150000, 230000]; const before = levels(project, times);
+  M.split(project, 70000, [clip.id]); M.split(project, 120000, [project.tracks[0].clips[1].id]); assert.deepEqual(levels(project, times), before);
+  const [, middle] = project.tracks[0].clips; M.trim(project, middle, 'start', 90000); assert.equal(levels(project, [100000])[0], before[3]);
+  M.trim(project, middle, 'start', 70000); assert.deepEqual(levels(project, times), before);
+});
+
+test('volume line: it stretches with the speed', () => {
+  const { clip } = lined(); M.setTiming(clip, { speed: 2 });
+  assert.deepEqual([24000, 48000, 72000].map((t) => M.envelopeAt(clip, t)), [0, -20, -15]);
+});
+
+test('volume line: one part moves alone', () => {
+  const { track: { clips: [clip] } } = stereo();
+  M.bendPart(clip, 50000, 100000).forEach((point) => { point.v = -12; });
+  assert.deepEqual([0, 50000, 60000, 90000, 100000, 200000].map((t) => M.envelopeAt(clip, t)), [0, 0, -12, -12, 0, 0]);
+  clip.envelope.slice().forEach((point) => M.unbend(clip, point)); assert.equal(clip.envelope, null);
+});
+
+test('volume line: saved, sorted and cleaned when a project opens', () => {
+  const { project, clip } = lined(); clip.envelope.push({ t: 10, v: -99 }, { t: 'x', v: 1 }, null);
+  const [opened, other] = M.normalize(M.copy(project)).tracks[0].clips;
+  assert.deepEqual(opened.envelope[0], { t: 10, v: -60 }); assert.equal(opened.envelope.length, 4); assert.equal(other.envelope, null);
+});

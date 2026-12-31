@@ -108,9 +108,9 @@
     ] },
 
     { id: 'studio-start', group: 'studio', mode: 'studio', song: true, title: 'Timeline and clips', text: 'Import, move, cut and join clips on many tracks.', steps: (host) => [
-      { target: one('.st-tools'), title: 'Timeline tools', text: 'Add tracks, import audio or video, and choose between the selection tool and the split tool.' },
+      { target: one('.st-tools'), title: 'Timeline tools', text: 'Add tracks, import audio or video, and choose a tool: move clips (V), select time (T), split (C) or draw the volume (E).' },
       { target: one('.st-timeline'), title: 'Clips on tracks', text: 'Drag a clip to move it and its edges to trim it. Overlap two clips to make a crossfade. Click with the right button to see every action.' },
-      { target: () => document.querySelectorAll('.st-tools .st-icon')[2], title: 'Snap', text: 'Makes clips stick to the grid, to other clips and to markers. The arrow beside it chooses which.' },
+      { target: () => document.querySelectorAll('.st-tools .st-icon')[4], title: 'Snap', text: 'Makes clips stick to the grid, to other clips and to markers. The arrow beside it chooses which.' },
       { target: one('.st-transport-main'), title: 'Transport', text: 'Play, record, loop, metronome and BPM. The headphone volume does not change the export.' },
       { before: pane(host, 'browser'), target: one('.st-browser'), title: 'Files, presets and effects', text: 'Everything you import is listed here. Drag files, presets and effects to the timeline.' },
       { before: () => { pickClip(host)(); pane(host, 'inspector')(); }, target: one('.st-inspector'), title: 'Inspector', text: 'Shows the settings of what is selected: gain, fades, speed, pitch and effects of the clip or the track.' },

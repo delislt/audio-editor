@@ -50,7 +50,7 @@
     return Object.assign({
       id: uid('c'), assetId: asset.id, name: asset.name, start: Math.max(0, Math.round(start)), offset: 0, length: asset.frames,
       gain: 0, fadeIn: 0, fadeOut: 0, fadeInCurve: 'smooth', fadeOutCurve: 'smooth',
-      speed: 1, pitch: 0, fineTune: 0, stretch: 1, reverse: false, color: '', locked: false, muted: false, fx: [], sides: null,
+      speed: 1, pitch: 0, fineTune: 0, stretch: 1, reverse: false, color: '', locked: false, muted: false, fx: [], sides: null, envelope: null,
     }, options || {});
   }
 
@@ -103,7 +103,7 @@
   function joinSides(project, firstId, secondId, ids) {
     const first = trackOf(project, firstId); const second = trackOf(project, secondId);
     const strip = (track) => JSON.stringify([track.volume, track.gain, track.pan, track.mute, track.output, track.sends, track.fx.map(({ type, enabled, params }) => [type, enabled, params]), Object.values(track.automation)]);
-    const sound = (clip) => JSON.stringify([clip.assetId, clip.start, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.pitch, clip.fineTune, clip.stretch, clip.reverse, clip.muted, clip.fx.map(({ type, enabled, params }) => [type, enabled, params])]);
+    const sound = (clip) => JSON.stringify([clip.assetId, clip.start, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.pitch, clip.fineTune, clip.stretch, clip.reverse, clip.muted, clip.envelope, clip.fx.map(({ type, enabled, params }) => [type, enabled, params])]);
     const a = first.clips.filter((clip) => ids.includes(clip.id)); const b = second.clips.filter((clip) => ids.includes(clip.id));
     if (!a.length || a.length !== b.length || strip(first) !== strip(second) || a.some((clip, i) => sound(clip) !== sound(b[i]) || sidesOf(clip)[1].from || sidesOf(b[i])[0].from)) return false;
     a.forEach((clip, i) => setSides(clip, ([left]) => [left, copy(sidesOf(b[i])[1])]));
@@ -124,6 +124,24 @@
     const clips = pick(project, chosen).map(({ clip }) => clip); const off = clips.some((clip) => !sidesOf(clip)[side].off);
     clips.forEach((clip) => setSides(clip, (sides) => { sides[side].off = off; }));
     return chosen;
+  }
+
+  // ---------------- The volume line of a clip ----------------
+  // Points in dB, in frames from the start of the clip. They stay with the sound
+  // under them, so some may lie before or after what the clip shows now.
+  const envelopeAt = (clip, t) => (clip.envelope && clip.envelope.length ? automationAt(clip.envelope, t) : 0);
+  const shiftEnvelope = (clip, by) => { if (clip.envelope) clip.envelope.forEach((point) => { point.t += by; }); };
+  function bend(clip, t, v) {
+    const lane = { points: clip.envelope || [] }; const point = setPoint(lane, clamp(t, 0, clip.length), clamp(v, -60, 12)); clip.envelope = lane.points; return point;
+  }
+  function unbend(clip, point) { clip.envelope = (clip.envelope || []).filter((other) => other !== point); if (!clip.envelope.length) clip.envelope = null; }
+  // Points that let one part move by itself: a short slope at each end.
+  function bendPart(clip, from, to) {
+    const a = Math.round(clamp(from, 0, clip.length)); const b = Math.round(clamp(to, 0, clip.length)); if (b - a < 100) return [];
+    const slope = Math.min(RATE / 50, Math.floor((b - a) / 4)); const levels = [a, a + slope, b - slope, b].map((t) => [t, envelopeAt(clip, t)]);
+    clip.envelope = (clip.envelope || []).filter((point) => point.t <= a || point.t >= b || (point.t > a + slope && point.t < b - slope));
+    levels.forEach(([t, v], i) => { if ((i === 0 && a === 0) || (i === 3 && b === clip.length)) return; bend(clip, t, v); });
+    return clip.envelope.filter((point) => point.t >= a + slope && point.t <= b - slope);
   }
 
   // ---------------- Clip geometry ----------------
@@ -172,6 +190,7 @@
       const start = Math.round(clamp(to, Math.max(0, clip.start - Math.floor(hidden / rate)), end - MIN_CLIP));
       const delta = start - clip.start;
       if (!clip.reverse) clip.offset = Math.max(0, clip.offset + delta * rate);
+      shiftEnvelope(clip, -delta);
       clip.start = start;
       clip.length = end - start;
     } else {
@@ -193,6 +212,7 @@
     right.id = uid('c');
     right.fx.forEach((fx) => { fx.id = uid('f'); });
     right.start = at;
+    shiftEnvelope(right, -left);
     right.length = clip.length - left;
     right.fadeIn = 0;
     if (clip.reverse) clip.offset += right.length * rate; else right.offset += left * rate;
@@ -357,6 +377,7 @@
     clip.length = Math.max(MIN_CLIP, Math.round(used / clipRate(clip)));
     const ratio = clip.length / before;
     clip.fadeIn *= ratio; clip.fadeOut *= ratio;
+    if (clip.envelope) clip.envelope.forEach((point) => { point.t *= ratio; });
     limitFades(clip);
     return clip;
   }
@@ -611,6 +632,7 @@
     });
     const chain = (list) => (Array.isArray(list) ? list : []).filter((fx) => fx && typeof fx.type === 'string').map((fx) => ({ id: id(fx.id, 'f'), type: fx.type, enabled: fx.enabled !== false, params: fx.params && typeof fx.params === 'object' ? copy(fx.params) : {} }));
     const lanes = (value) => Object.fromEntries(Object.entries(value || {}).filter(([, lane]) => lane && Array.isArray(lane.points)).map(([key, lane]) => [key, { on: lane.on !== false, points: lane.points.filter((point) => point && Number.isFinite(point.t) && Number.isFinite(point.v)).map(({ t, v }) => ({ t: Math.max(0, Math.round(t)), v })).sort((a, b) => a.t - b.t) }]));
+    const envelope = (value) => { const points = (Array.isArray(value) ? value : []).filter((point) => point && Number.isFinite(point.t) && Number.isFinite(point.v)).slice(0, 5000).map(({ t, v }) => ({ t, v: clamp(v, -60, 12) })).sort((a, b) => a.t - b.t); return points.length ? points : null; };
     const sides = (value) => (Array.isArray(value) && value.length === 2 && value.every((side) => side && ['L', 'R', 'M', ''].includes(side.from)) ? value.map((side) => ({ from: side.from, gain: clamp(side.gain || 0, -60, 24), off: Boolean(side.off), flip: Boolean(side.flip) })) : null);
     const color = (value) => (/^#[0-9a-f]{6}$/i.test(value || '') ? value : '');
     input.tracks.filter(Boolean).forEach((source) => {
@@ -630,7 +652,7 @@
         const clip = createClip(asset, raw.start, {
           id: id(raw.id, 'c'), name: String(raw.name || asset.name).slice(0, 200), offset: clamp(raw.offset || 0, 0, asset.frames - 1),
           gain: clamp(raw.gain || 0, -60, 24), speed: clamp(raw.speed || 1, 0.25, 4), stretch: clamp(raw.stretch || 1, 0.25, 4), pitch: clamp(raw.pitch || 0, -24, 24), fineTune: clamp(raw.fineTune || 0, -100, 100),
-          reverse: Boolean(raw.reverse), color: color(raw.color), locked: Boolean(raw.locked), muted: Boolean(raw.muted), fx: chain(raw.fx), sides: sides(raw.sides),
+          reverse: Boolean(raw.reverse), color: color(raw.color), locked: Boolean(raw.locked), muted: Boolean(raw.muted), fx: chain(raw.fx), sides: sides(raw.sides), envelope: envelope(raw.envelope),
           fadeIn: Number(raw.fadeIn) || 0, fadeOut: Number(raw.fadeOut) || 0, fadeInCurve: FADES[raw.fadeInCurve] ? raw.fadeInCurve : 'smooth', fadeOutCurve: FADES[raw.fadeOutCurve] ? raw.fadeOutCurve : 'smooth',
         });
         clip.length = Math.max(1, Math.min(Math.round(raw.length), Math.ceil((asset.frames - clip.offset) / clipRate(clip))));
@@ -662,5 +684,6 @@
     fadeGain, clipFadeAt, automationAt, setPoint, beatFrames, gridStep, snap, snapPoints, nearest, formatTime, formatBars, parseTime,
     audible, groupOf, deleteTrack, duplicateTrack, usedAssets, History, normalize,
     MODES, sidesOf, modeOf, setSides, setMode, swapSides, matrix, heard, splitSides, joinSides, muteSide,
+    envelopeAt, bend, unbend, bendPart,
   };
 });

@@ -19,7 +19,8 @@ The first visit asks for the language, the environment and the look (full visual
 - Effects on a clip, a track, a bus or the master: tone, five-band EQ with a graph, filters, vocal boost, compressor, limiter, noise gate, de-esser, echo, reverb, 8D orbit, stereo width, distortion, pitch and gain. The 25 presets work here too, and chains can be saved.
 - Mixer with peak and RMS meters, sends, buses, groups, master limiter, and LUFS, true peak and correlation (ITU-R BS.1770-4).
 - Automation of volume, pan and effect controls.
-- Recording onto tracks with latency correction, freeze, render to a new track, make one clip.
+- Volume line on each clip, drawn over the waveform; it follows trims, splits and speed. A time tool selects any stretch, over clips too, and one part of a clip can be raised or lowered at once.
+- Recording onto tracks with a choice of microphone, mono, stereo or one input of an interface, a level meter before recording, latency correction, freeze, render to a new track, make one clip.
 - AI splitting puts each part on its own track, in time with the original; the parts add up to the original exactly.
 - Projects are saved on the device while you work, and as an `.aepj` file (a ZIP with `project.json` and the audio) that opens anywhere.
 - Export of the project, the selected time, the loop, a track with its group, every track, or clips, in every audio format and as video. Nothing is normalised unless asked.

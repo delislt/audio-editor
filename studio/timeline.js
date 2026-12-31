@@ -184,7 +184,6 @@
       c.fillStyle = color.line;
       for (let i = Math.ceil(this.scroll / step); i * step < last; i++) { const x = Math.round(this.x(i * step)); c.fillStyle = strongEvery && i % strongEvery === 0 ? color.strong : color.line; c.fillRect(x, 0, 1, Math.max(0, bottom)); }
       const { range } = app;
-      if (range) this.places.forEach((place) => { if (!range.tracks.includes(place.track.id)) return; const a = Math.max(0, this.x(range.from)); const b = Math.min(width, this.x(range.to)); if (b > a) { c.fillStyle = this.tint(color.primary, 0.2); c.fillRect(a, place.top - top, b - a, place.height); } });
       this.places.forEach((place) => {
         const y = place.top - top; if (y > height || y + place.height < 0) return;
         c.save(); c.beginPath(); c.rect(0, y, width, place.height); c.clip();
@@ -193,6 +192,7 @@
         c.restore();
         c.fillStyle = color.line; c.fillRect(0, y + place.height - 1, width, 1);
       });
+      if (range) this.places.forEach((place) => { if (!range.tracks.includes(place.track.id)) return; const a = Math.max(0, this.x(range.from)); const b = Math.min(width, this.x(range.to)); if (b <= a) return; const y = place.top - top; c.fillStyle = color.dark ? 'rgba(255,255,255,.2)' : 'rgba(23,25,31,.16)'; c.fillRect(a, y, b - a, place.height - 1); c.fillStyle = color.text; [range.from, range.to].forEach((t) => { const x = this.x(t); if (x >= 0 && x <= width) c.fillRect(Math.round(x), y, 1, place.height - 1); }); });
       if (app.recording) this.drawRecording(c, top, color);
       if (this.ghost) this.ghost.forEach((box) => { c.strokeStyle = color.primary; c.setLineDash([5, 4]); c.lineWidth = 1.5; c.strokeRect(this.x(box.from), box.y - top + 2, (box.to - box.from) / this.perPixel, box.height - 4); c.setLineDash([]); });
       const { loop } = project;
@@ -216,6 +216,7 @@
       if (title) { c.fillStyle = this.tint(own, selected ? 0.95 : color.dark ? 0.55 : 0.6); c.fillRect(a, top, b - a, title); }
       this.waves(c, clip, x, top + title, h - title, a, b, own, color).forEach((lane) => this.tag(c, lane, clip, Math.max(a, 0), b, color));
       this.drawFades(c, clip, x, w, top + title, h - title, color);
+      const drawing = this.tool === 'envelope' && !clip.locked && !place.track.locked; if (drawing || clip.envelope) this.drawEnvelope(c, clip, x, top + title, h - title, a, b, color, drawing);
       if (title) {
         c.font = `600 11px ${color.font}`; c.textBaseline = 'middle'; c.fillStyle = selected || color.dark ? '#fff' : '#17191f';
         const signs = [clip.locked ? '\u{1F512}\uFE0E' : '', clip.reverse ? '\u25C0' : '', clip.speed !== 1 ? `${clip.speed.toFixed(2)}x` : '', clip.pitch || clip.fineTune ? `${clip.pitch > 0 ? '+' : ''}${(clip.pitch + clip.fineTune / 100).toFixed(clip.fineTune ? 1 : 0)} st` : '', clip.stretch !== 1 ? `${Math.round(clip.stretch * 100)}%` : '', clip.gain ? app.formatDb(clip.gain) : '', clip.fx.some((fx) => fx.enabled) ? 'FX' : ''].filter(Boolean).join('  ');
@@ -227,7 +228,7 @@
       c.lineWidth = selected ? 2 : 1; c.strokeStyle = selected ? color.text : overlap ? this.tint('#ffffff', 0.5) : this.tint(own, 0.85);
       c.beginPath(); if (c.roundRect) c.roundRect(a + 0.5, top + 0.5, b - a - 1, h - 1, Math.min(6, w / 3)); else c.rect(a, top, b - a, h); c.stroke();
       c.globalAlpha = 1;
-      if (selected && !clip.locked && w > 40) { c.fillStyle = '#fff'; [x + clip.fadeIn / this.perPixel, x + w - clip.fadeOut / this.perPixel].forEach((at) => { if (at < -6 || at > width + 6) return; c.beginPath(); c.arc(M.clamp(at, x + 5, x + w - 5), top + title + 5, 4.5, 0, Math.PI * 2); c.fill(); c.strokeStyle = this.tint(own, 1); c.lineWidth = 1.5; c.stroke(); }); }
+      if (selected && !clip.locked && w > 40 && !drawing) { c.fillStyle = '#fff'; [x + clip.fadeIn / this.perPixel, x + w - clip.fadeOut / this.perPixel].forEach((at) => { if (at < -6 || at > width + 6) return; c.beginPath(); c.arc(M.clamp(at, x + 5, x + w - 5), top + title + 5, 4.5, 0, Math.PI * 2); c.fill(); c.strokeStyle = this.tint(own, 1); c.lineWidth = 1.5; c.stroke(); }); }
     }
 
     // A stereo clip shows its two sides, one above the other, as they sound. They
@@ -261,6 +262,7 @@
       if (!item || !item.levels) { c.fillStyle = this.tint(own, 0.5); c.fillRect(from, middle, to - from, 1); return; }
       const rate = item.buffer.sampleRate / RATE; const gain = M.dbToGain(clip.gain) * (side ? M.dbToGain(side.gain) * (side.flip ? -1 : 1) : 1) * (h / 2 - 1); const speed = M.clipRate(clip); const total = clip.offset + M.sourceLength(clip);
       const at = (px) => { const into = (px - x) * this.perPixel * speed; return (clip.reverse ? total - into : clip.offset + into) * rate; };
+      const loudness = clip.envelope ? (px) => gain * M.dbToGain(M.envelopeAt(clip, (px - x) * this.perPixel)) : () => gain;
       const group = this.perPixel * speed * rate; const step = this.app.lite ? 2 : 1;
       c.fillStyle = color.dark ? this.tint(own, 0.95) : this.tint(own, 1); c.strokeStyle = c.fillStyle;
       const begin = Math.max(Math.floor(from), Math.floor(x)); const end = Math.min(Math.ceil(to), Math.ceil(x + clip.length / this.perPixel));
@@ -277,7 +279,7 @@
           else for (let i = first; i < last; i++) { if (data[i * 2] < low) low = data[i * 2]; if (data[i * 2 + 1] > high) high = data[i * 2 + 1]; }
           if (high < low) continue;
           if (gain < 0) [low, high] = [high, low];
-          const up = Math.min(h / 2, high / 127 * gain); const down = Math.max(-h / 2, low / 127 * gain); c.rect(px, middle - up, step, Math.max(1, up - down));
+          const loud = loudness(px); const up = Math.min(h / 2, high / 127 * loud); const down = Math.max(-h / 2, low / 127 * loud); c.rect(px, middle - up, step, Math.max(1, up - down));
         }
         c.fill(); return;
       }
@@ -285,12 +287,24 @@
       const sample = (i) => { let sum = 0; data.forEach((channel) => { sum += channel[i] || 0; }); return sum / data.length; };
       c.lineWidth = 1.2; c.beginPath(); let started = false;
       if (group > 2) {
-        for (let px = begin; px < end; px++) { let a = at(px); let b = at(px + 1); if (a > b) [a, b] = [b, a]; let low = 1; let high = -1; for (let i = Math.max(0, Math.floor(a)); i < Math.min(length, Math.ceil(b) + 1); i++) data.forEach((channel) => { if (channel[i] < low) low = channel[i]; if (channel[i] > high) high = channel[i]; }); if (high >= low) c.rect(px, middle - (gain < 0 ? low : high) * gain, 1, Math.max(1, (high - low) * Math.abs(gain))); }
+        for (let px = begin; px < end; px++) { let a = at(px); let b = at(px + 1); if (a > b) [a, b] = [b, a]; let low = 1; let high = -1; for (let i = Math.max(0, Math.floor(a)); i < Math.min(length, Math.ceil(b) + 1); i++) data.forEach((channel) => { if (channel[i] < low) low = channel[i]; if (channel[i] > high) high = channel[i]; }); const size = loudness(px); if (high >= low) c.rect(px, middle - (size < 0 ? low : high) * size, 1, Math.max(1, (high - low) * Math.abs(size))); }
         c.fill();
       } else {
-        for (let px = begin; px <= end; px += 1) { const p = at(px); const i = Math.floor(p); if (i < 0 || i >= length) continue; const value = sample(i) + (sample(Math.min(length - 1, i + 1)) - sample(i)) * (p - i); if (started) c.lineTo(px, middle - value * gain); else { c.moveTo(px, middle - value * gain); started = true; } }
+        for (let px = begin; px <= end; px += 1) { const p = at(px); const i = Math.floor(p); if (i < 0 || i >= length) continue; const value = sample(i) + (sample(Math.min(length - 1, i + 1)) - sample(i)) * (p - i); const py = middle - value * loudness(px); if (started) c.lineTo(px, py); else { c.moveTo(px, py); started = true; } }
         c.stroke();
       }
+    }
+
+    // Where a level sits on the line: 0 dB in the middle, as a fader feels.
+    envelopeY(v, y, h) { return y + 3 + (1 - (v <= -60 ? 0 : 10 ** ((v - 12) / 40))) * (h - 6); }
+    envelopeV(at, y, h) { const share = M.clamp(1 - (at - y - 3) / (h - 6), 0, 1); return share < 0.02 ? -60 : Math.round((12 + 40 * Math.log10(share)) * 10) / 10; }
+    drawEnvelope(c, clip, x, y, h, from, to, color, drawing) {
+      const at = (px) => this.envelopeY(M.envelopeAt(clip, (px - x) * this.perPixel), y, h); const begin = Math.max(from, x); const end = Math.min(to, x + clip.length / this.perPixel); const ink = color.dark ? '#fff' : '#17191f'; const under = color.dark ? 'rgba(10,11,15,.7)' : 'rgba(255,255,255,.8)';
+      c.beginPath(); c.moveTo(begin, at(begin)); for (let px = begin + 2; px < end; px += 2) c.lineTo(px, at(px)); c.lineTo(end, at(end));
+      c.lineJoin = 'round'; c.strokeStyle = under; c.lineWidth = 3.5; c.stroke(); c.strokeStyle = ink; c.globalAlpha *= drawing ? 1 : 0.75; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = clip.muted ? 0.4 : 1; if (!drawing) return;
+      (clip.envelope || []).forEach((point) => { const px = x + point.t / this.perPixel; if (point.t < 0 || point.t > clip.length || px < from - 6 || px > to + 6) return; const py = this.envelopeY(point.v, y, h); c.beginPath(); c.arc(px, py, 4.5, 0, Math.PI * 2); c.fillStyle = ink; c.fill(); c.strokeStyle = under; c.lineWidth = 1.5; c.stroke(); });
+      const { tip } = this; if (!tip || tip.id !== clip.id) return; const text = this.app.formatDb(tip.v); c.font = `700 11px ${color.font}`; const w = c.measureText(text).width + 12; const left = M.clamp(x + tip.t / this.perPixel + 9, from + 2, Math.max(from + 2, to - w - 2)); const top = M.clamp(this.envelopeY(tip.v, y, h) - 22, y + 1, y + h - 19);
+      c.fillStyle = ink; c.beginPath(); if (c.roundRect) c.roundRect(left, top, w, 18, 6); else c.rect(left, top, w, 18); c.fill(); c.fillStyle = color.dark ? '#17191f' : '#fff'; c.textBaseline = 'middle'; c.fillText(text, left + 6, top + 9.5);
     }
 
     drawFades(c, clip, x, w, y, h, color) {
@@ -327,7 +341,7 @@
 
     drawRecording(c, top, color) {
       const take = this.app.recording; const x = this.x(take.from); const w = Math.max(1, take.frames / this.perPixel);
-      this.places.forEach((place) => { if (!take.tracks.includes(place.track.id)) return; const y = place.top - top + 2; const h = place.height - 5; c.fillStyle = 'rgba(255,87,77,.25)'; c.fillRect(x, y, w, h); c.fillStyle = '#ff574d'; const per = take.step / this.perPixel; take.peaks.forEach((peak, i) => { const px = x + i * per; if (px > -2 && px < this.width) c.fillRect(px, y + h / 2 - peak * h / 2, Math.max(1, per), Math.max(1, peak * h)); }); });
+      this.places.forEach((place) => { if (!take.tracks.includes(place.track.id)) return; const y = place.top - top + 2; const h = place.height - 5; c.fillStyle = 'rgba(255,87,77,.25)'; c.fillRect(x, y, w, h); c.fillStyle = '#ff574d'; const per = take.step / this.perPixel; const part = h / Math.max(1, take.peaks.length); take.peaks.forEach((peaks, side) => peaks.forEach((peak, i) => { const px = x + i * per; if (px > -2 && px < this.width) c.fillRect(px, y + part * (side + 0.5) - peak * part / 2, Math.max(1, per), Math.max(1, peak * part)); })); });
     }
 
     drawRuler(color, limit) {
@@ -335,6 +349,7 @@
       const { loop } = project;
       c.fillStyle = color.line; c.fillRect(0, 0, width, LOOP_BAR);
       if (loop.end > loop.start) { const a = Math.max(0, this.x(loop.start)); const b = Math.min(width, this.x(loop.end)); if (b > a) { c.fillStyle = loop.on ? color.primary : color.strong; c.beginPath(); if (c.roundRect) c.roundRect(a, 1, b - a, LOOP_BAR - 2, 3); else c.rect(a, 1, b - a, LOOP_BAR - 2); c.fill(); } }
+      const { range } = app; if (range) { const a = Math.max(0, this.x(range.from)); const b = Math.min(width, this.x(range.to)); if (b > a) { c.fillStyle = this.tint(color.primary, 0.32); c.fillRect(a, LOOP_BAR, b - a, height - LOOP_BAR); } }
       const step = M.gridStep(project, this.perPixel, 74, app.view.musical); const small = M.gridStep(project, this.perPixel, 9, app.view.musical);
       c.fillStyle = color.strong; for (let i = Math.ceil(this.scroll / small); i * small < this.frame(width); i++) c.fillRect(Math.round(this.x(i * small)), height - 5, 1, 5);
       c.font = `500 11px ${color.font}`; c.textBaseline = 'alphabetic';
@@ -438,7 +453,7 @@
     bindCanvas() {
       const { canvas, app } = this; const point = (event) => { const box = canvas.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
       const cursors = { body: 'grab', start: 'ew-resize', end: 'ew-resize', fadeIn: 'pointer', fadeOut: 'pointer', side: 'pointer' };
-      canvas.addEventListener('pointermove', (event) => { if (event.buttons) return; const { x, y } = point(event); const hit = this.hitAt(x, y); canvas.style.cursor = this.tool === 'split' ? 'text' : hit ? cursors[hit.zone] : 'default'; const tip = hit && hit.zone === 'side' ? root.AudioEditorI18n.t(hit.side ? 'Right channel. Press to mute it.' : 'Left channel. Press to mute it.') : ''; if (canvas.title !== tip) canvas.title = tip; });
+      canvas.addEventListener('pointermove', (event) => { if (event.buttons) return; const { x, y } = point(event); const hit = this.tool === 'select' ? this.hitAt(x, y) : null; canvas.style.cursor = this.tool === 'time' ? (this.rangeEdge(x, y) ? 'ew-resize' : 'text') : this.tool === 'envelope' ? (this.hitAt(x, y) ? 'crosshair' : 'default') : this.tool === 'split' ? 'text' : hit ? cursors[hit.zone] : 'default'; const tip = hit && hit.zone === 'side' ? root.AudioEditorI18n.t(hit.side ? 'Right channel. Press to mute it.' : 'Left channel. Press to mute it.') : ''; if (canvas.title !== tip) canvas.title = tip; });
       const touches = new Map();
       canvas.addEventListener('pointerdown', (event) => {
         if (event.pointerType === 'touch') {
@@ -451,6 +466,8 @@
         if (event.button) return;
         canvas.focus({ preventScroll: true }); Ui.closeMenu();
         const { x, y } = point(event); const touch = event.pointerType === 'touch'; const hit = this.hitAt(x, y, touch); const row = this.trackAt(y);
+        if (this.tool === 'time') { this.selectTime(event, x, y, row); return; }
+        if (this.tool === 'envelope' && hit) { this.drawVolume(event, hit, x, y, touch); return; }
         if (this.tool === 'split' && hit) { app.edit('Split', (project) => M.split(project, this.snapped(this.frame(x), event), [hit.clip.id])); return; }
         if (!hit) { if (touch) { this.pan(event, () => { app.selectClips([]); app.setRange(null); if (row) app.selectTrack(row.track.id); app.seek(this.snapped(this.frame(x), event)); }); return; } this.marquee(event, x, y, row); return; }
         const add = event.shiftKey || event.ctrlKey || event.metaKey; const was = app.selection.has(hit.clip.id);
@@ -461,8 +478,8 @@
         if (hit.zone === 'side') { app.edit('Mute a channel', (project) => M.muteSide(project, [...app.selection].includes(hit.clip.id) ? [...app.selection] : [hit.clip.id], hit.side)); return; }
         if (hit.zone === 'body') this.moveClips(event, hit, x, y, was && !add); else if (hit.zone === 'start' || hit.zone === 'end') this.trimClips(event, hit); else this.fadeClip(event, hit);
       });
-      canvas.addEventListener('dblclick', (event) => { const { x, y } = point(event); const hit = this.hitAt(x, y); if (hit) app.showPanel('clip'); });
-      canvas.addEventListener('contextmenu', (event) => { event.preventDefault(); const { x, y } = point(event); const hit = this.hitAt(x, y); if (hit && !app.selection.has(hit.clip.id)) app.selectClips([hit.clip.id]); const row = this.trackAt(y); if (row) app.selectTrack(row.track.id, true); if (hit) app.clipMenu({ x: event.clientX, y: event.clientY }); else app.laneMenu(row && row.track, this.snapped(this.frame(x), event), { x: event.clientX, y: event.clientY }); });
+      canvas.addEventListener('dblclick', (event) => { const { x, y } = point(event); const hit = this.hitAt(x, y); if (this.tool === 'time') { if (hit) { app.setRange({ from: hit.clip.start, to: M.clipEnd(hit.clip), tracks: [hit.track.id] }); app.selectClips([hit.clip.id]); app.seek(hit.clip.start); } return; } if (this.tool === 'envelope') { this.removePoint(hit, x, y); return; } if (hit) app.showPanel('clip'); });
+      canvas.addEventListener('contextmenu', (event) => { event.preventDefault(); const { x, y } = point(event); const hit = this.hitAt(x, y); if (this.tool === 'envelope' && this.removePoint(hit, x, y)) return; const t = this.snapped(this.frame(x), event); this.snapLine = null; if (this.tool === 'time' && this.inRange(x, y)) { app.laneMenu(null, t, { x: event.clientX, y: event.clientY }); return; } if (hit && !app.selection.has(hit.clip.id)) app.selectClips([hit.clip.id]); const row = this.trackAt(y); if (row) app.selectTrack(row.track.id, true); if (hit) app.clipMenu({ x: event.clientX, y: event.clientY }); else app.laneMenu(row && row.track, t, { x: event.clientX, y: event.clientY }); });
       canvas.addEventListener('keydown', (event) => this.keys(event));
     }
 
@@ -479,17 +496,62 @@
       root.addEventListener('pointermove', move); root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
     }
 
+    // ---------------- Selecting time ----------------
+    inRange(x, y) { const { range } = this.app; const row = this.trackAt(y); const t = this.frame(x); return Boolean(range && row && range.tracks.includes(row.track.id) && t >= range.from && t <= range.to); }
+    // The end that stays when the other one is dragged, or null.
+    rangeEdge(x, y) { const { range } = this.app; const row = this.trackAt(y); if (!range || !row || !range.tracks.includes(row.track.id)) return null; if (Math.abs(this.x(range.from) - x) < 6) return { from: range.to }; return Math.abs(this.x(range.to) - x) < 6 ? { from: range.from } : null; }
+    selectTime(event, x, y, row) {
+      const { range } = this.app; const edge = this.rangeEdge(x, y); const t = this.frame(x);
+      if (edge) { this.marquee(event, x, y, row, { start: edge.from, tracks: range.tracks }); return; }
+      if (event.shiftKey) { const start = range ? (Math.abs(t - range.from) > Math.abs(t - range.to) ? range.from : range.to) : this.app.position(); this.marquee(event, x, y, row, { start, tracks: range ? range.tracks : row ? [row.track.id] : [], now: true }); return; }
+      this.marquee(event, x, y, row, {});
+    }
+
+    // ---------------- The volume line ----------------
+    pointAt(hit, x, y, touch) {
+      if (!hit) return -1; const top = hit.y + hit.title; const h = hit.h - hit.title; const reach = touch ? 20 : 9; let best = -1; let gap = reach;
+      (hit.clip.envelope || []).forEach((point, i) => { if (point.t < 0 || point.t > hit.clip.length) return; const away = Math.hypot(hit.x + point.t / this.perPixel - x, this.envelopeY(point.v, top, h) - y); if (away < gap) { gap = away; best = i; } }); return best;
+    }
+    removePoint(hit, x, y) {
+      const index = this.pointAt(hit, x, y); if (index < 0 || hit.clip.locked || hit.track.locked) return false;
+      this.app.edit('Clip volume', (project) => { const { clip } = M.find(project, hit.clip.id); M.unbend(clip, clip.envelope[index]); }); this.app.refresh(); return true;
+    }
+    // Press the line to add a point, drag it, or drag it out of the clip to
+    // remove it. Inside a selected time, that part moves as a whole.
+    drawVolume(event, hit, x, y, touch) {
+      const { app } = this; const { id } = hit.clip; app.selectClips([id]); app.selectTrack(hit.track.id, true); if (hit.clip.locked || hit.track.locked) { app.message('These clips are locked.', 'info'); return; }
+      const top = hit.y + hit.title; const h = hit.h - hit.title; const index = this.pointAt(hit, x, y, touch); const part = index < 0 && this.inRange(x, y) ? { from: app.range.from - hit.clip.start, to: app.range.to - hit.clip.start } : null;
+      const old = index < 0 ? null : hit.clip.envelope[index]; const startT = old ? old.t : (x - hit.x) * this.perPixel; let moved = false; app.beginDrag('Clip volume'); this.dragging = true;
+      const at = (next) => {
+        const box = this.canvas.getBoundingClientRect(); const nx = next ? next.clientX - box.left : x; const ny = next ? next.clientY - box.top : y; const v = this.envelopeV(ny, top, h); const gone = Boolean(old) && (ny < hit.y - 24 || ny > hit.y + hit.h + 24);
+        app.dragTo((project) => {
+          const { clip } = M.find(project, id); const points = clip.envelope || [];
+          if (part) { const by = v - M.envelopeAt(clip, startT); M.bendPart(clip, part.from, part.to).forEach((point) => { point.v = M.clamp(point.v + by, -60, 12); }); this.tip = { id, t: startT, v }; return; }
+          if (gone) { M.unbend(clip, points[index]); this.tip = null; return; }
+          // A point stays between its neighbours.
+          const before = old ? points[index - 1] : [...points].reverse().find((point) => point.t < startT); const after = old ? points[index + 1] : points.find((point) => point.t > startT);
+          const t = M.clamp(startT + (nx - x) * this.perPixel, before ? before.t + 48 : 0, after ? after.t - 48 : clip.length); if (old) M.unbend(clip, points[index]); M.bend(clip, t, v); this.tip = { id, t, v };
+        });
+      };
+      if (!old) at();
+      Ui.drag(event, (next) => { if (!moved && Math.hypot(next.clientX - event.clientX, next.clientY - event.clientY) < 3) return; moved = true; at(next); }, (next, cancel) => { this.tip = null; this.dragging = false; app.endDrag(!cancel && (moved || !old)); app.refresh(); });
+    }
+
     // Dragging over empty space selects a stretch of time on the tracks it covers.
-    marquee(event, x, y, row) {
-      const { app } = this; const start = this.frame(x); const topStart = y + this.lanes.scrollTop; const keep = event.shiftKey || event.ctrlKey || event.metaKey ? [...app.selection] : []; let moved = false;
+    // The time tool does it anywhere: `time` may bring the end that stays and the
+    // tracks.
+    marquee(event, x, y, row, time) {
+      const { app } = this; const start = time && time.start !== undefined ? time.start : this.frame(x); const fixed = time && time.tracks; const topStart = y + this.lanes.scrollTop; const keep = time ? [] : event.shiftKey || event.ctrlKey || event.metaKey ? [...app.selection] : []; let moved = false;
       if (row) app.selectTrack(row.track.id, true);
-      Ui.drag(event, (next) => {
-        const box = this.canvas.getBoundingClientRect(); const nx = next.clientX - box.left; if (!moved && Math.abs(nx - x) < 4) return; moved = true;
-        const a = this.snapped(start, next); const b = this.snapped(this.frame(nx), next); const ny = next.clientY - box.top + this.lanes.scrollTop; const low = Math.min(topStart, ny); const high = Math.max(topStart, ny);
-        const tracks = this.places.filter((place) => place.top < high && place.top + place.height > low && place.track.type !== 'bus').map((place) => place.track.id);
+      const reach = (next) => {
+        const box = this.canvas.getBoundingClientRect(); const nx = next.clientX - box.left; if (!moved && next !== event && Math.abs(nx - x) < 4) return; moved = true;
+        const a = fixed ? start : this.snapped(start, next); const b = this.snapped(this.frame(nx), next); const ny = next.clientY - box.top + this.lanes.scrollTop; const low = Math.min(topStart, ny); const high = Math.max(topStart, ny);
+        const tracks = fixed || this.places.filter((place) => place.top < high && place.top + place.height > low && place.track.type !== 'bus').map((place) => place.track.id);
         const from = Math.min(a, b); const to = Math.max(a, b); app.setRange(tracks.length && to > from ? { from, to, tracks } : null);
         app.selectClips([...keep, ...app.project.tracks.filter((track) => tracks.includes(track.id)).flatMap((track) => track.clips.filter((clip) => clip.start < to && M.clipEnd(clip) > from).map((clip) => clip.id))]);
-      }, (next, cancel) => { this.snapLine = null; if (!moved && !cancel) { app.selectClips(keep); app.setRange(null); app.seek(this.snapped(start, event)); } this.redraw(); });
+      };
+      if (time && time.now) reach(event);
+      Ui.drag(event, reach, (next, cancel) => { this.snapLine = null; if (time && moved && app.range && !app.playing) app.seek(app.range.from); if (!moved && !cancel && !(fixed && !time.now)) { app.selectClips(keep); app.setRange(null); app.seek(this.snapped(start, event)); } this.redraw(); });
     }
 
     moveClips(event, hit, x, y, tapSelects) {

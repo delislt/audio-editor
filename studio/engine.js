@@ -121,7 +121,7 @@
 
     // What decides when and how clips are played. Values that can change live
     // (gain, effect settings) are left out.
-    static score(track) { return JSON.stringify([track.frozen, track.clips.map((clip) => [clip.id, clip.assetId, clip.start, clip.offset, clip.length, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.stretch, clip.reverse, clip.muted, FX.shape(clip.fx), Boolean(clip.sides)])]); }
+    static score(track) { return JSON.stringify([track.frozen, track.clips.map((clip) => [clip.id, clip.assetId, clip.start, clip.offset, clip.length, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.stretch, clip.reverse, clip.muted, FX.shape(clip.fx), Boolean(clip.sides), clip.envelope || 0])]); }
 
     // New values for nodes that already exist.
     update(project, now) {
@@ -235,7 +235,8 @@
       const level = ctx.createGain(); level.gain.value = M.dbToGain(clip.gain);
       const fx = FX.build(ctx, clip.fx, { ...this.env, seconds: from / RATE });
       fx.restart(when, from / RATE);
-      source.connect(shape); if (shift) shape.connect(shift.input); (shift ? shift.output : shape).connect(level);
+      let line = null; if (clip.envelope) { line = ctx.createGain(); this.drawEnvelope(line.gain, clip, into, into + (to - from), when); }
+      if (line) source.connect(line).connect(shape); else source.connect(shape); if (shift) shape.connect(shift.input); (shift ? shift.output : shape).connect(level);
       const sides = clip.sides ? this.route(level, clip, fx.input) : null; if (!sides) level.connect(fx.input);
       const wait = strip.clipLatency - fx.latency;
       let last = fx.output; let delay = null;
@@ -248,6 +249,14 @@
       const voice = { clip, trackId: track.id, source, level, shape, sides, shift, semitones: assets.semitones(clip), base: shift ? assets.semitones(clip) - sound.missing : 0, made: shift ? sound.stretch : clip.stretch, pace: shift ? sound.stretch / clip.stretch : 1, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
       this.voices.add(voice);
       return voice;
+    }
+
+    // The volume line. Straight in dB, as it is drawn.
+    drawEnvelope(param, clip, from, to, when) {
+      const level = (t) => Math.pow(10, M.envelopeAt(clip, t) / 20); const at = (t) => when + (t - from) / RATE;
+      param.setValueAtTime(level(from), when);
+      clip.envelope.forEach((point) => { if (point.t > from && point.t < to) param.exponentialRampToValueAtTime(level(point.t), at(point.t)); });
+      param.exponentialRampToValueAtTime(level(to), at(to));
     }
 
     // Which channel goes to which side, and how loud.
@@ -548,8 +557,8 @@
     glide(track, frame) {
       const [frozen, before] = JSON.parse(this.scores[track.id] || '[null,[]]'); const [still, after] = JSON.parse(Mix.score(track));
       if (JSON.stringify(frozen) !== JSON.stringify(still) || before.length !== after.length) return false;
-      // Length, fades, speed and stretch.
-      const rest = (list) => JSON.stringify(list.map((value, i) => ([4, 5, 6, 9, 10].includes(i) ? 0 : value)));
+      // Length, fades, speed, stretch and the volume line, which moves with them.
+      const rest = (list) => JSON.stringify(list.map((value, i) => ([4, 5, 6, 9, 10, 14].includes(i) ? 0 : value)));
       const moved = [];
       for (let i = 0; i < after.length; i++) {
         if (JSON.stringify(before[i]) === JSON.stringify(after[i])) continue;
@@ -615,13 +624,32 @@
     seek(frame) { if (this.playing) return this.play(this.project, frame); this.start = frame; this.options.onState(); return Promise.resolve(); }
 
     // ---------------- Recording ----------------
-    // Resolves once the microphone is open and the transport is moving.
-    async record(project, from, onData) {
+    // options: { device, channels }. Channels: '' as the device gives them,
+    // 'stereo', 'mono' (mixed), 'left' or 'right' (one input of an interface).
+    async openInput(options) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot record audio. Use a recent Chrome, Edge, Firefox or Safari.');
+      const { device, channels } = options || {};
+      const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(device ? { deviceId: { exact: device } } : {}), ...(channels ? { channelCount: { ideal: channels === 'mono' ? 1 : 2 } } : {}) };
+      try { return await navigator.mediaDevices.getUserMedia({ audio }); } catch (error) {
+        if (device && /Overconstrained|NotFound/.test(error.name)) throw new Error('The chosen microphone is not connected. Choose another one in Recording options.');
+        if (/NotFound/.test(error.name)) throw new Error('No microphone was found.');
+        if (/NotReadable/.test(error.name)) throw new Error('The microphone is in use by another program.');
+        throw new Error('Microphone access was blocked. Allow the microphone for this site and try again.');
+      }
+    }
+
+    // The channels to keep, out of what the device gives.
+    pickInput(ctx, source, channels) {
+      if (channels === 'mono') { const mix = ctx.createGain(); mix.channelCount = 1; mix.channelCountMode = 'explicit'; return source.connect(mix); }
+      if (channels === 'left' || channels === 'right') { const split = ctx.createChannelSplitter(2); const one = ctx.createGain(); source.connect(split); split.connect(one, channels === 'right' ? 1 : 0); return one; }
+      return source;
+    }
+
+    // Resolves once the microphone is open and the transport is moving.
+    async record(project, from, onData, options) {
       await this.wake();
       if (!this.worklets) throw new Error('This browser cannot record audio. Use a recent Chrome, Edge, Firefox or Safari.');
-      let stream;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (error) { throw new Error('Microphone access was blocked. Allow the microphone for this site and try again.'); }
+      const stream = await this.openInput(options);
       const session = { stream, chunks: [], first: null, frames: 0, stopped: false };
       // Firefox only takes a microphone at its own sample rate.
       let ctx = this.ctx;
@@ -632,7 +660,7 @@
       session.rate = ctx.sampleRate;
       session.shift = session.own ? this.ctx.currentTime - ctx.currentTime : 0;
       session.node = new root.AudioWorkletNode(ctx, 'studio-recorder', { numberOfInputs: 1, numberOfOutputs: 1 });
-      const mute = ctx.createGain(); mute.gain.value = 0; session.source.connect(session.node).connect(mute).connect(ctx.destination);
+      const mute = ctx.createGain(); mute.gain.value = 0; this.pickInput(ctx, session.source, options && options.channels).connect(session.node).connect(mute).connect(ctx.destination);
       session.node.port.onmessage = ({ data }) => {
         if (data.done) { if (session.finish) session.finish(); return; }
         if (session.first === null) session.first = data.frame;

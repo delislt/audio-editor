@@ -101,7 +101,7 @@
   'Timeline and clips': 'Timeline e clipes',
   'Import, move, cut and join clips on many tracks.': 'Importe, mova, corte e junte clipes em várias faixas.',
   'Timeline tools': 'Ferramentas da timeline',
-  'Add tracks, import audio or video, and choose between the selection tool and the split tool.': 'Adicione faixas, importe áudio ou vídeo e escolha entre a ferramenta de seleção e a de corte.',
+  'Add tracks, import audio or video, and choose a tool: move clips (V), select time (T), split (C) or draw the volume (E).': 'Adicione faixas, importe áudio ou vídeo e escolha a ferramenta: mover clipes (V), selecionar tempo (T), cortar (C) ou desenhar o volume (E).',
   'Clips on tracks': 'Clipes nas faixas',
   'Drag a clip to move it and its edges to trim it. Overlap two clips to make a crossfade. Click with the right button to see every action.': 'Arraste um clipe para movê-lo e as bordas para apará-lo. Sobreponha dois clipes e use o crossfade. O botão direito mostra todas as ações.',
   'Makes clips stick to the grid, to other clips and to markers. The arrow beside it chooses which.': 'Alinha os clipes à grade, a outros clipes e a marcadores. A seta ao lado define a quais.',

@@ -24,6 +24,14 @@
 .st-btn[aria-pressed="true"] { background: var(--vibe-primary); color: #fff; }
 .st-btn:disabled { opacity: .4; cursor: default; }
 .st-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-input { display: grid; gap: 14px; }
+.st-input-level { display: grid; grid-template-columns: 14px minmax(0, 1fr) 58px; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; }
+.st-input-level + .st-input-level { margin-top: 8px; }
+.st-input-level output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.st-input-bar { height: 10px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.st-input-bar b { display: block; height: 100%; border-radius: 6px; background: #34d399; transform-origin: left; transform: scaleX(var(--level, 0)); }
+.st-input-bar b.hot { background: #ff574d; }
+.st-record-more { margin-left: -6px; }
 .st-side { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 6px; }
 .st-side.none { opacity: .45; }
 .st-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -384,7 +392,7 @@
   .st-empty h2 { font-size: 21px; }
   .st-tags, .st-keys, .st-export-form, .st-tag-fields { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 480px) { .st-menus, .st-home { display: none; } .st-all-menus { display: grid; } .st-menu kbd, [data-command="stop"] { display: none; } .st-save { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .st-top .editor-mode-toggle { margin: 0; } .st-top .editor-mode-toggle button { padding: 0 9px; }  .st-task { position: absolute; top: 104px; left: 8px; right: 8px; z-index: 9; max-width: none; } }
+@media (max-width: 480px) { .st-menus, .st-home { display: none; } .st-all-menus { display: grid; } .st-menu kbd, [data-command="stop"], .st-record-more { display: none; } .st-save { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .st-top .editor-mode-toggle { margin: 0; } .st-top .editor-mode-toggle button { padding: 0 9px; }  .st-task { position: absolute; top: 104px; left: 8px; right: 8px; z-index: 9; max-width: none; } }
 @media (max-height: 520px) { .st-transport-main { height: 42px; } .st-bottom { max-height: 52dvh; } }
 @media (prefers-reduced-motion: reduce) { .studio * { animation: none !important; transition: none !important; } }
 
