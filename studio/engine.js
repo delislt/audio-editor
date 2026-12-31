@@ -121,7 +121,7 @@
 
     // What decides when and how clips are played. Values that can change live
     // (gain, effect settings) are left out.
-    static score(track) { return JSON.stringify([track.frozen, track.clips.map((clip) => [clip.id, clip.assetId, clip.start, clip.offset, clip.length, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.stretch, clip.reverse, clip.muted, FX.shape(clip.fx)])]); }
+    static score(track) { return JSON.stringify([track.frozen, track.clips.map((clip) => [clip.id, clip.assetId, clip.start, clip.offset, clip.length, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.stretch, clip.reverse, clip.muted, FX.shape(clip.fx), Boolean(clip.sides)])]); }
 
     // New values for nodes that already exist.
     update(project, now) {
@@ -152,6 +152,7 @@
         if (!found) return;
         FX.glide(voice.level.gain, M.dbToGain(found.clip.gain), ctx);
         voice.fx.set(found.clip.fx);
+        if (voice.sides) M.matrix(found.clip).forEach((row, out) => row.forEach((value, from) => FX.glide(voice.sides[out][from].gain, value, ctx)));
       });
     }
 
@@ -234,7 +235,8 @@
       const level = ctx.createGain(); level.gain.value = M.dbToGain(clip.gain);
       const fx = FX.build(ctx, clip.fx, { ...this.env, seconds: from / RATE });
       fx.restart(when, from / RATE);
-      source.connect(shape); if (shift) shape.connect(shift.input); (shift ? shift.output : shape).connect(level).connect(fx.input);
+      source.connect(shape); if (shift) shape.connect(shift.input); (shift ? shift.output : shape).connect(level);
+      const sides = clip.sides ? this.route(level, clip, fx.input) : null; if (!sides) level.connect(fx.input);
       const wait = strip.clipLatency - fx.latency;
       let last = fx.output; let delay = null;
       if (wait > 1e-6) { delay = FX.delayOf(ctx, 1, wait); last = last.connect(delay); }
@@ -243,9 +245,16 @@
       // Half a sample short: a length that lands a hair after its last sample
       // plays one more, on top of the next clip, and a cut would click.
       source.start(when, sound.offset + into / RATE * sound.rate, Math.max(0.5, to - from - 0.5) / RATE * sound.rate);
-      const voice = { clip, trackId: track.id, source, level, shape, shift, semitones: assets.semitones(clip), base: shift ? assets.semitones(clip) - sound.missing : 0, made: shift ? sound.stretch : clip.stretch, pace: shift ? sound.stretch / clip.stretch : 1, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
+      const voice = { clip, trackId: track.id, source, level, shape, sides, shift, semitones: assets.semitones(clip), base: shift ? assets.semitones(clip) - sound.missing : 0, made: shift ? sound.stretch : clip.stretch, pace: shift ? sound.stretch / clip.stretch : 1, fx, delay, from: when, until: when + length, tail: FX.tail(clip.fx) + 0.2 };
       this.voices.add(voice);
       return voice;
+    }
+
+    // Which channel goes to which side, and how loud.
+    route(from, clip, to) {
+      const { ctx } = this; const wide = ctx.createGain(); wide.channelCount = 2; wide.channelCountMode = 'explicit';
+      const split = ctx.createChannelSplitter(2); const merge = ctx.createChannelMerger(2); from.connect(wide).connect(split); merge.connect(to);
+      return M.matrix(clip).map((row, out) => row.map((value, channel) => { const node = ctx.createGain(); node.gain.value = value; split.connect(node, channel); node.connect(merge, 0, out); return node; }));
     }
 
     drawFades(param, clip, from, to, when) {

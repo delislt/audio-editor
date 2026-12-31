@@ -50,8 +50,80 @@
     return Object.assign({
       id: uid('c'), assetId: asset.id, name: asset.name, start: Math.max(0, Math.round(start)), offset: 0, length: asset.frames,
       gain: 0, fadeIn: 0, fadeOut: 0, fadeInCurve: 'smooth', fadeOutCurve: 'smooth',
-      speed: 1, pitch: 0, fineTune: 0, stretch: 1, reverse: false, color: '', locked: false, muted: false, fx: [],
+      speed: 1, pitch: 0, fineTune: 0, stretch: 1, reverse: false, color: '', locked: false, muted: false, fx: [], sides: null,
     }, options || {});
+  }
+
+  // ---------------- The two sides of a clip ----------------
+  // What the left and the right side play: a channel of the file ('L', 'R'),
+  // both mixed ('M') or nothing (''), each with its own volume, mute and phase.
+  // Null, the usual case, is the file as it is.
+  const SIDE = { gain: 0, off: false, flip: false };
+  const MODES = { stereo: 'LR', swap: 'RL', left: 'LL', right: 'RR', mono: 'MM', onlyLeft: 'L-', onlyRight: '-R' };
+  const sidesOf = (clip) => (clip.sides || ['L', 'R'].map((from) => ({ from, ...SIDE })));
+  const modeOf = (clip) => { const now = sidesOf(clip).map((side) => side.from || '-').join(''); return Object.keys(MODES).find((mode) => MODES[mode] === now) || 'custom'; };
+  // Changes the sides and forgets them when nothing is left to say.
+  function setSides(clip, change) {
+    const sides = copy(sidesOf(clip)); const next = change(sides) || sides;
+    clip.sides = next.every((side, i) => side.from === 'LR'[i] && !side.gain && !side.off && !side.flip) ? null : next;
+    return clip;
+  }
+  const setMode = (clip, mode) => setSides(clip, (sides) => { [...MODES[mode]].forEach((from, i) => { sides[i].from = from === '-' ? '' : from; }); });
+  const swapSides = (clip) => setSides(clip, ([left, right]) => [right, left]);
+  // How much of each channel reaches each side: [[L to L, R to L], [L to R, R to R]].
+  function matrix(clip) {
+    return sidesOf(clip).map(({ from, gain, off, flip }) => { const level = off ? 0 : dbToGain(gain) * (flip ? -1 : 1); return from === 'M' ? [level / 2, level / 2] : [from === 'L' ? level : 0, from === 'R' ? level : 0]; });
+  }
+  // The channels as this clip plays them, without its gain, fades and effects.
+  function heard(clip, channels) {
+    if (!clip.sides) return channels;
+    const left = channels[0]; const right = channels[1] || left;
+    return matrix(clip).map(([a, b]) => left.map((value, i) => value * a + right[i] * b));
+  }
+
+  // Puts the two sides of clips on two tracks. With `mono` each one plays in the
+  // middle; without it they stay where they were, so the sum is the same sound.
+  function splitSides(project, ids, mono) {
+    const made = [];
+    project.tracks.slice().filter((track) => track.type === 'audio' && !track.locked && !track.frozen).forEach((track) => {
+      const places = track.clips.map((clip, i) => (ids.includes(clip.id) && !clip.locked ? i : -1)).filter((i) => i >= 0); if (!places.length) return;
+      const whole = places.length === track.clips.length; const { name } = track;
+      const other = duplicateTrack(project, track.id); const twins = places.map((i) => other.clips[i]); other.clips = twins;
+      const none = { from: '', ...SIDE }; const own = places.map((i) => track.clips[i]);
+      own.forEach((clip) => setSides(clip, ([left]) => [left, mono ? { ...left } : { ...none }]));
+      twins.forEach((clip) => setSides(clip, ([, right]) => [mono ? { ...right } : { ...none }, right]));
+      if (whole) track.name = `${name} L`; other.name = `${name} R`;
+      made.push(...own.map((clip) => clip.id), ...twins.map((clip) => clip.id));
+    });
+    return made;
+  }
+
+  // The other way round, without making new audio: when every clip of the first
+  // track is the left side of a clip of the second. False when it is not so.
+  function joinSides(project, firstId, secondId, ids) {
+    const first = trackOf(project, firstId); const second = trackOf(project, secondId);
+    const strip = (track) => JSON.stringify([track.volume, track.gain, track.pan, track.mute, track.output, track.sends, track.fx.map(({ type, enabled, params }) => [type, enabled, params]), Object.values(track.automation)]);
+    const sound = (clip) => JSON.stringify([clip.assetId, clip.start, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInCurve, clip.fadeOutCurve, clip.speed, clip.pitch, clip.fineTune, clip.stretch, clip.reverse, clip.muted, clip.fx.map(({ type, enabled, params }) => [type, enabled, params])]);
+    const a = first.clips.filter((clip) => ids.includes(clip.id)); const b = second.clips.filter((clip) => ids.includes(clip.id));
+    if (!a.length || a.length !== b.length || strip(first) !== strip(second) || a.some((clip, i) => sound(clip) !== sound(b[i]) || sidesOf(clip)[1].from || sidesOf(b[i])[0].from)) return false;
+    a.forEach((clip, i) => setSides(clip, ([left]) => [left, copy(sidesOf(b[i])[1])]));
+    second.clips = second.clips.filter((clip) => !b.includes(clip));
+    if (!second.clips.length) deleteTrack(project, secondId);
+    if (/ L$/.test(first.name) && second.name === first.name.replace(/L$/, 'R')) first.name = first.name.slice(0, -2);
+    return true;
+  }
+
+  // Silences one side of the clips, or only of the part between two frames.
+  function muteSide(project, ids, side, range) {
+    let chosen = ids;
+    if (range) {
+      const all = () => project.tracks.filter((track) => range.tracks.includes(track.id) && !track.locked && !track.frozen).flatMap((track) => track.clips.filter((clip) => !clip.locked && clip.start < range.to && clipEnd(clip) > range.from));
+      [range.from, range.to].forEach((at) => { const under = all().map((clip) => clip.id); if (under.length) split(project, at, under); });
+      chosen = all().filter((clip) => clip.start >= range.from - 1 && clipEnd(clip) <= range.to + 1).map((clip) => clip.id);
+    }
+    const clips = pick(project, chosen).map(({ clip }) => clip); const off = clips.some((clip) => !sidesOf(clip)[side].off);
+    clips.forEach((clip) => setSides(clip, (sides) => { sides[side].off = off; }));
+    return chosen;
   }
 
   // ---------------- Clip geometry ----------------
@@ -539,6 +611,7 @@
     });
     const chain = (list) => (Array.isArray(list) ? list : []).filter((fx) => fx && typeof fx.type === 'string').map((fx) => ({ id: id(fx.id, 'f'), type: fx.type, enabled: fx.enabled !== false, params: fx.params && typeof fx.params === 'object' ? copy(fx.params) : {} }));
     const lanes = (value) => Object.fromEntries(Object.entries(value || {}).filter(([, lane]) => lane && Array.isArray(lane.points)).map(([key, lane]) => [key, { on: lane.on !== false, points: lane.points.filter((point) => point && Number.isFinite(point.t) && Number.isFinite(point.v)).map(({ t, v }) => ({ t: Math.max(0, Math.round(t)), v })).sort((a, b) => a.t - b.t) }]));
+    const sides = (value) => (Array.isArray(value) && value.length === 2 && value.every((side) => side && ['L', 'R', 'M', ''].includes(side.from)) ? value.map((side) => ({ from: side.from, gain: clamp(side.gain || 0, -60, 24), off: Boolean(side.off), flip: Boolean(side.flip) })) : null);
     const color = (value) => (/^#[0-9a-f]{6}$/i.test(value || '') ? value : '');
     input.tracks.filter(Boolean).forEach((source) => {
       const track = createTrack(project, source.type, String(source.name || '').slice(0, 80));
@@ -557,7 +630,7 @@
         const clip = createClip(asset, raw.start, {
           id: id(raw.id, 'c'), name: String(raw.name || asset.name).slice(0, 200), offset: clamp(raw.offset || 0, 0, asset.frames - 1),
           gain: clamp(raw.gain || 0, -60, 24), speed: clamp(raw.speed || 1, 0.25, 4), stretch: clamp(raw.stretch || 1, 0.25, 4), pitch: clamp(raw.pitch || 0, -24, 24), fineTune: clamp(raw.fineTune || 0, -100, 100),
-          reverse: Boolean(raw.reverse), color: color(raw.color), locked: Boolean(raw.locked), muted: Boolean(raw.muted), fx: chain(raw.fx),
+          reverse: Boolean(raw.reverse), color: color(raw.color), locked: Boolean(raw.locked), muted: Boolean(raw.muted), fx: chain(raw.fx), sides: sides(raw.sides),
           fadeIn: Number(raw.fadeIn) || 0, fadeOut: Number(raw.fadeOut) || 0, fadeInCurve: FADES[raw.fadeInCurve] ? raw.fadeInCurve : 'smooth', fadeOutCurve: FADES[raw.fadeOutCurve] ? raw.fadeOutCurve : 'smooth',
         });
         clip.length = Math.max(1, Math.min(Math.round(raw.length), Math.ceil((asset.frames - clip.offset) / clipRate(clip))));
@@ -588,5 +661,6 @@
     trim, split, splitOne, move, duplicate, remove, removeRange, copyRange, copyClips, paste, setTiming, scaleSpeed, crossfade,
     fadeGain, clipFadeAt, automationAt, setPoint, beatFrames, gridStep, snap, snapPoints, nearest, formatTime, formatBars, parseTime,
     audible, groupOf, deleteTrack, duplicateTrack, usedAssets, History, normalize,
+    MODES, sidesOf, modeOf, setSides, setMode, swapSides, matrix, heard, splitSides, joinSides, muteSide,
   };
 });

@@ -24,6 +24,8 @@
 .st-btn[aria-pressed="true"] { background: var(--vibe-primary); color: #fff; }
 .st-btn:disabled { opacity: .4; cursor: default; }
 .st-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-side { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 6px; }
+.st-side.none { opacity: .45; }
 .st-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .st-space { flex: 1; }
 .st-hint { color: var(--text-muted); font-size: 12px; line-height: 1.45; -webkit-user-select: text; user-select: text; }
@@ -133,6 +135,7 @@
 .st-flag:hover { color: var(--text); }
 .st-flag.mute[aria-pressed="true"] { background: #f59e0b; color: #17120a; }
 .st-flag.solo[aria-pressed="true"] { background: #22d3ee; color: #06181c; }
+.st-flag.phase[aria-pressed="true"] { background: var(--vibe-primary); color: #fff; }
 .st-flag.arm[aria-pressed="true"] { background: #ff574d; color: #fff; }
 .st-track-flags em { padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--own) 30%, transparent); font-size: 11px; font-style: normal; line-height: 18px; }
 .st-track-state { display: flex; gap: 4px; margin-left: auto; color: var(--text-muted); }

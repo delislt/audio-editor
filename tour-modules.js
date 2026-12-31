@@ -127,6 +127,7 @@
       { before: showPanel(host, 'automation'), target: one('.st-panel.automation canvas'), title: 'Draw the line', text: 'Click to add a point and drag to move it. Delete removes the selected point.' },
     ] },
     { id: 'studio-clip', group: 'studio', mode: 'studio', song: true, title: 'Clip editor and AI', text: 'Detailed cuts, tempo, key and AI on the timeline.', steps: (host) => [
+      { before: pickClip(host), target: one('.st-inspector'), title: 'Stereo channels', text: 'A stereo clip shows the left channel above and the right one below. Press L or R to mute one; the inspector changes the volume of each, swaps them or puts them on two tracks.' },
       { before: () => { pickClip(host)(); showPanel(host, 'clip')(); }, target: one('.st-panel.clip'), title: 'Clip editor', text: 'Shows the clip up close. Select a part to cut it out, keep it or apply fades.' },
       { before: () => { pickClip(host)(); showPanel(host, 'ai')(); }, target: one('.st-panel.ai'), title: 'AI in the studio', text: 'Splitting a song puts vocals, drums and bass on their own tracks, in sync with the original.' },
       { before: showPanel(host, 'ai'), target: one('.st-ai-more'), title: 'More AI', text: 'Edit by text, audio to MIDI, narration, echo and highs also work on the selected clips.' },

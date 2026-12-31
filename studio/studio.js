@@ -34,7 +34,7 @@
       this.host = host;
       const wide = root.innerWidth >= 1100;
       const saved = read(VIEW_KEY, {});
-      this.view = { browser: wide, inspector: wide, bottom: root.innerWidth >= 700 ? 'mixer' : '', browserWidth: 236, inspectorWidth: 272, bottomHeight: 264, zoomY: 1, musical: false, follow: true, ripple: false, sections: {}, ...saved, snap: { on: true, grid: true, clips: true, playhead: true, ...(saved.snap || {}) }, lane: 'volume', max: false };
+      this.view = { browser: wide, inspector: wide, bottom: root.innerWidth >= 700 ? 'mixer' : '', browserWidth: 236, inspectorWidth: 272, bottomHeight: 264, zoomY: 1, musical: false, follow: true, stereo: true, ripple: false, sections: {}, ...saved, snap: { on: true, grid: true, clips: true, playhead: true, ...(saved.snap || {}) }, lane: 'volume', max: false };
       if (root.innerWidth < 900) { this.view.browser = false; this.view.inspector = false; }
       const { t } = root.AudioEditorI18n; const name = () => { M.NAMES.audio = t('Track'); }; name(); root.AudioEditorI18n.onChange(name);
       this.project = M.createProject(t('Untitled project'));
@@ -371,13 +371,15 @@
         made.forEach(([file, buffer], index) => {
           const asset = this.addAsset(buffer, { name: file.name.replace(/\.[^.]+$/, '') || file.name, fileName: file.name }); this.files = this.files || new Map(); this.files.set(asset.id, file);
           if (!track || (!chain && index)) { track = null; const next = row >= 0 && !chain ? target.tracks[row] : null; track = next && next.type !== 'bus' && !next.locked && !next.frozen && !next.clips.length ? next : this.freeTrack(target, chain ? '' : asset.name, cursor, asset.frames, index > 0); }
-          const clip = M.createClip(asset, cursor); track.clips.push(clip); M.sortClips(track); ids.push(clip.id); if (chain) cursor += clip.length; else { row = target.tracks.indexOf(track) + 1; if (row >= target.tracks.length) row = -1; }
+          const clip = M.createClip(asset, cursor); this.roomFor(track, asset); track.clips.push(clip); M.sortClips(track); ids.push(clip.id); if (chain) cursor += clip.length; else { row = target.tracks.indexOf(track) + 1; if (row >= target.tracks.length) row = -1; }
         });
       });
       this.selectClips(ids); const found = M.find(this.project, ids[0]); if (found) this.selectTrack(found.track.id, true); this.refresh(); if (first) this.timeline.fit(); Store.protect();
     }
 
     // An empty audio track, or a new one named after the file.
+    // Two channels need more room than one, unless someone already chose a height.
+    roomFor(track, asset) { if (asset.channels > 1 && track.height === 92) track.height = 128; }
     freeTrack(project, name, at, length, fresh) {
       const selected = !fresh && M.trackOf(project, this.selectedTrack); const free = (track) => track.type !== 'bus' && !track.locked && !track.frozen && !track.clips.some((clip) => clip.start < at + length && M.clipEnd(clip) > at);
       if (selected && free(selected)) { if (!selected.clips.length && /^(?:Track|Faixa) \d+$/.test(selected.name) && name) selected.name = name.slice(0, 60); return selected; }
@@ -398,7 +400,7 @@
 
     placeAsset(id, at, trackId) {
       const asset = this.project.assets[id]; if (!asset) return; const start = at === undefined ? Math.round(this.position()) : at;
-      const made = this.edit('Add to the timeline', (project) => { let track = trackId && M.trackOf(project, trackId); if (!track || track.type === 'bus' || track.locked || track.frozen) track = this.freeTrack(project, asset.name, start, asset.frames, Boolean(trackId === '')); const clip = M.createClip(asset, start); track.clips.push(clip); M.sortClips(track); return { clip: clip.id, track: track.id }; });
+      const made = this.edit('Add to the timeline', (project) => { let track = trackId && M.trackOf(project, trackId); if (!track || track.type === 'bus' || track.locked || track.frozen) track = this.freeTrack(project, asset.name, start, asset.frames, Boolean(trackId === '')); const clip = M.createClip(asset, start); this.roomFor(track, asset); track.clips.push(clip); M.sortClips(track); return { clip: clip.id, track: track.id }; });
       if (made) { this.selectClips([made.clip]); this.selectTrack(made.track, true); this.fetchAudio(id); }
     }
     async renameAsset(id) { const name = await Ui.ask('Rename file', this.project.assets[id].name); if (name) this.edit('Rename file', (project) => { project.assets[id].name = name; }); }
@@ -411,7 +413,7 @@
 
     async bringSong() {
       const song = this.host.simpleSong(); if (!song) return; const at = Math.round(this.position()); const sound = FX.fromEffects(song.effects);
-      const made = this.edit('Bring the song', (project) => { const asset = this.addAsset(song.buffer, { name: song.name }); const track = this.freeTrack(project, song.name, at, asset.frames); const clip = M.createClip(asset, at, { fx: sound.chain, pitch: Math.round(sound.pitch), fineTune: M.clamp(Math.round((sound.pitch - Math.round(sound.pitch)) * 100 + sound.fineTune), -100, 100) }); M.setTiming(clip, { speed: sound.speed }); track.clips.push(clip); return { clip: clip.id, track: track.id }; });
+      const made = this.edit('Bring the song', (project) => { const asset = this.addAsset(song.buffer, { name: song.name }); const track = this.freeTrack(project, song.name, at, asset.frames); const clip = M.createClip(asset, at, { fx: sound.chain, pitch: Math.round(sound.pitch), fineTune: M.clamp(Math.round((sound.pitch - Math.round(sound.pitch)) * 100 + sound.fineTune), -100, 100) }); M.setTiming(clip, { speed: sound.speed }); this.roomFor(track, asset); track.clips.push(clip); return { clip: clip.id, track: track.id }; });
       if (made) { this.selectClips([made.clip]); this.selectTrack(made.track, true); this.refresh(); this.timeline.fit(); }
     }
     async demo() {
@@ -471,6 +473,52 @@
       const track = M.trackOf(this.project, this.selectedTrack); if (!track || track.type === 'bus' || (!track.clips.length && !track.frozen)) { this.message('Select an audio track first.', 'info'); return; } const from = track.frozen ? 0 : Math.min(...track.clips.map((clip) => clip.start)); const to = track.frozen ? this.project.assets[track.frozen.assetId].frames : Math.max(...track.clips.map(M.clipEnd));
       try { const buffer = await this.renderPart(`Rendering ${track.name}`, { only: new Set([track.id]), master: false, from, to }); this.edit('Render to a new track', (project) => { const own = M.trackOf(project, track.id); if (!own) return; const asset = this.addAsset(buffer, { name: own.name, kind: 'bounce' }); const next = M.createTrack(project, 'audio', own.name); next.clips.push(M.createClip(asset, from)); project.tracks.splice(project.tracks.indexOf(own) + 1, 0, next); own.mute = true; own.solo = false; }); } catch (error) { this.fail(error); }
     }
+    // ---------------- Stereo ----------------
+    // The selected clips, or every clip of the selected track.
+    stereoClips() { if (this.selection.size) return [...this.selection]; const track = M.trackOf(this.project, this.selectedTrack); return track ? track.clips.map((clip) => clip.id) : []; }
+    eachSide(label, change) { const ids = this.stereoClips(); this.edit(label, (project) => ids.forEach((id) => { const found = M.find(project, id); if (found && !found.track.locked && !found.track.frozen && !found.clip.locked) change(found.clip); })); }
+    splitStereo(mono) { const ids = this.stereoClips(); const made = this.edit(mono ? 'Split into two mono tracks' : 'Split stereo into two tracks', (project) => M.splitSides(project, ids, mono)); if (made && made.length) this.selectClips(made); else if (made) { this.dropStep(); this.message('These clips are locked.', 'info'); } }
+    // An edit that changed nothing leaves no step to undo.
+    dropStep() { this.travel('undo'); this.history.future = []; }
+    muteSide(side) { const { range } = this; const ids = this.stereoClips(); this.edit('Mute a channel', (project) => M.muteSide(project, ids, side, range)); this.range = null; }
+    evenSides() {
+      const Dsp = root.StudioDsp;
+      this.eachSide('Normalize each channel', (clip) => {
+        const audio = this.clipAudio(clip); if (!audio) return; const flat = { ...clip, sides: M.sidesOf(clip).map((side) => ({ ...side, gain: 0, off: false })) };
+        const peaks = M.heard(flat, audio.channels).map((channel) => Dsp.peakOf([channel])); clip.gain = 0;
+        M.setSides(clip, (sides) => sides.forEach((side, i) => { if (peaks[i] > 1e-5) side.gain = Math.round(M.clamp(-1 - 20 * Math.log10(peaks[i]), -60, 24) * 10) / 10; }));
+      });
+    }
+    // Two tracks become the left and the right of one: those of the selected
+    // clips, or the selected one and the next.
+    stereoPair() {
+      const lanes = this.project.tracks.filter((track) => track.type === 'audio' && !track.frozen && !track.locked); const chosen = lanes.filter((track) => track.clips.some((clip) => this.selection.has(clip.id)));
+      if (chosen.length === 2) return { tracks: chosen, ids: [...this.selection] };
+      const at = lanes.findIndex((track) => track.id === (chosen[0] ? chosen[0].id : this.selectedTrack)); if (chosen.length > 2 || at < 0 || at + 1 >= lanes.length) return null;
+      const tracks = [lanes[at], lanes[at + 1]]; return tracks.every((track) => track.clips.length) ? { tracks, ids: tracks.flatMap((track) => track.clips.map((clip) => clip.id)) } : null;
+    }
+    async joinStereo() {
+      const pair = this.stereoPair(); if (!pair) { this.message('Select two tracks with audio, or a track that has another one below it.', 'info', 6000); return; }
+      const [first, second] = pair.tracks; const keep = first.clips.filter((clip) => pair.ids.includes(clip.id)).map((clip) => clip.id);
+      const trial = M.copy(this.project); if (M.joinSides(trial, first.id, second.id, pair.ids)) { this.edit('Make a stereo track', (project) => M.joinSides(project, first.id, second.id, pair.ids)); this.selectClips(keep); this.selectTrack(first.id, true); return; }
+      try {
+        const clips = pair.tracks.flatMap((track) => track.clips.filter((clip) => pair.ids.includes(clip.id))); const from = Math.min(...clips.map((clip) => clip.start)); const to = Math.max(...clips.map(M.clipEnd)); const parts = [];
+        for (const track of pair.tracks) {
+          const project = M.copy(this.project); const own = M.trackOf(project, track.id); own.pan = 0; delete own.automation.pan;
+          const buffer = await this.renderPart('Making a stereo track', { only: new Set([track.id]), clips: new Set(pair.ids), master: false, from, to, tail: false }, project); const [a, b] = channelsOf(buffer);
+          // One side alone keeps its level; two are mixed.
+          const [x, y] = [a, b].map((channel) => root.StudioDsp.peakOf([channel])); parts.push(y < 1e-5 ? a : x < 1e-5 ? b : a.map((value, i) => (value + b[i]) / 2));
+        }
+        const buffer = (this.engine.ctx || this.decoder()).createBuffer(2, Math.max(parts[0].length, parts[1].length), RATE); parts.forEach((part, c) => buffer.copyToChannel(part, c));
+        const made = this.edit('Make a stereo track', (project) => {
+          const [left, right] = pair.tracks.map((track) => M.trackOf(project, track.id)); if (!left || !right) return null; const name = left.name.replace(/ L$/, '') || left.name; const asset = this.addAsset(buffer, { name, kind: 'bounce' }); const track = M.createTrack(project, 'audio', name); const clip = M.createClip(asset, from); this.roomFor(track, asset); track.clips.push(clip); track.output = left.output; track.color = left.color;
+          project.tracks.splice(project.tracks.indexOf(left), 0, track); [left, right].forEach((own) => { own.clips = own.clips.filter((item) => !pair.ids.includes(item.id)); if (!own.clips.length) M.deleteTrack(project, own.id); }); return { clip: clip.id, track: track.id };
+        });
+        if (made) { this.selectClips([made.clip]); this.selectTrack(made.track, true); }
+      } catch (error) { this.fail(error); }
+    }
+    stereoMenu(at) { Ui.menu([...this.items('swapSides', 'monoSides', 'evenSides', 'muteLeft', 'muteRight', '-', 'splitStereo', 'splitMono', 'joinStereo', '-', 'stereoView')], { replace: true, ...at }); }
+
     async consolidate() {
       const chosen = [...this.selection].map((id) => M.find(this.project, id)).filter((found) => found && !found.track.locked && !found.track.frozen && !found.clip.locked); if (!chosen.length) { this.message('Select some clips first.', 'info'); return; } const tracks = [...new Set(chosen.map((found) => found.track.id))]; const results = [];
       try {
@@ -483,14 +531,14 @@
     clipAudio(clip) { const buffer = this.bank.buffer(clip.assetId); if (!buffer) return null; const scale = buffer.sampleRate / RATE; const from = Math.floor(clip.offset * scale); const to = Math.min(buffer.length, Math.ceil((clip.offset + M.sourceLength(clip)) * scale)); return { from, sampleRate: buffer.sampleRate, channels: channelsOf(buffer).map((channel) => channel.slice(from, to)) }; }
     normalize() {
       const Dsp = root.StudioDsp; const ids = [...this.selection]; if (!ids.length) { this.message('Select some clips first.', 'info'); return; }
-      this.edit('Normalize', (project) => ids.forEach((id) => { const found = M.find(project, id); if (!found || found.clip.locked || found.track.locked) return; const buffer = this.bank.buffer(found.clip.assetId); if (!buffer) return; const scale = buffer.sampleRate / RATE; const from = Math.floor(found.clip.offset * scale); const to = Math.ceil((found.clip.offset + M.sourceLength(found.clip)) * scale); const peak = Dsp.peakOf(channelsOf(buffer).map((channel) => channel.subarray(from, to))); if (peak > 1e-5) found.clip.gain = Math.round(M.clamp(-1 - 20 * Math.log10(peak), -60, 24) * 10) / 10; }));
+      this.edit('Normalize', (project) => ids.forEach((id) => { const found = M.find(project, id); if (!found || found.clip.locked || found.track.locked) return; const buffer = this.bank.buffer(found.clip.assetId); if (!buffer) return; const scale = buffer.sampleRate / RATE; const from = Math.floor(found.clip.offset * scale); const to = Math.ceil((found.clip.offset + M.sourceLength(found.clip)) * scale); const peak = Dsp.peakOf(M.heard(found.clip, channelsOf(buffer).map((channel) => channel.subarray(from, to)))); if (peak > 1e-5) found.clip.gain = Math.round(M.clamp(-1 - 20 * Math.log10(peak), -60, 24) * 10) / 10; }));
     }
     async findSilence(clip, options) {
-      const audio = this.clipAudio(clip); if (!audio) return []; const rate = M.clipRate(clip); const total = M.sourceLength(clip);
+      const audio = this.clipAudio(clip); if (!audio) return []; audio.channels = M.heard(clip, audio.channels); const rate = M.clipRate(clip); const total = M.sourceLength(clip);
       try { const { intervals } = await this.bank.workshop.run('silence', { channels: audio.channels, sampleRate: audio.sampleRate, options: { thresholdDb: options.threshold, minimumDuration: options.minimum * rate } }, audio.channels.map((channel) => channel.buffer)); return intervals.map(({ start, end }) => { const a = start / audio.sampleRate * RATE; const b = end / audio.sampleRate * RATE; return (clip.reverse ? [total - b, total - a] : [a, b]).map((value) => value / rate).map((value) => (value < SLIVER ? 0 : value > clip.length - SLIVER ? clip.length : Math.round(value))); }).filter(([from, to]) => to - from > 48).sort((a, b) => a[0] - b[0]); } catch (error) { this.fail(error); return []; }
     }
     async detect() {
-      const { item, kind } = this.owner(); if (kind !== 'clip') return; const audio = this.clipAudio(item); if (!audio) return;
+      const { item, kind } = this.owner(); if (kind !== 'clip') return; const audio = this.clipAudio(item); if (!audio) return; audio.channels = M.heard(item, audio.channels);
       try {
         const result = await this.task('Listening to the clip', () => this.bank.workshop.run('music', { excerpt: this.host.core.analysisExcerpt(audio, 11025, 90) })); const bpm = result.tempo ? result.tempo * item.speed / item.stretch : 0; const number = Math.round(bpm * 10) / 10;
         const answer = await dialog({ title: 'Tempo and key', text: 'These are estimates from the sound.', body: el('dl.st-facts', {}, el('dt', { text: 'Tempo' }), el('dd', { text: bpm ? `${number} BPM` : 'Unclear' }), el('dt', { text: 'Key' }), el('dd', { text: result.key ? result.key.name : 'Unclear' })), actions: [['', 'Close'], ...(bpm ? [['use', 'Use this tempo in the project', true]] : [])] });
@@ -603,11 +651,11 @@
     item(id, label) { const command = this.list[id]; return { label: label || command.label, key: command.key, enabled: command.enabled ? Boolean(command.enabled()) : true, checked: command.checked ? Boolean(command.checked()) : undefined, danger: command.danger, run: () => this.run(id) }; }
     items(...ids) { return ids.map((id) => (id === '-' ? '-' : this.item(id))); }
     fileMenu() { return this.items('new', 'open', 'openFile', '-', 'save', 'saveAs', 'saveFile', ...(this.host.hasDrive ? ['drive'] : []), 'rename', '-', 'import', ...(this.host.hasDrive ? ['driveImport'] : []), 'metadata', 'export'); }
-    editMenu() { return [{ ...this.item('undo'), label: this.history.past.length ? `Undo: ${this.history.past[this.history.past.length - 1].label}` : 'Undo' }, { ...this.item('redo'), label: this.history.future.length ? `Redo: ${this.history.future[this.history.future.length - 1].label}` : 'Redo' }, '-', ...this.items('cut', 'copy', 'paste', 'pasteInsert', 'duplicate', 'delete', 'rippleDelete', '-', 'selectAll', 'split', 'keepRange', 'crossfade', 'normalize', 'reverse', 'consolidate', '-', 'addTrack', 'addBus', 'duplicateTrack', 'deleteTrack')]; }
-    viewMenu() { return [...this.items('browser', 'inspector', 'bottom', 'maximize', '-', 'zoomIn', 'zoomOut', 'fit', 'fitSelection', 'taller', 'shorter', '-', 'ruler', 'follow', 'snap', 'ripple', '-', 'tutorials', 'shortcuts')]; }
-    clipMenu(at) { Ui.menu([...this.items('cut', 'copy', 'duplicate', 'delete', 'rippleDelete', '-', 'split', 'crossfade', 'normalize', 'reverse', 'muteClips', 'lockClips', 'consolidate', '-', 'aiSplit', 'aiVoices', 'aiClean', 'aiTranscript', 'aiNotes', 'aiRoom', 'aiHighs', 'detect', '-', 'clipToSimple'), { label: 'Open in the Clip Editor', run: () => this.showPanel('clip') }], at); }
-    laneMenu(track, t, at) { Ui.menu([{ label: 'Paste here', enabled: Boolean(this.clipboard), run: () => this.paste(t) }, { label: 'Import audio here', run: () => { this.engine.seek(t); this.run('import'); } }, ...(this.range ? ['-', ...this.items('cut', 'copy', 'delete', 'rippleDelete', 'keepRange', 'loopSelection')] : []), '-', ...this.items('addTrack', 'addBus')], at); }
-    trackMenu(id, at) { this.selectTrack(id); const track = M.trackOf(this.project, id); const bus = track.type === 'bus'; Ui.menu([{ label: 'Rename', run: () => this.renameTrack(id) }, this.item('duplicateTrack'), { label: 'Track effects', run: () => this.showPanel('effects') }, { label: 'Automation', run: () => this.showPanel('automation') }, '-', ...(bus ? [] : [{ label: track.frozen ? 'Unfreeze' : 'Freeze', run: () => this.run('freeze') }, this.item('bounce'), { label: 'Select all its clips', run: () => { this.selectClips(track.clips.map((clip) => clip.id)); } }, '-']), { label: track.locked ? 'Unlock track' : 'Lock track', run: () => this.edit('Lock track', (project) => { const own = M.trackOf(project, id); own.locked = !own.locked; }) }, this.item('deleteTrack')], at); }
+    editMenu() { return [{ ...this.item('undo'), label: this.history.past.length ? `Undo: ${this.history.past[this.history.past.length - 1].label}` : 'Undo' }, { ...this.item('redo'), label: this.history.future.length ? `Redo: ${this.history.future[this.history.future.length - 1].label}` : 'Redo' }, '-', ...this.items('cut', 'copy', 'paste', 'pasteInsert', 'duplicate', 'delete', 'rippleDelete', '-', 'selectAll', 'split', 'keepRange', 'crossfade', 'normalize', 'reverse', 'consolidate', 'stereo', '-', 'addTrack', 'addBus', 'duplicateTrack', 'deleteTrack')]; }
+    viewMenu() { return [...this.items('browser', 'inspector', 'bottom', 'maximize', '-', 'zoomIn', 'zoomOut', 'fit', 'fitSelection', 'taller', 'shorter', 'stereoView', '-', 'ruler', 'follow', 'snap', 'ripple', '-', 'tutorials', 'shortcuts')]; }
+    clipMenu(at) { Ui.menu([...this.items('cut', 'copy', 'duplicate', 'delete', 'rippleDelete', '-', 'split', 'crossfade', 'normalize', 'reverse', 'muteClips', 'lockClips', 'consolidate'), { label: 'Stereo channels', run: () => this.stereoMenu(at) }, '-', ...this.items('aiSplit', 'aiVoices', 'aiClean', 'aiTranscript', 'aiNotes', 'aiRoom', 'aiHighs', 'detect', '-', 'clipToSimple'), { label: 'Open in the Clip Editor', run: () => this.showPanel('clip') }], at); }
+    laneMenu(track, t, at) { Ui.menu([{ label: 'Paste here', enabled: Boolean(this.clipboard), run: () => this.paste(t) }, { label: 'Import audio here', run: () => { this.engine.seek(t); this.run('import'); } }, ...(this.range ? ['-', ...this.items('cut', 'copy', 'delete', 'rippleDelete', 'keepRange', 'muteLeft', 'muteRight', 'loopSelection')] : []), '-', ...this.items('addTrack', 'addBus')], at); }
+    trackMenu(id, at) { this.selectTrack(id); const track = M.trackOf(this.project, id); const bus = track.type === 'bus'; Ui.menu([{ label: 'Rename', run: () => this.renameTrack(id) }, this.item('duplicateTrack'), { label: 'Track effects', run: () => this.showPanel('effects') }, { label: 'Automation', run: () => this.showPanel('automation') }, '-', ...(bus ? [] : [{ label: track.frozen ? 'Unfreeze' : 'Freeze', run: () => this.run('freeze') }, this.item('bounce'), { label: 'Select all its clips', run: () => { this.selectClips(track.clips.map((clip) => clip.id)); } }, { label: 'Stereo channels', enabled: track.clips.length > 0 && !track.frozen && !track.locked, run: () => this.stereoMenu(at) }, '-']), { label: track.locked ? 'Unlock track' : 'Lock track', run: () => this.edit('Lock track', (project) => { const own = M.trackOf(project, id); own.locked = !own.locked; }) }, this.item('deleteTrack')], at); }
 
     targets() { return this.range ? this.range.tracks : []; }
     copy() { this.clipboard = this.range ? M.copyRange(this.project, this.range.tracks, this.range.from, this.range.to) : M.copyClips(this.project, [...this.selection]); if (this.clipboard) this.announce('Copied'); return Boolean(this.clipboard); }
@@ -615,7 +663,7 @@
     remove(ripple) { if (this.range) { const { from, to, tracks } = this.range; this.edit('Delete', (project) => M.removeRange(project, tracks, from, to, ripple)); this.range = null; } else if (this.selection.size) this.edit('Delete', (project) => M.remove(project, [...this.selection], ripple)); this.timeline.redraw(); }
 
     commands() {
-      const some = () => this.selection.size > 0; const part = () => some() || this.range; const each = (label, change) => this.edit(label, (project) => [...this.selection].forEach((id) => { const found = M.find(project, id); if (found && !found.track.locked) change(found.clip); })); const track = () => M.trackOf(this.project, this.selectedTrack);
+      const some = () => this.selection.size > 0; const part = () => some() || this.range; const each = (label, change) => this.edit(label, (project) => [...this.selection].forEach((id) => { const found = M.find(project, id); if (found && !found.track.locked) change(found.clip); })); const track = () => M.trackOf(this.project, this.selectedTrack); const sides = () => this.stereoClips().length > 0;
       const view = (change) => { change(this.view); this.layout(); this.saveView(); this.refresh(); };
       this.list = {
         new: { label: 'New project', run: () => this.newProject() }, open: { label: 'Open project', key: `${CTRL}O`, run: () => { this.browser.tab = 'projects'; this.view.browser = true; this.view.max = false; this.layout(); this.loadRecent().then(() => this.refresh()); } }, openFile: { label: 'Open project file (.aepj)', run: () => { const input = el('input', { type: 'file', accept: '.aepj', onchange: () => { if (input.files[0]) this.host.openProjectFile(input.files[0]); } }); input.click(); } },
@@ -628,6 +676,7 @@
         keepRange: { label: 'Keep only the selected time', enabled: () => this.range, run: () => { const { from, to, tracks } = this.range; this.edit('Keep only the selected time', (project) => { M.removeRange(project, tracks, to, Math.max(to + 1, M.projectEnd(project)), false); M.removeRange(project, tracks, 0, from, false); }); } },
         crossfade: { label: 'Crossfade', key: 'X', enabled: () => this.selection.size > 1, run: () => { const count = this.edit('Crossfade', (project) => M.crossfade(project, [...this.selection], RATE / 10)); if (!count) { this.travel('undo'); this.history.future = []; this.message('Select neighbouring clips on one track that touch or overlap.', 'info', 5000); } } },
         normalize: { label: 'Normalize', enabled: some, run: () => this.normalize() }, reverse: { label: 'Reverse', enabled: some, run: () => each('Reverse', (clip) => { clip.reverse = !clip.reverse; }) }, muteClips: { label: 'Mute or unmute clips', key: 'Shift M', enabled: some, run: () => { const on = [...this.selection].some((id) => !M.find(this.project, id).clip.muted); each('Mute clips', (clip) => { clip.muted = on; }); } }, lockClips: { label: 'Lock or unlock clips', enabled: some, run: () => { const on = [...this.selection].some((id) => !M.find(this.project, id).clip.locked); each('Lock clips', (clip) => { clip.locked = on; }); } },
+        stereo: { label: 'Stereo channels', enabled: sides, run: () => this.stereoMenu({ x: root.innerWidth / 2 - 130, y: 120 }) }, swapSides: { label: 'Swap left and right', enabled: sides, run: () => this.eachSide('Swap left and right', M.swapSides) }, monoSides: { label: 'Make mono', enabled: sides, run: () => this.eachSide('Make mono', (clip) => M.setMode(clip, 'mono')) }, evenSides: { label: 'Normalize each channel', enabled: sides, run: () => this.evenSides() }, muteLeft: { label: 'Mute or unmute the left channel', enabled: () => sides() || this.range, run: () => this.muteSide(0) }, muteRight: { label: 'Mute or unmute the right channel', enabled: () => sides() || this.range, run: () => this.muteSide(1) }, splitStereo: { label: 'Split stereo into two tracks', enabled: sides, run: () => this.splitStereo(false) }, splitMono: { label: 'Split into two mono tracks', enabled: sides, run: () => this.splitStereo(true) }, joinStereo: { label: 'Join two tracks into one stereo track', enabled: () => Boolean(this.stereoPair()), run: () => this.joinStereo() }, stereoView: { label: 'Show stereo channels', checked: () => this.view.stereo, run: () => view((v) => { v.stereo = !v.stereo; }) },
         consolidate: { label: 'Make one clip', enabled: some, run: () => this.consolidate() }, spreadEffects: { label: 'Copy effects to all', enabled: () => this.selection.size > 1, run: () => { const chain = this.owner().item.fx; each('Copy effects', (clip) => { clip.fx = chain.map((fx) => ({ ...FX.create(fx.type, M.copy(fx.params)), enabled: fx.enabled })); }); } }, detect: { label: 'Find tempo and key', enabled: some, run: () => this.detect() }, clipToSimple: { label: 'Edit in Simple Mode', enabled: () => this.selection.size === 1, run: () => this.clipToSimple() },
         addTrack: { label: 'Add track', key: `${CTRL}Shift T`, run: () => this.addTrack() }, addBus: { label: 'Add bus', run: () => this.addTrack('bus') }, duplicateTrack: { label: 'Duplicate track', enabled: track, run: () => { const made = this.edit('Duplicate track', (project) => M.duplicateTrack(project, this.selectedTrack)); if (made) this.selectTrack(made.id); } }, deleteTrack: { label: 'Delete track', danger: true, enabled: track, run: () => this.edit('Delete track', (project) => M.deleteTrack(project, this.selectedTrack)) },
         freeze: { label: 'Freeze or unfreeze track', enabled: track, run: () => this.freeze() }, bounce: { label: 'Render to a new track', enabled: track, run: () => this.bounce() }, aiSplit: { label: 'Split into parts with AI', enabled: some, run: () => this.aiSplit() }, aiVoices: { label: 'Remove backing vocals with AI', enabled: some, run: () => this.aiVoices() }, aiClean: { label: 'Remove noise with AI', enabled: some, run: () => this.aiClean() }, aiTranscript: { label: 'Edit by text', enabled: some, run: () => this.openLab('transcript') }, aiNotes: { label: 'Audio to MIDI', enabled: some, run: () => this.openLab('notes') }, aiSpeech: { label: 'Text to speech', run: () => this.openLab('speech') }, aiRoom: { label: 'Remove echo with AI', enabled: some, run: () => this.openLab('room') }, aiHighs: { label: 'Rebuild the highs with AI', enabled: some, run: () => this.openLab('highs') }, models: { label: 'Model manager', run: () => this.host.ai.manage().then(() => { this.ai.version += 1; this.refreshPanel(); }) },

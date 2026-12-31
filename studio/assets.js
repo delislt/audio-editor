@@ -7,7 +7,7 @@
   const M = root.StudioModel;
   const Dsp = root.StudioDsp;
   const base = document.currentScript.src;
-  const WORKER_URL = new URL('dsp-worker.js?v=20261230-34', base).href;
+  const WORKER_URL = new URL('dsp-worker.js?v=20261230-35', base).href;
   const BLOCK = 5 * M.RATE; // changed versions cover whole 5-second blocks
   const bytesOf = (buffer) => (buffer ? buffer.length * buffer.numberOfChannels * 4 : 0);
   const channelsOf = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
@@ -57,12 +57,15 @@
       const channels = channelsOf(item.buffer);
       const count = Dsp.peakCount(item.buffer.length);
       const data = new Int8Array(count * 2);
+      // A stereo file also keeps the peaks of each channel.
+      const sides = channels.length > 1 ? [0, 1].map(() => new Int8Array(count * 2)) : [];
       const slice = 2048;
       for (let from = 0; from < count; from += slice) {
-        Dsp.peakBase(channels, data, from, Math.min(count, from + slice));
+        const to = Math.min(count, from + slice);
+        Dsp.peakBase(channels, data, from, to); sides.forEach((side, c) => Dsp.peakBase([channels[c]], side, from, to));
         if (from % (slice * 4) === 0) { await breathe(); if (this.items.get(id) !== item) return; }
       }
-      item.levels = Dsp.peakLevels(data);
+      item.levels = Dsp.peakLevels(data); item.sides = sides.map(Dsp.peakLevels);
       this.options.onChange(id);
     }
 

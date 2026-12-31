@@ -3,6 +3,7 @@
 // Português (Brasil), words only the tutorials use (tour-modules.js). The rest is in pt-BR.js.
 (typeof window !== 'undefined' ? window : globalThis).AudioEditorI18n.add('pt-BR', {
   'Separates the lead voice from the backing vocals. Use it for a clean lead, or for karaoke that keeps the choir.': 'Separa a voz principal das vozes de fundo. Serve para deixar só a voz principal ou para um karaokê que mantém o coro.',
+  'Stereo channels': 'Canais estéreo', 'A stereo clip shows the left channel above and the right one below. Press L or R to mute one; the inspector changes the volume of each, swaps them or puts them on two tracks.': 'Um clipe estéreo mostra o canal esquerdo em cima e o direito embaixo. Clique em L ou R para mutar um deles. No inspetor, dá para ajustar o volume de cada um, trocar os lados ou separar em duas faixas.',
   'Welcome to the studio': 'Bem-vindo ao Modo Estúdio',
   'Start: {0}': 'Começar: {0}',
   'Repeat: {0}': 'Repetir: {0}',

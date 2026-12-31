@@ -214,7 +214,7 @@
       c.beginPath(); if (c.roundRect) c.roundRect(a, top, b - a, h, Math.min(6, w / 3)); else c.rect(a, top, b - a, h); c.save(); c.clip();
       c.fillStyle = this.tint(own, color.dark ? 0.24 : 0.3); c.fillRect(a, top, b - a, h);
       if (title) { c.fillStyle = this.tint(own, selected ? 0.95 : color.dark ? 0.55 : 0.6); c.fillRect(a, top, b - a, title); }
-      this.wave(c, clip, x, top + title, h - title, a, b, own, color);
+      this.waves(c, clip, x, top + title, h - title, a, b, own, color).forEach((lane) => this.tag(c, lane, clip, Math.max(a, 0), b, color));
       this.drawFades(c, clip, x, w, top + title, h - title, color);
       if (title) {
         c.font = `600 11px ${color.font}`; c.textBaseline = 'middle'; c.fillStyle = selected || color.dark ? '#fff' : '#17191f';
@@ -230,11 +230,36 @@
       if (selected && !clip.locked && w > 40) { c.fillStyle = '#fff'; [x + clip.fadeIn / this.perPixel, x + w - clip.fadeOut / this.perPixel].forEach((at) => { if (at < -6 || at > width + 6) return; c.beginPath(); c.arc(M.clamp(at, x + 5, x + w - 5), top + title + 5, 4.5, 0, Math.PI * 2); c.fill(); c.strokeStyle = this.tint(own, 1); c.lineWidth = 1.5; c.stroke(); }); }
     }
 
+    // A stereo clip shows its two sides, one above the other, as they sound. They
+    // share one lane when there is no room or when both play the same.
+    waves(c, clip, x, y, h, from, to, own, color) {
+      const item = this.app.bank.get(clip.assetId); const stereo = Boolean(item && item.sides && item.sides.length);
+      const draw = (side, top, height) => this.wave(c, clip, x, top, height, from, to, own, color, side);
+      if (!stereo && !clip.sides) { draw(null, y, h); return []; }
+      const sides = M.sidesOf(clip); const [left, right] = sides;
+      if (JSON.stringify(left) === JSON.stringify(right)) { draw(left, y, h); return []; }
+      if (!left.from || !right.from) { const index = left.from ? 0 : 1; const alpha = c.globalAlpha; if (sides[index].off) c.globalAlpha = alpha * 0.3; if (sides[index].from) draw(sides[index], y, h); c.globalAlpha = alpha; return [{ index, y, h, side: sides[index], alone: true }]; }
+      if (!this.app.view.stereo || h < 40) { if (clip.sides) sides.forEach((side) => { if (!side.off) draw(side, y, h); }); else draw(null, y, h); return []; }
+      const half = h / 2; const alpha = c.globalAlpha;
+      sides.forEach((side, i) => { c.globalAlpha = side.off ? alpha * 0.3 : alpha; draw(side, y + i * half + 0.5, half - 1); });
+      c.globalAlpha = alpha; c.fillStyle = color.dark ? 'rgba(255,255,255,.22)' : 'rgba(23,25,31,.25)'; c.fillRect(from, Math.round(y + half), to - from, 1);
+      return sides.map((side, index) => ({ index, y: y + index * half, h: half, side }));
+    }
+
+    // The letter of a side. Pressing it silences that side.
+    tag(c, lane, clip, left, right, color) {
+      if (right - left < 34) return; const { side } = lane; const text = `${lane.index ? 'R' : 'L'}${side.flip ? '\u00D8' : ''}`; const width = side.flip ? 23 : 15; const x = left + 5; const y = lane.y + lane.h - 17;
+      c.fillStyle = side.off ? '#f59e0b' : color.dark ? 'rgba(10,11,15,.62)' : 'rgba(255,255,255,.78)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, width, 14, 4); else c.rect(x, y, width, 14); c.fill();
+      c.font = `700 10px ${color.font}`; c.textBaseline = 'middle'; c.fillStyle = side.off ? '#17120a' : color.dark ? '#fff' : '#17191f'; c.fillText(text, x + 4.5, y + 7.5);
+      const hit = this.hits[this.hits.length - 1]; if (hit && hit.clip === clip) (hit.tags = hit.tags || []).push({ index: lane.index, x, y, w: width, h: 14 });
+    }
+
     // Lowest and highest sample under each pixel, from the level that fits.
-    wave(c, clip, x, y, h, from, to, own, color) {
+    // `side` picks what is drawn (see M.sidesOf); without it, the whole file.
+    wave(c, clip, x, y, h, from, to, own, color, side) {
       const item = this.app.bank.get(clip.assetId); const middle = y + h / 2;
       if (!item || !item.levels) { c.fillStyle = this.tint(own, 0.5); c.fillRect(from, middle, to - from, 1); return; }
-      const rate = item.buffer.sampleRate / RATE; const gain = M.dbToGain(clip.gain) * (h / 2 - 1); const speed = M.clipRate(clip); const total = clip.offset + M.sourceLength(clip);
+      const rate = item.buffer.sampleRate / RATE; const gain = M.dbToGain(clip.gain) * (side ? M.dbToGain(side.gain) * (side.flip ? -1 : 1) : 1) * (h / 2 - 1); const speed = M.clipRate(clip); const total = clip.offset + M.sourceLength(clip);
       const at = (px) => { const into = (px - x) * this.perPixel * speed; return (clip.reverse ? total - into : clip.offset + into) * rate; };
       const group = this.perPixel * speed * rate; const step = this.app.lite ? 2 : 1;
       c.fillStyle = color.dark ? this.tint(own, 0.95) : this.tint(own, 1); c.strokeStyle = c.fillStyle;
@@ -242,22 +267,25 @@
       const { PEAK_FRAMES, PEAK_STEP } = root.StudioDsp;
       if (group >= PEAK_FRAMES) {
         let level = 0; let size = PEAK_FRAMES; while (level < item.levels.length - 1 && size * PEAK_STEP <= group) { level++; size *= PEAK_STEP; }
-        const data = item.levels[level]; const count = data.length / 2;
+        // Both channels mixed never pass the average of their peaks.
+        const pair = side && item.sides.length ? (side.from === 'M' ? item.sides : [item.sides[side.from === 'R' ? 1 : 0]]) : [item.levels]; const [data, second] = pair.map((levels) => levels[level]); const count = data.length / 2;
         c.beginPath();
         for (let px = begin; px < end; px += step) {
           let a = at(px) / size; let b = at(px + step) / size; if (a > b) [a, b] = [b, a];
           const first = Math.max(0, Math.floor(a)); const last = Math.min(count, Math.max(first + 1, Math.ceil(b))); let low = 127; let high = -127;
-          for (let i = first; i < last; i++) { if (data[i * 2] < low) low = data[i * 2]; if (data[i * 2 + 1] > high) high = data[i * 2 + 1]; }
+          if (second) for (let i = first; i < last; i++) { low = Math.min(low, (data[i * 2] + second[i * 2]) / 2); high = Math.max(high, (data[i * 2 + 1] + second[i * 2 + 1]) / 2); }
+          else for (let i = first; i < last; i++) { if (data[i * 2] < low) low = data[i * 2]; if (data[i * 2 + 1] > high) high = data[i * 2 + 1]; }
           if (high < low) continue;
+          if (gain < 0) [low, high] = [high, low];
           const up = Math.min(h / 2, high / 127 * gain); const down = Math.max(-h / 2, low / 127 * gain); c.rect(px, middle - up, step, Math.max(1, up - down));
         }
         c.fill(); return;
       }
-      const channels = item.buffer.numberOfChannels; const data = Array.from({ length: Math.min(2, channels) }, (_, i) => item.buffer.getChannelData(i)); const { length } = data[0];
+      const channels = item.buffer.numberOfChannels; const one = side && channels > 1 && side.from !== 'M'; const data = one ? [item.buffer.getChannelData(side.from === 'R' ? 1 : 0)] : Array.from({ length: Math.min(2, channels) }, (_, i) => item.buffer.getChannelData(i)); const { length } = data[0];
       const sample = (i) => { let sum = 0; data.forEach((channel) => { sum += channel[i] || 0; }); return sum / data.length; };
       c.lineWidth = 1.2; c.beginPath(); let started = false;
       if (group > 2) {
-        for (let px = begin; px < end; px++) { let a = at(px); let b = at(px + 1); if (a > b) [a, b] = [b, a]; let low = 1; let high = -1; for (let i = Math.max(0, Math.floor(a)); i < Math.min(length, Math.ceil(b) + 1); i++) data.forEach((channel) => { if (channel[i] < low) low = channel[i]; if (channel[i] > high) high = channel[i]; }); if (high >= low) c.rect(px, middle - high * gain, 1, Math.max(1, (high - low) * gain)); }
+        for (let px = begin; px < end; px++) { let a = at(px); let b = at(px + 1); if (a > b) [a, b] = [b, a]; let low = 1; let high = -1; for (let i = Math.max(0, Math.floor(a)); i < Math.min(length, Math.ceil(b) + 1); i++) data.forEach((channel) => { if (channel[i] < low) low = channel[i]; if (channel[i] > high) high = channel[i]; }); if (high >= low) c.rect(px, middle - (gain < 0 ? low : high) * gain, 1, Math.max(1, (high - low) * Math.abs(gain))); }
         c.fill();
       } else {
         for (let px = begin; px <= end; px += 1) { const p = at(px); const i = Math.floor(p); if (i < 0 || i >= length) continue; const value = sample(i) + (sample(Math.min(length - 1, i + 1)) - sample(i)) * (p - i); if (started) c.lineTo(px, middle - value * gain); else { c.moveTo(px, middle - value * gain); started = true; } }
@@ -280,7 +308,7 @@
       const asset = this.app.project.assets[place.track.frozen.assetId]; if (!asset) return;
       const x = this.x(0); const w = asset.frames / this.perPixel; const own = place.track.color;
       c.fillStyle = this.tint(own, 0.14); c.fillRect(x, y + 2, w, place.height - 5);
-      this.wave(c, { assetId: asset.id, gain: 0, offset: 0, length: asset.frames, start: 0, speed: 1, stretch: 1, reverse: false }, x, y + 2, place.height - 5, Math.max(0, x), Math.min(this.width, x + w), own, color);
+      this.waves(c, { assetId: asset.id, gain: 0, sides: null, offset: 0, length: asset.frames, start: 0, speed: 1, stretch: 1, reverse: false }, x, y + 2, place.height - 5, Math.max(0, x), Math.min(this.width, x + w), own, color);
     }
 
     drawBus(c, place, y, color) { c.fillStyle = this.tint(place.track.color, 0.1); c.fillRect(0, y + 2, this.width, place.height - 5); c.fillStyle = color.faint; c.font = `500 12px ${color.font}`; c.textBaseline = 'middle'; const feeds = this.app.project.tracks.filter((track) => track.output === place.track.id || track.sends.some((send) => send.to === place.track.id)).map((track) => track.name).join(', '); c.fillText(feeds ? `\u2190 ${feeds}` : '', 12, y + place.height / 2); }
@@ -395,6 +423,7 @@
         const hit = this.hits[i]; if (y < hit.y || y > hit.y + hit.h || x < hit.x - 3 || x > hit.x + hit.w + 3) continue;
         const { clip } = hit; const free = M.find(this.app.project, clip.id); let zone = 'body';
         if (free && !free.track.locked && !clip.locked) {
+          const more = touch ? 8 : 2; const tag = (hit.tags || []).find((item) => x > item.x - more && x < item.x + item.w + more && y > item.y - more && y < item.y + item.h + more); if (tag) return { ...hit, zone: 'side', side: tag.index };
           const fadeIn = M.clamp(hit.x + clip.fadeIn / this.perPixel, hit.x + 5, hit.x + hit.w - 5); const fadeOut = M.clamp(hit.x + hit.w - clip.fadeOut / this.perPixel, hit.x + 5, hit.x + hit.w - 5); const fy = hit.y + hit.title + 5; const size = touch ? 16 : 8;
           if (this.app.selection.has(clip.id) && hit.w > 40 && Math.abs(y - fy) < size && Math.abs(x - fadeIn) < size) zone = 'fadeIn';
           else if (this.app.selection.has(clip.id) && hit.w > 40 && Math.abs(y - fy) < size && Math.abs(x - fadeOut) < size) zone = 'fadeOut';
@@ -408,8 +437,8 @@
 
     bindCanvas() {
       const { canvas, app } = this; const point = (event) => { const box = canvas.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
-      const cursors = { body: 'grab', start: 'ew-resize', end: 'ew-resize', fadeIn: 'pointer', fadeOut: 'pointer' };
-      canvas.addEventListener('pointermove', (event) => { if (event.buttons) return; const { x, y } = point(event); const hit = this.hitAt(x, y); canvas.style.cursor = this.tool === 'split' ? 'text' : hit ? cursors[hit.zone] : 'default'; });
+      const cursors = { body: 'grab', start: 'ew-resize', end: 'ew-resize', fadeIn: 'pointer', fadeOut: 'pointer', side: 'pointer' };
+      canvas.addEventListener('pointermove', (event) => { if (event.buttons) return; const { x, y } = point(event); const hit = this.hitAt(x, y); canvas.style.cursor = this.tool === 'split' ? 'text' : hit ? cursors[hit.zone] : 'default'; const tip = hit && hit.zone === 'side' ? root.AudioEditorI18n.t(hit.side ? 'Right channel. Press to mute it.' : 'Left channel. Press to mute it.') : ''; if (canvas.title !== tip) canvas.title = tip; });
       const touches = new Map();
       canvas.addEventListener('pointerdown', (event) => {
         if (event.pointerType === 'touch') {
@@ -429,6 +458,7 @@
         if (touch && !was) { this.pan(event, () => { app.selectClips([hit.clip.id]); app.selectTrack(hit.track.id, true); }); return; }
         if (add) { app.toggleClip(hit.clip.id); if (was) return; } else if (!was) app.selectClips([hit.clip.id]);
         app.selectTrack(hit.track.id, true); app.setRange(null);
+        if (hit.zone === 'side') { app.edit('Mute a channel', (project) => M.muteSide(project, [...app.selection].includes(hit.clip.id) ? [...app.selection] : [hit.clip.id], hit.side)); return; }
         if (hit.zone === 'body') this.moveClips(event, hit, x, y, was && !add); else if (hit.zone === 'start' || hit.zone === 'end') this.trimClips(event, hit); else this.fadeClip(event, hit);
       });
       canvas.addEventListener('dblclick', (event) => { const { x, y } = point(event); const hit = this.hitAt(x, y); if (hit) app.showPanel('clip'); });

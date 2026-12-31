@@ -213,3 +213,55 @@ test('a saved project opens the same, and a damaged one cannot break the editor'
   assert.equal(fixed.tracks[1].volume, -60);
   assert.equal(fixed.bpm, 400);
 });
+
+// ---------------- Stereo ----------------
+function stereo() {
+  const project = M.createProject('stereo'); const asset = project.assets.a = { id: 'a', name: 'Song', frames: 480000, channels: 2 };
+  const track = M.createTrack(project, 'audio', 'Song'); project.tracks.push(track);
+  track.clips.push(M.createClip(asset, 0, { length: 240000 }), M.createClip(asset, 240000, { offset: 240000, length: 240000 }));
+  return { project, track, ids: track.clips.map((clip) => clip.id) };
+}
+const L = Float32Array.from([0.5, -0.25, 0.125]); const R = Float32Array.from([0.25, 0.5, -0.5]);
+const heard = (clip) => M.heard(clip, [L, R]).map((channel) => [...channel]);
+
+test('stereo: each mode plays what it says, and the usual one stores nothing', () => {
+  const { track: { clips: [clip] } } = stereo();
+  assert.deepEqual(M.matrix(clip), [[1, 0], [0, 1]]);
+  M.setMode(clip, 'swap'); assert.deepEqual(heard(clip), [[...R], [...L]]);
+  M.setMode(clip, 'mono'); assert.deepEqual(heard(clip)[0], [...L].map((value, i) => (value + R[i]) / 2)); assert.deepEqual(heard(clip)[0], heard(clip)[1]);
+  M.setMode(clip, 'left'); assert.deepEqual(heard(clip), [[...L], [...L]]);
+  M.setMode(clip, 'onlyRight'); assert.deepEqual(heard(clip)[1], [...R]); assert.ok(heard(clip)[0].every((value) => value === 0));
+  Object.keys(M.MODES).forEach((mode) => assert.equal(M.modeOf(M.setMode(clip, mode)), mode));
+  M.setMode(clip, 'stereo'); assert.equal(clip.sides, null);
+  M.setSides(clip, (sides) => { sides[1].flip = true; sides[1].gain = 6; }); assert.ok(heard(clip)[1][0] < -0.49 && heard(clip)[0][0] === 0.5);
+  M.swapSides(clip); M.swapSides(clip); assert.equal(M.sidesOf(clip)[1].gain, 6);
+});
+
+test('stereo: two tracks add up to the clip they came from, and join back into it', () => {
+  const { project, ids } = stereo(); project.tracks[0].clips.forEach((clip) => { clip.gain = -3; }); const before = JSON.stringify(project.tracks[0].clips);
+  assert.equal(M.splitSides(project, ids, false).length, 4); assert.deepEqual(project.tracks.map((track) => track.name), ['Song L', 'Song R']);
+  const [a, b] = project.tracks.map((track) => heard(track.clips[0])); assert.deepEqual(a.map((side, c) => side.map((value, i) => value + b[c][i])), [[...L], [...R]]);
+  const all = project.tracks.flatMap((track) => track.clips.map((clip) => clip.id));
+  project.tracks[1].volume = -6; assert.equal(M.joinSides(project, project.tracks[0].id, project.tracks[1].id, all), false, 'another fader is another sound'); project.tracks[1].volume = 0;
+  assert.equal(M.joinSides(project, project.tracks[0].id, project.tracks[1].id, all), true);
+  assert.equal(project.tracks.length, 1); assert.equal(project.tracks[0].name, 'Song'); assert.equal(JSON.stringify(project.tracks[0].clips), before);
+});
+
+test('stereo: some clips split alone, as mono, and locked ones stay', () => {
+  const { project, track, ids } = stereo(); track.clips[1].locked = true;
+  M.splitSides(project, ids, true);
+  assert.deepEqual(project.tracks.map((item) => item.clips.length), [2, 1]); assert.equal(track.name, 'Song');
+  assert.equal(M.modeOf(track.clips[0]), 'left'); assert.equal(M.modeOf(project.tracks[1].clips[0]), 'right'); assert.equal(track.clips[1].sides, null);
+});
+
+test('stereo: one channel can be silent for part of the time', () => {
+  const { project, track } = stereo();
+  M.muteSide(project, [], 1, { from: 100000, to: 300000, tracks: [track.id] });
+  assert.deepEqual(track.clips.map((clip) => [clip.start, M.sidesOf(clip)[1].off]), [[0, false], [100000, true], [240000, true], [300000, false]]);
+  assert.ok(track.clips.every((clip) => !M.sidesOf(clip)[0].off));
+});
+
+test('stereo: sides are saved, and nonsense from a file is dropped', () => {
+  const { project, track } = stereo(); M.setSides(track.clips[0], (sides) => { sides[0].gain = -4; }); track.clips[1].sides = [{ from: 'X' }, null];
+  const opened = M.normalize(M.copy(project)).tracks[0].clips; assert.deepEqual(opened[0].sides, track.clips[0].sides); assert.equal(opened[1].sides, null);
+});
