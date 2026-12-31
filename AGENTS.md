@@ -115,7 +115,7 @@ There are currently no repository commands for build, lint, formatting, type che
 - Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Write user-facing copy in English (US) in the code and add its translation to every file in `locales/` in the same change. The editor is the "Dashboard" in English and "Painel" in Portuguese; the address stays `/painel/`.
-- Solid surfaces by default: no glass effect and no live blur (`backdrop-filter`) in `styles.css`, the studio or the landing page. It held computers without a graphics card at 10 to 11 frames per second. A test checks it. Liquid Glass exists only as an option in Settings, off by default: `glass.js` downloads the unmodified library of `vendor/liquid-glass-2.0.0/` and `glass.css` when someone turns it on, Performance Mode keeps it off, and turning it off must leave nothing behind. Slider thumbs are plain CSS at rest and become one shared lens while held (`hold()` in `glass.js`); never give each slider its own filter.
+- Solid surfaces by default: no glass effect and no live blur (`backdrop-filter`) in `styles.css`, the studio or the landing page. It held computers without a graphics card at 10 to 11 frames per second. A test checks it. Liquid Glass exists only as an option in Settings, off by default: `glass.js` downloads the unmodified library of `vendor/liquid-glass-2.0.0/` and `glass.css` when someone turns it on, Performance Mode keeps it off, and turning it off must leave nothing behind. The thumb of a slider or switch is plain CSS at rest and becomes a lens of Glass HQ's library while held (`hold()` in `glass.js`), over the real input, which keeps the value. `vendor/liquid-glass-0.1.3/liquid-glass.js` is that npm package bundled without React by the `build.mjs` beside it: rebuild it, never edit it.
 - AI items shine (end of `styles.css`, `.shine` in `landing.css`): the names carry the preset's two colours and the buttons that start the AI glow. New AI items join those selectors. Nothing moves in Performance Mode or with Reduce Motion.
 - Simple Mode keeps its layout. Structural interface changes belong in the studio.
 - Performance Mode never lowers export quality.
@@ -201,6 +201,7 @@ Do not repeat these without new evidence.
 - Smoothing the noise reduction over every band: it also lowered loud notes. Bands well over the sample are left alone (`sure` in `denoise()`).
 - Adding a studio menu without checking `menu(n)` in `tour-modules.js`: the tour finds menus by position.
 - Filling every `input[type=range]` of the page from `script.js`: it wrote over the studio's `--to`, in percent, and the track of the slider vanished while it was dragged. `updateRangeFill` leaves `.st-slider` alone.
+- Glass HQ's `glass()` on every button: it walks the whole page again whenever anything on it changes, so meters and the clock took the main thread to 92% and playback to 8 frames per second (measured without a graphics card). Only what is held uses it.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps

@@ -50,17 +50,45 @@
 /* The buttons that start the AI keep their edge and glow over the glass. */
 .glass-on .ai-tool .btn.solid.lg-ready:not(:disabled) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vibe-primary) 62%, transparent), 0 0 18px -5px color-mix(in srgb, var(--vibe-primary) 80%, transparent), 0 0 26px -10px var(--vibe-secondary) !important; }
 
-/* ---------------- Sliders ----------------
- * The thumb at rest: clear glass over its own track, with no filter. */
-.glass-on { --drop: linear-gradient(180deg, rgb(255 255 255 / .92), rgb(255 255 255 / .56) 48%, rgb(255 255 255 / .8)); --drop-edge: inset 0 0 0 1px rgb(255 255 255 / .62), inset 0 1px 1px rgb(255 255 255 / .9), 0 0 0 1px rgb(0 0 0 / .14), 0 2px 7px rgb(0 0 0 / .32); }
-.glass-on[data-theme="light"] { --drop: linear-gradient(180deg, rgb(255 255 255 / .94), rgb(255 255 255 / .5) 46%, rgb(255 255 255 / .8)); --drop-edge: inset 0 0 0 1px rgb(255 255 255 / .9), 0 0 0 1px rgb(23 25 31 / .22), 0 2px 6px rgb(23 25 31 / .22); }
-.glass-on :is(.slider, .st-slider) > input[type="range"]::-webkit-slider-thumb { background: var(--drop); box-shadow: var(--drop-edge); }
-.glass-on :is(.slider, .st-slider) > input[type="range"]::-moz-range-thumb { background: var(--drop); box-shadow: var(--drop-edge); }
-.glass-on :is(.slider, .st-slider) > input[type="range"].glass-held::-webkit-slider-thumb { opacity: 0; }
-.glass-on :is(.slider, .st-slider) > input[type="range"].glass-held::-moz-range-thumb { opacity: 0; }
-/* Held: the lens of glass.js. It starts as the thumb and clears as it swells. */
+/* ---------------- Sliders and switches ----------------
+ * At rest they are iOS's: a round-ended track and a white capsule, 37 by 24 on
+ * a phone's scale and smaller in the studio. Held, glass.js lays the same parts
+ * over the control and the capsule becomes a lens. */
+.glass-on :is(.slider, .st-slider) > input[type="range"] { --line: 6px; background: none; }
+.glass-on .slider > input[type="range"] {
+  --thumb: 37px; --thumb-height: 24px;
+  --paint: linear-gradient(90deg, color-mix(in srgb, var(--vibe-primary) 85%, var(--text)), var(--vibe-primary) 40%, var(--vibe-secondary)) left / var(--at) 100% no-repeat, var(--track);
+}
+.glass-on .st-slider > input[type="range"] {
+  --line: 4px; --thumb: 26px; --thumb-height: 17px;
+  --paint: linear-gradient(90deg, transparent var(--from), var(--vibe-primary) var(--from) var(--to), transparent var(--to)), var(--track);
+}
+.glass-on .st-slider.vertical > input[type="range"] { --paint: linear-gradient(0deg, transparent var(--from), var(--vibe-primary) var(--from) var(--to), transparent var(--to)), var(--track); }
+.glass-on :is(.slider, .st-slider) > input[type="range"]::-webkit-slider-runnable-track { height: var(--line); border-radius: 999px; background: var(--paint); }
+.glass-on :is(.slider, .st-slider) > input[type="range"]::-moz-range-track { height: var(--line); border-radius: 999px; background: var(--paint); }
+.glass-on :is(.slider, .st-slider) > input[type="range"]::-webkit-slider-thumb { position: static; width: var(--thumb); height: var(--thumb-height); margin: calc((var(--line) - var(--thumb-height)) / 2) 0 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 10px rgb(0 0 0 / .14), 0 0 0 .5px rgb(0 0 0 / .06); transform: none; }
+.glass-on :is(.slider, .st-slider) > input[type="range"]::-moz-range-thumb { width: var(--thumb); height: var(--thumb-height); border-radius: 999px; background: #fff; box-shadow: 0 1px 10px rgb(0 0 0 / .14), 0 0 0 .5px rgb(0 0 0 / .06); }
+.glass-on .st-slider.vertical > input[type="range"]::-webkit-slider-runnable-track { width: var(--line); height: 100%; margin: 0 auto; }
+.glass-on .st-slider.vertical > input[type="range"]::-moz-range-track { width: var(--line); height: 100%; }
+.glass-on .st-slider.vertical > input[type="range"]::-webkit-slider-thumb { width: var(--thumb-height); height: var(--thumb); margin: 0 0 0 calc((var(--line) - var(--thumb-height)) / 2); }
+.glass-on .st-slider.vertical > input[type="range"]::-moz-range-thumb { width: var(--thumb-height); height: var(--thumb); }
 .glass-on .st-slider { position: relative; }
-.glass-on .glass-lens { position: absolute; left: 0; top: 0; z-index: 5; border-radius: 999px; pointer-events: none; }
-.glass-on .glass-lens.lg-ready > .lg-layers { box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 4px 14px rgb(0 0 0 / .3); }
-.glass-on .glass-lens.lg-ready > .lg-layers > .lg-fill { background: rgb(255 255 255 / calc(.7 - .64 * var(--up, 0))); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .55), inset 0 1px 2px rgb(255 255 255 / .8); }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .glass-on { --drop: #fff !important; } .glass-on .glass-lens.lg-ready > .lg-layers > .lg-fill { background: #fff; } }
+.glass-on input.glass-held { opacity: 0 !important; }
+
+.glass-slider, .glass-switch { position: absolute; z-index: 5; pointer-events: none; }
+.glass-slider > .glass-track { position: absolute; top: 50%; overflow: hidden; border-radius: 999px; background: var(--track); translate: 0 -50%; }
+.glass-slider .glass-fill { position: absolute; top: 0; height: 100%; background: var(--vibe-primary); }
+.slider > .glass-slider .glass-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--vibe-primary) 85%, var(--text)), var(--vibe-primary) 40%, var(--vibe-secondary)); }
+.glass-slider.upright > .glass-track { top: auto; left: 50%; translate: -50% 0; }
+.glass-slider.upright .glass-fill { top: auto; left: 0; width: 100%; }
+.glass-slider > .glass-thumb { position: absolute; left: 0; top: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 10px rgb(0 0 0 / .14), 0 0 0 .5px rgb(0 0 0 / .06); transform-origin: 0 0; }
+
+/* iOS's switch, 63 by 28. */
+.glass-on .toggle-switch { width: 63px; height: 28px; }
+.glass-on .toggle-switch i { left: 2px; top: 2px; width: 37px; height: 24px; border-radius: 999px; box-shadow: none; }
+.glass-on .toggle-switch input:checked + i { translate: 22px 0; }
+.glass-on .toggle-switch.glass-held :is(input, i) { opacity: 0; }
+.glass-on .glass-switch { --lg-switch-height: 28px; --lg-switch-on: var(--vibe-primary); }
+.glass-on .glass-switch > [data-lg-track] { background: rgb(120 120 128 / .42); }
+.glass-on[data-theme="dark"] :is(.glass-slider, .glass-switch) { color-scheme: dark; }
+.glass-on[data-theme="light"] :is(.glass-slider, .glass-switch) { color-scheme: light; }

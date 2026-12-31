@@ -145,6 +145,7 @@ Noise removal: RNNoise (Lightweight, included) and [DeepFilterNet 3](https://git
 | lamejs | 1.2.1 | LGPL-3.0 | Client-side MP3 encoding |
 | @wasm-audio-decoders/flac | 0.2.10 | MIT | Reliable FLAC import where native browser decoding is unavailable |
 | Liquid Glass | 2.0.0 | MIT | The optional glass look, downloaded only when it is turned on |
+| @glass-hq/liquid-glass | 0.1.3 | MIT | The lens of sliders and switches in the optional glass look, bundled without React |
 | Lucide | 1.27.0 | ISC | Interface icons; only the ones in use are bundled in `icons.js` |
 | Mediabunny | 1.53.0 | MPL-2.0 | FLAC and MP4 container output |
 | @mediabunny/flac-encoder | 1.53.0 | MPL-2.0 | Real libFLAC WebAssembly encoding |

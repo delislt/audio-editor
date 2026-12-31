@@ -275,10 +275,15 @@ test('every Google Drive button shows the Drive logo, and the AI shine stops whe
   assert.match(styles, /prefers-reduced-motion: reduce\) \{\s*:is\(\[data-panel-target="aiPanel"\]/);
 });
 
-test('sliders keep their own fill, and the glass of a slider is one lens for the whole page', () => {
+test('sliders keep their own fill, and their lens is only there while held', () => {
   const glass = fs.readFileSync(path.join(root, 'glass.js'), 'utf8');
   assert.match(script, /input\.type !== 'range' \|\| input\.closest\('\.st-slider'\)\) return;/);
-  assert.equal([...glass.matchAll(/className = 'glass-lens'/g)].length, 1);
-  assert.match(glass, /if \(held\) held\(\);\s*const \{ Spring/, 'a new press ends the lens before it');
-  assert.match(glass, /removeEventListener\('pointerdown', hold, true\)/);
+  // The renderer reads the whole page for every frame: it may not stay around.
+  assert.equal([...glass.matchAll(/new Lens\(/g)].length, 1);
+  assert.equal([...glass.matchAll(/new lib\.SwitchMotion\(/g)].length, 1);
+  assert.match(glass, /if \(held\) held\(\);\s*if \(input\) holdSlider/, 'a new press ends the one before it');
+  ['lens.remove()', 'motion.remove()', 'control.remove()'].forEach((call) => assert.ok(glass.includes(call), call));
+  assert.doesNotMatch(glass, /lib\.glass\(/, 'no lasting glass with the page-reading renderer');
+  assert.match(glass, /getContext\('webgl2'\)/);
+  assert.ok(fs.existsSync(path.join(root, 'vendor/liquid-glass-0.1.3/LICENSE')));
 });

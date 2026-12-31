@@ -2,12 +2,18 @@
 
 // Liquid Glass, an option in Settings that is off by default. While it is off
 // nothing here is downloaded and the page keeps its solid look. While it is on,
-// the library in vendor/liquid-glass-2.0.0 lays a glass layer inside every
-// `.solid` element, glass.css paints it, and turning it off takes everything
-// away again without a reload. Performance Mode always wins.
+// two libraries share the work. vendor/liquid-glass-2.0.0 lays a glass layer
+// inside every `.solid` element, which the browser composes by itself.
+// vendor/liquid-glass-0.1.3 (Glass HQ) draws the lens that the thumb of a slider
+// or a switch turns into, with the measures, springs and optics of iOS. It reads
+// the whole page for each frame, so it is only there while a thumb is held.
+// Turning the option off takes everything away again without a reload.
+// Performance Mode always wins.
 (function (root) {
   const KEY = 'audio-editor-glass';
-  const FILES = ['vendor/liquid-glass-2.0.0/liquid-glass.css?v=1', 'glass.css?v=2', 'vendor/liquid-glass-2.0.0/liquid-glass.js?v=1'];
+  const FILES = ['vendor/liquid-glass-2.0.0/liquid-glass.css?v=1', 'glass.css?v=3', 'vendor/liquid-glass-2.0.0/liquid-glass.js?v=1'];
+  // The lens of sliders and switches: Glass HQ's own renderer (WebGL2).
+  const LENS = 'vendor/liquid-glass-0.1.3/liquid-glass.js?v=1';
   const doc = root.document;
   const html = doc.documentElement;
   const Device = root.AudioEditorDevice;
@@ -36,6 +42,7 @@
   function load() {
     if (!files) {
       files = Promise.all(FILES.map(add));
+      loadLens();
       files.catch(() => { files = null; styles.splice(0).forEach((node) => node.remove()); });
     }
     return files;
@@ -83,72 +90,139 @@
     root.requestAnimationFrame(() => root.requestAnimationFrame(() => tidy(node)));
   }
 
-  // ---------------- Sliders ----------------
-  // At rest the thumb is clear glass drawn by glass.css alone. While it is held
-  // it swells into a real lens that bends the track. There is one lens for the
-  // whole page, made on press and gone after release, so any number of sliders
-  // costs nothing.
+  // ---------------- Sliders and switches ----------------
+  let lib = null;
+  function loadLens() {
+    // Without WebGL2 the thumbs stay the plain white ones of glass.css.
+    if (lib || !root.OffscreenCanvas || !doc.createElement('canvas').getContext('webgl2')) return;
+    import(new URL(LENS, base).href).then((module) => { module.theEngine(); lib = module; }).catch(() => {});
+  }
+
+  // iOS's slider: its thumb at rest and lifted, for a control 34 pixels high.
+  const REST = [37, 24];
+  const LIFTED = [57.35, 37.2];
   const SLIDERS = '.slider > input[type="range"], .st-slider > input[type="range"]';
+  const part = (name, parent) => { const node = doc.createElement('span'); node.className = name; if (parent) parent.append(node); return node; };
   let held = null;
 
-  function hold(event) {
-    const input = event.target;
-    if (event.button || !input.matches || !input.matches(SLIDERS) || input.disabled) return;
-    if (held) held();
-    const { Spring, animate, apply, destroy } = root.LiquidGlass;
-    const calm = root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Lays a copy of the control over the real one, which stays there unseen and
+  // keeps the pointer, the keyboard and the value.
+  function cast(real, className) {
+    const control = part(className);
+    control.setAttribute('aria-hidden', 'true');
+    control.style.cssText = `left:${real.offsetLeft}px;top:${real.offsetTop}px;width:${real.offsetWidth}px;height:${real.offsetHeight}px`;
+    return control;
+  }
+
+  function holdSlider(input, event) {
+    const { Lens, Spring, band, clamp, mix, pullOf, theEngine } = lib;
+    const engine = theEngine();
     const upright = Boolean(input.closest('.vertical'));
-    const wide = input.closest('.seek-slider') ? 58 : input.closest('.slider') ? 48 : 34;
-    const tall = Math.round(wide * 0.68);
-    const style = root.getComputedStyle(input);
-    const thumb = [parseFloat(style.getPropertyValue('--thumb')) || (upright ? 24 : 15), parseFloat(style.getPropertyValue('--thumb-height')) || (upright ? 13 : 15)];
-    const share = () => {
-      const min = Number(input.min) || 0;
-      const max = input.max === '' ? 100 : Number(input.max);
-      return max > min ? (Number(input.value) - min) / (max - min) : 0;
-    };
-    const at = new Spring(share(), { stiffness: 900, damping: 52 });
-    const lift = new Spring(0, { stiffness: 420, damping: 26 });
-    const lens = doc.createElement('span');
-    lens.className = 'glass-lens';
-    lens.setAttribute('aria-hidden', 'true');
-    lens.style.width = `${wide}px`; lens.style.height = `${tall}px`;
+    const size = parseFloat(root.getComputedStyle(input).getPropertyValue('--thumb')) / REST[0] || 1;
+    const rest = REST.map((value) => value * size);
+    const lifted = LIFTED.map((value) => value * size);
+    const control = cast(input, `glass-slider${upright ? ' upright' : ''}`);
+    const track = part('glass-track', control);
+    const fill = part('glass-fill', track);
+    const thumb = part('glass-thumb', control);
+    const long = upright ? input.offsetHeight : input.offsetWidth;
+    const wide = upright ? input.offsetWidth : input.offsetHeight;
+    const line = parseFloat(root.getComputedStyle(input).getPropertyValue('--line')) || 6;
+    const min = Number(input.min) || 0;
+    const max = input.max === '' ? 100 : Number(input.max);
+    const share = () => (max > min ? (Number(input.value) - min) / (max - min) : 0);
+    // The studio's fill grows from zero, wherever zero is.
+    const zero = input.closest('.st-slider') && min < 0 && max > 0 ? -min / (max - min) : 0;
+    const box = input.getBoundingClientRect();
+    const place = ({ clientX, clientY }) => ((upright ? box.bottom - clientY : clientX - box.left) - rest[0] / 2) / (long - rest[0]);
+    const start = share();
+    const grabbed = Math.abs(place(event) - start) * (long - rest[0]) <= rest[0] / 2 ? place(event) - start : 0;
+    const at = new Spring(start, [0.4, 1]);
+    const pull = pullOf(event);
+    let pointer = null; // where the pointer wants it, past the ends too
     let down = true;
 
-    function place() {
-      const across = input.offsetWidth; const high = input.offsetHeight;
-      const x = upright ? across / 2 : thumb[0] / 2 + at.value * (across - thumb[0]);
-      const y = upright ? thumb[1] / 2 + (1 - at.value) * (high - thumb[1]) : high / 2;
-      // It stretches along the way when it moves fast.
-      const pull = calm ? 0 : Math.min(0.24, Math.abs(at.velocity) / 14);
-      const [w, h] = [thumb[0] / wide, thumb[1] / tall].map((from) => from + (1 - from) * lift.value);
-      lens.style.translate = `${input.offsetLeft + x - wide / 2}px ${input.offsetTop + y - tall / 2}px`;
-      lens.style.scale = upright ? `${w * (1 - pull * 0.4)} ${h * (1 + pull)}` : `${w * (1 + pull)} ${h * (1 - pull * 0.4)}`;
-      lens.style.setProperty('--up', String(Math.min(1, Math.max(0, lift.value))));
+    input.after(control);
+    input.classList.add('glass-held');
+    const lens = new Lens(engine, { material: 'thumb', control, pill: thumb });
+    const move = (next) => { if (next.pointerId !== event.pointerId) return; pointer = next.shiftKey ? null : place(next) - grabbed; engine.animate(tick); };
+    const release = (next) => { if (next.pointerId !== event.pointerId) return; down = false; lens.lower(); engine.animate(tick); };
+
+    // The same steps as the library's own slider. The value comes from the real
+    // input, so steps, precise dragging and keys all hold.
+    function tick(step) {
+      if (held !== end) return false;
+      const value = share();
+      const beyond = down && pointer !== null && ((value >= 1 && pointer > 1) || (value <= 0 && pointer < 0));
+      const target = beyond ? pointer : value;
+      if (target !== at.target) at.to(target, [0.4, down ? 1 : 0.8]);
+      const moving = at.step(step, 1e-4);
+      const inside = clamp(at.value);
+      const give = band((at.value - inside) * long, pull);
+      const length = long + 0.73 * Math.abs(give);
+      const from = (long - length) / 2 + 0.77 * give;
+      const spot = (value1) => from + (length - rest[0]) * value1 + rest[0] / 2;
+      const thin = mix(line, line / 3, clamp(Math.abs(give) / 12));
+      const [low, high] = zero ? [Math.min(zero, inside), Math.max(zero, inside)] : [0, inside];
+      const begin = zero ? spot(low) - from : 0;
+      const set = (node, offset, extent) => { node.style[upright ? 'bottom' : 'left'] = `${offset}px`; node.style[upright ? 'height' : 'width'] = `${Math.max(0, extent)}px`; };
+      set(track, from, length); track.style[upright ? 'width' : 'height'] = `${thin}px`;
+      // Near the ends the fill runs to the end of the track, or leaves it empty.
+      const edge = inside <= 0.02 ? inside / 0.02 : inside >= 0.98 ? 2 - (1 - inside) / 0.02 : 1;
+      set(fill, begin, zero ? spot(high) - from - begin : (length - rest[0]) * inside + rest[0] / 2 * edge);
+      const along = spot(inside);
+      const turn = ([x, y]) => (upright ? [y, x] : [x, y]);
+      lens.place(upright ? { x: wide / 2, y: long - along } : { x: along, y: wide / 2 }, turn(rest), turn(lifted));
+      const working = lens.step(step);
+      if (!input.isConnected || (!down && !lens.lifted && !moving && !working)) { end(); return false; }
+      return working || moving || down;
     }
-    function release() { down = false; lift.to(0); }
     function end() {
       if (held !== end) return;
       held = null;
-      destroy(lens); lens.remove(); input.classList.remove('glass-held');
-      root.removeEventListener('pointerup', release, true); root.removeEventListener('pointercancel', release, true);
-    }
-    // The value is read every frame: precise dragging with Shift, for one,
-    // changes it without the browser's own drag.
-    function tick(step) {
-      if (held !== end) return false;
-      if (!input.isConnected) { end(); return false; }
-      if (calm) { at.set(share()); lift.set(down ? 1 : 0); } else { at.to(share()); at.step(step); lift.step(step); }
-      place();
-      if (down || lift.value > 0.04) return true;
-      end();
-      return false;
+      root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', release); root.removeEventListener('pointercancel', release);
+      lens.remove(); control.remove(); input.classList.remove('glass-held');
     }
     held = end;
-    input.after(lens); input.classList.add('glass-held'); place();
-    apply(lens, { variant: 'clear', refraction: 9, magnify: 1.12 });
-    lift.to(1); animate(tick);
-    root.addEventListener('pointerup', release, true); root.addEventListener('pointercancel', release, true);
+    root.addEventListener('pointermove', move, { passive: true }); root.addEventListener('pointerup', release); root.addEventListener('pointercancel', release);
+    lens.lift();
+    engine.animate(tick);
+  }
+
+  function holdSwitch(label, event) {
+    const input = label.querySelector('input');
+    if (!input || input.disabled) return;
+    const control = cast(input, 'glass-switch');
+    control.setAttribute('data-lg-switch', '');
+    const track = part('', control); track.setAttribute('data-lg-track', '');
+    const fill = part('', track); fill.setAttribute('data-lg-fill', '');
+    const thumb = part('', control); thumb.setAttribute('data-lg-thumb', '');
+    label.append(control);
+    label.classList.add('glass-held');
+    let timer = 0;
+    // The library's own switch decides, by tap or by pull. The real checkbox is
+    // pressed for it, and the click that follows the pointer is left out.
+    const motion = new lib.SwitchMotion(lib.theEngine(), { control, pill: thumb, fill }, input.checked, (on) => { if (input.checked !== on) input.click(); });
+    const swallow = (click) => { if (click.detail > 0) { click.preventDefault(); click.stopPropagation(); } };
+    const release = (next) => { if (next.pointerId === event.pointerId && !timer) timer = setTimeout(end, 1400); };
+    function end() {
+      if (held !== end) return;
+      held = null; clearTimeout(timer);
+      label.removeEventListener('click', swallow, true); root.removeEventListener('pointerup', release); root.removeEventListener('pointercancel', release);
+      motion.remove(); control.remove(); label.classList.remove('glass-held');
+    }
+    held = end;
+    label.addEventListener('click', swallow, true); root.addEventListener('pointerup', release); root.addEventListener('pointercancel', release);
+    control.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: event.clientX, clientY: event.clientY, pointerId: event.pointerId, pointerType: event.pointerType }));
+  }
+
+  function hold(event) {
+    if (!lib || event.button || !event.isTrusted || !event.target.closest) return;
+    const input = event.target.closest(SLIDERS);
+    const label = !input && event.target.closest('.toggle-switch');
+    if (!label && (!input || input.disabled)) return;
+    if (held) held();
+    if (input) holdSlider(input, event); else holdSwitch(label, event);
   }
 
   // ---------------- The page ----------------
