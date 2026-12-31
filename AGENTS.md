@@ -197,6 +197,7 @@ Do not repeat these without new evidence.
 - Forgetting spectrogram tiles that are on screen when there are many tracks: they are asked for again at once and the worker never rests. `trimTiles()` in `studio/assets.js` keeps what the last drawing used.
 - Testing the click remover only with made-up tones: it passed there and did almost nothing on real songs, because a click spoils the prediction that finds it. `declick()` in `studio/dsp.js` predicts from both sides and predicts again after each repair. Measure changes to it on dense music.
 - Smoothing the noise reduction over every band: it also lowered loud notes. Bands well over the sample are left alone (`sure` in `denoise()`).
+- Adding a studio menu without checking `menu(n)` in `tour-modules.js`: the tour finds menus by position.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps

@@ -26,7 +26,7 @@
     { target: one('.st-tools'), title: 'Welcome to the studio', text: 'Here you work with many tracks. Start by importing audio or video, or drag files to the timeline.' },
     { target: one('.st-timeline'), title: 'The timeline', text: 'Each track holds clips you can move, cut and overlap. The original files never change.' },
     { target: one('.st-panel-tabs'), title: 'The work panels', text: 'Mixer, effects, analysis, automation, clip editor and AI open down here.' },
-    { target: menu(2), title: 'There is a tutorial for each part', text: 'Open them whenever you want in View, Tutorials, or in Settings.' },
+    { target: menu(3), title: 'There is a tutorial for each part', text: 'Open them whenever you want in View, Tutorials, or in Settings.' },
   ];
 
   // ---------------- The text editor ----------------
