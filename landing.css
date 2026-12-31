@@ -19,6 +19,9 @@
   --strong: #ffffff;
   --screen: #ece8e1;
   --on-vibe: #ffffff;
+  --ai-light: .87;
+  --ai-chroma: .14;
+  --glint: #ffffff;
   --body: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
   --gutter: clamp(20px, 5vw, 72px);
@@ -36,6 +39,9 @@
   --chip: #e3e6ec;
   --head: #b9bfcc;
   --strong: #000000;
+  --ai-light: .39;
+  --ai-chroma: .2;
+  --glint: #000000;
 }
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
@@ -119,6 +125,10 @@ main > section { width: min(1264px, 100%); margin-inline: auto; padding-inline: 
 h1 { font-size: clamp(3.1rem, 8.1vw, 7.4rem); font-weight: 700; font-stretch: 86%; line-height: .92; letter-spacing: -.035em; }
 .hero-side { display: grid; justify-items: start; gap: 24px; padding-bottom: .6em; }
 .hero-side p { max-width: 38ch; color: var(--muted); font-size: 1.12rem; }
+.hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+.code-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; text-underline-offset: 5px; text-decoration-color: color-mix(in srgb, var(--text) 40%, transparent); }
+.code-link:hover { text-decoration-color: currentColor; }
+.code-link .social { width: 30px; margin: 0 0 0 -4px; background: none; }
 .cta.solid { min-height: 56px; padding: 14px 28px; border-radius: 999px; color: var(--on-vibe); font: 650 1.05rem var(--body); text-decoration: none; transition: color .5s ease; }
 
 .player { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px clamp(18px, 3vw, 36px); }
@@ -140,6 +150,35 @@ h1 { font-size: clamp(3.1rem, 8.1vw, 7.4rem); font-weight: 700; font-stretch: 86
 .section-head { display: grid; gap: 12px; max-width: 62ch; }
 h2 { font-size: clamp(2.2rem, 5vw, 4.1rem); font-weight: 700; font-stretch: 88%; line-height: .98; letter-spacing: -.03em; }
 .section-head p { min-height: 1.6em; color: var(--muted); font-size: 1.12rem; }
+
+/* The shine of the AI items: text from violet to cyan (the colours of the preset,
+ * kept at a lightness that reads on the page) with one light that crosses it.
+ * Every item shares a cycle of 8 s and waits its turn, so the light goes from
+ * the title down the list and then rests. */
+.shine {
+  --from: color-mix(in oklab, var(--vibe-primary) 55%, var(--text));
+  --to: color-mix(in oklab, var(--vibe-secondary) 55%, var(--text));
+  color: transparent;
+  background: linear-gradient(105deg, transparent 44%, var(--glint) 50%, transparent 56%) 100% 0 / 300% 100% no-repeat, linear-gradient(100deg, var(--from), var(--to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: shine 8s linear infinite both;
+  animation-delay: var(--turn, 0s);
+}
+@supports (color: oklch(from red l c h)) {
+  .shine { --from: oklch(from var(--vibe-primary) var(--ai-light) min(c, var(--ai-chroma)) h); --to: oklch(from var(--vibe-secondary) var(--ai-light) min(c, var(--ai-chroma)) h); }
+}
+@keyframes shine { 0% { background-position: 100% 0, 0 0; } 11%, 100% { background-position: 0 0, 0 0; } }
+:is(h1, h2) .shine { --ai-light: .78; --ai-chroma: .17; }
+[data-theme="light"] :is(h1, h2) .shine { --ai-light: .42; --ai-chroma: .2; --glint: oklch(.53 .2 290); }
+h2 .shine { display: inline-block; margin-block: -.14em; padding-block: .14em; }
+.local-ai .functions .shine { animation-name: shine-short; }
+@keyframes shine-short { 0% { background-position: 100% 0, 0 0; } 7%, 100% { background-position: 0 0, 0 0; } }
+.local-ai .functions div:nth-child(1) { --turn: 1s; } .local-ai .functions div:nth-child(2) { --turn: 1.5s; } .local-ai .functions div:nth-child(3) { --turn: 2s; }
+.local-ai .functions div:nth-child(4) { --turn: 2.5s; } .local-ai .functions div:nth-child(5) { --turn: 3s; } .local-ai .functions div:nth-child(6) { --turn: 3.5s; }
+.topbar .shine { --turn: 5s; font-weight: 650; }
+.spark::after { content: ''; display: inline-block; width: .8em; height: .8em; margin-left: .35em; background: var(--to); -webkit-mask: var(--spark) center / contain no-repeat; mask: var(--spark) center / contain no-repeat; --spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1c1.2 6.800 4.200 9.800 11 11-6.800 1.200-9.800 4.200-11 11-1.200-6.800-4.200-9.800-11-11 6.800-1.200 9.800-4.200 11-11z'/%3E%3C/svg%3E"); }
+@media (forced-colors: active) { .shine { color: inherit; background: none; animation: none; } .spark::after { background: CanvasText; forced-color-adjust: none; } }
 
 /* Preset wall */
 .presets { padding-block: clamp(90px, 14vh, 160px); }
@@ -174,7 +213,7 @@ h2 { font-size: clamp(2.2rem, 5vw, 4.1rem); font-weight: 700; font-stretch: 88%;
 @keyframes arrive { 0%, 6% { transform: translateX(34%); } 13%, 94% { transform: none; } 100% { transform: translateX(34%); } }
 
 /* AI on the device: one song comes apart into its parts */
-.local-ai { padding-block: 0 clamp(90px, 14vh, 160px); }
+.local-ai { padding-block: clamp(70px, 11vh, 130px) clamp(90px, 14vh, 160px); }
 .local-ai-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 32px clamp(32px, 6vw, 96px); margin-top: clamp(28px, 5vh, 48px); }
 .local-ai-body .functions { margin-top: 0; }
 .local-ai-body .scene { top: 0; position: relative; }
@@ -268,8 +307,9 @@ h3 { font-size: clamp(1.8rem, 3.3vw, 2.7rem); font-weight: 680; line-height: 1.0
 
 /* Privacy and last call */
 .private { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: end; gap: 24px clamp(28px, 6vw, 96px); padding-block: clamp(70px, 11vh, 130px); }
-.open { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: end; gap: 24px clamp(28px, 6vw, 96px); padding-block: 0 clamp(50px, 8vh, 90px); }
-.open-side { display: grid; justify-items: start; gap: 14px; }
+.open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 32px clamp(32px, 6vw, 96px); padding-block: 0 clamp(20px, 4vh, 50px); }
+.open-side { display: grid; justify-items: start; gap: 18px; }
+.open .functions { width: 100%; margin-top: 0; }
 .open p { max-width: 46ch; color: var(--muted); font-size: 1.12rem; }
 .private a { color: var(--text); text-underline-offset: 4px; }
 .open p a { color: var(--text); font-weight: 600; text-underline-offset: 4px; }
@@ -299,13 +339,14 @@ h3 { font-size: clamp(1.8rem, 3.3vw, 2.7rem); font-weight: 680; line-height: 1.0
 footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; width: min(1264px, 100%); margin-inline: auto; padding: 24px var(--gutter) max(34px, env(safe-area-inset-bottom)); color: var(--muted); font-size: .94rem; }
 footer a { text-underline-offset: 4px; }
 
+@media (max-width: 1036px) { .nav-open { display: none; } }
 @media (max-width: 900px) {
   .hero, .private, .open, .local-ai-body { grid-template-columns: minmax(0, 1fr); }
   .hero { align-items: start; }
   .stage, .mode-pair { grid-template-columns: minmax(0, 1fr); }
   .scene { position: relative; top: 0; order: -1; min-height: 300px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 898px) {
   .topbar nav { display: none; }
   .language { margin-inline: auto -8px; }
   .theme { margin-inline: 0; }
@@ -334,11 +375,11 @@ footer a { text-underline-offset: 4px; }
   .frame { scale: .82; }
 }
 @media (max-width: 460px) { :lang(pt-BR) .topbar .brand span { display: none; } }
-@media (max-width: 379px) { .topbar .brand span { display: none; } }
+@media (max-width: 410px) { .topbar .brand span { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   :root, .demo-tabs-list::before, .play-icons svg, .theme svg, .wall a { transition: none; }
-  .lava i, .scene *, .scene *::before, .scene *::after, .cable i { animation: none !important; }
+  .lava i, .shine, .scene *, .scene *::before, .scene *::after, .cable i { animation: none !important; }
   .scene-cut .selection { opacity: 1; }
   .one-head, .many-head { left: 38%; }
   .faders span:nth-child(odd) b { transform: translateY(30px); } .faders span:nth-child(even) b { transform: translateY(80px); }
