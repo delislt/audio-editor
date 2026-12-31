@@ -40,7 +40,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `tour.js`: first visit. Asks for language, environment and look once, then, in Simple Mode, points balloons at the real controls (part one on entering, part two when a song is open). It also runs the balloons of the tutorials.
 - `tour-modules.js`: the tutorials, one short module for each area, loaded by `AudioEditorLoader.needTour()` from Settings, the studio's View menu or the first visit to the studio. A step points at a real control; `before` opens what holds it, and a step whose control is not on the screen is skipped. When a control is added or moves, check its module.
 - `i18n.js`, `locales/`, `flags/`: interface languages. English in the HTML and JavaScript is the source text and the key; `locales/pt-BR.js` maps it to Portuguese, with `{0}` for variable parts. `i18n.js` translates whatever reaches the page, so other files just write English. Every new text needs its translation; `tests/i18n.test.js` lists what is missing. Elements with names people typed carry `translate="no"`.
-- `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
+- `studio/`: Studio Mode, loaded only by `AudioEditorLoader.needStudio()`. `model.js` (project data and every edit, pure), `dsp.js`/`dsp-worker.js` (stretch, pitch, resampling, analysis), `fx.js` (effects and their controls), `tools.js` (windows of click removal, noise reduction, auto duck and generated sounds), `worklets.js`, `engine.js` (`Mix`, live engine, offline `render`), `assets.js` (decoded audio), `store.js` (IndexedDB and `.aepj`), `ui.js` (small DOM helpers), `timeline.js` (canvas), `panels.js`, `export.js`, `studio.js` (the app and its commands). It talks to the rest of the site only through `studioHost` in `script.js`.
 - `locales/pt-BR.studio.js`, `locales/pt-BR.lab.js`, `locales/pt-BR.tour.js`: words only the studio, the AI windows or the tutorials use.
 - Preset files (`.json`, `app: 'audio-editor-presets'`): made and read by `serializePresetFile`, `parsePresetFile` and `mergeNamed` in `audio-editor-core.js`; `exportPresets` and `importPresets` in `script.js` serve both environments and take the studio's effect chains along.
 - `fine-drag.js`: Shift makes any range input move finer while dragged. It sets the value in the capture phase, before other listeners.
@@ -82,7 +82,7 @@ Do not open `index.html` only through a `file://` URL when validating changes; u
 
 `sw.js` keeps every `?v=` file for good, so a changed file without a new version never reaches people who already visited. Raise it everywhere the file is asked for:
 
-- `studio/` files: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`.
+- `studio/` files: `STUDIO_VERSION` in `loader.js`, and `dsp.js` inside `studio/dsp-worker.js`. `worklets.js` has its own version in `studio/engine.js` and `loader.js`: raise both when it changes, or old browsers lack the new processors.
 - `ai-lab.js`, `ai-lab.css`, `ai-text.js`, `ai-transcript.js`, `ai-midi.js`: `LAB_VERSION` in `loader.js`.
 - `project-file.js`, `drive.js`, `projects.js`, `projects.css`: `PROJECTS_VERSION` in `loader.js`; `zip.js`, `media-import.js` and `tour-modules.js`: `ZIP`, `VIDEO` and `TOUR` in the same file.
 - `locales/pt-BR.studio.js`, `pt-BR.lab.js` and `pt-BR.tour.js` share one version, in `i18n.js` and `loader.js`.
@@ -195,6 +195,8 @@ Do not repeat these without new evidence.
 - Reading "no clips" as "empty project" in the studio: tracks and files outlive their clips. The big drop notice shows only when there are no tracks (`refresh()` in `studio/timeline.js`), `hasWork` decides what is worth saving, and `fetchAudio()` reads a file that had no clips when the project opened.
 - Hard-panning the halves of a split stereo clip: `StereoPannerNode` adds both channels, so a voice on both sides doubles. `clip.sides` (see `sidesOf` in `studio/model.js`) says what each side plays, `Mix.route` builds it, and splitting only empties one side, so the two tracks add up to the original exactly.
 - Forgetting spectrogram tiles that are on screen when there are many tracks: they are asked for again at once and the worker never rests. `trimTiles()` in `studio/assets.js` keeps what the last drawing used.
+- Testing the click remover only with made-up tones: it passed there and did almost nothing on real songs, because a click spoils the prediction that finds it. `declick()` in `studio/dsp.js` predicts from both sides and predicts again after each repair. Measure changes to it on dense music.
+- Smoothing the noise reduction over every band: it also lowered loud notes. Bands well over the sample are left alone (`sure` in `denoise()`).
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps
@@ -202,6 +204,7 @@ Do not repeat these without new evidence.
 - KARA 2 was compared with a Python reference on a real song with harmonies (33 dB apart with the same sections) and ran in Chrome on the processor only.
 - Duality ran on the live site, on the processor, only with a narration: the whole voice went to the lead, and the backing and the instrumental came out almost silent. It was not tried on a song with harmonies.
 - WebGPU was not tested with the real files of KARA 2, Duality, Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. All but the last ran on the processor.
+- Click removal was measured with clicks added to two real songs, and noise reduction with made-up hiss; neither was judged by ear on a real bad recording. Quiet clicks under loud music are often missed at the default sensitivity.
 - Recording was tested with Chrome's simulated microphone, never with a real interface of two inputs. Stereo editing was measured in Chrome with test tones (each side, live and exported), not in other browsers.
 - Firefox, Safari on iPhone and Mac, real phones and a real microphone's delay were not tested.
 - Nobody has judged by ear the echo removal and the rebuilt highs.

@@ -150,4 +150,5 @@
   'Inspector': 'Inspetor',
   'Mixer': 'Mixer',
   'Automation': 'Automação',
+  'Tools menu': 'Menu Ferramentas', 'Remove clicks and noise, lower the music under a voice, or generate tones, noise and silence.': 'Remova cliques e ruído, abaixe a música sob uma voz ou gere tons, ruído e silêncio.',
 });

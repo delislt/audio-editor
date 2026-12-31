@@ -407,3 +407,10 @@
 .st-ai-more button { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 11px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); text-align: left; }
 .st-ai-more button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 11%, transparent); } .st-ai-more button:disabled { opacity: .45; cursor: not-allowed; }
 .st-ai-more svg { width: 18px; height: 18px; margin-top: 1px; color: var(--text-muted); } .st-ai-more small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+
+/* Windows of the cleaning, auto duck and sound generator tools. */
+.st-tool-form { display: grid; gap: 14px; min-width: 0; margin-top: 16px; }
+.st-tool-form > div:not([class]) { display: grid; gap: 8px; }
+.st-tool-form .st-btn svg { width: 15px; height: 15px; }
+.st-tool-form > .st-row { flex-wrap: wrap; }
+.st-tool-form .st-hint { margin: 0; }

@@ -279,3 +279,39 @@ class StudioPitch extends AudioWorkletProcessor {
   }
 }
 registerProcessor('studio-pitch', StudioPitch);
+
+// Chorus (0), flanger (1) and phaser (2). `shift` is the time of the timeline
+// minus the clock's, which places the slow wave.
+class StudioModulation extends AudioWorkletProcessor {
+  static get parameterDescriptors() { return [param('rate', 0.5, 0.001, 20), param('depth', 0.5, 0, 1), param('feedback', 0, -0.97, 0.97), param('spread', 0.5, 0, 1), param('mix', 0.5, 0, 1), param('count', 4, 1, 12), param('shift', 0, -1e7, 1e7)]; }
+
+  constructor(options) {
+    super(); this.mode = options.processorOptions.mode; this.size = 1 << Math.ceil(Math.log2(sampleRate * 0.06)); this.line = [new Float32Array(this.size), new Float32Array(this.size)]; this.at = 0; this.phase = 0; this.shift = null; this.back = [0, 0]; this.pass = [new Float64Array(24), new Float64Array(24)];
+    this.live = true; this.port.onmessage = ({ data }) => { if (data === 'stop') this.live = false; };
+  }
+
+  // A point between samples, on a smooth curve through four of them.
+  read(line, back) {
+    const mask = this.size - 1; const place = this.at - back + this.size; const whole = Math.floor(place); const x = place - whole; const a = line[(whole - 1) & mask]; const b = line[whole & mask]; const c = line[(whole + 1) & mask]; const d = line[(whole + 2) & mask];
+    return b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d + x * (3 * (b - c) + d - a)));
+  }
+
+  process(inputs, outputs, p) {
+    const input = inputs[0]; const output = outputs[0]; const { mode } = this; const rate = p.rate[0]; const depth = p.depth[0]; const feedback = p.feedback[0]; const mix = p.mix[0]; const count = Math.round(p.count[0]); const turn = p.spread[0] * 0.5;
+    if (this.shift !== p.shift[0]) { [this.shift] = p.shift; this.phase = rate * (currentTime + this.shift); this.phase -= Math.floor(this.phase); }
+    const step = rate / sampleRate; const ms = sampleRate / 1000;
+    for (let i = 0; i < output[0].length; i++) {
+      for (let c = 0; c < output.length; c++) {
+        const source = input[c] || input[0]; const x = source ? source[i] : 0; const line = this.line[c]; const phase = this.phase + c * turn; let wet = 0;
+        if (mode === 0) { line[this.at] = x; for (let v = 0; v < count; v++) wet += this.read(line, (14 + v * 3.7 + depth * 5 * Math.sin(2 * Math.PI * (phase + v / count))) * ms); wet /= Math.sqrt(count); } else if (mode === 1) { line[this.at] = x + this.back[c] * feedback; wet = this.read(line, (0.6 + depth * 6 * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase))) * ms + 2); this.back[c] = wet; } else {
+          const hz = 900 * Math.pow(2, 2.2 * depth * Math.sin(2 * Math.PI * phase)); const tan = Math.tan(Math.PI * Math.min(0.45, hz / sampleRate)); const k = (tan - 1) / (tan + 1); const pass = this.pass[c]; wet = x + this.back[c] * feedback;
+          for (let s = 0; s < count; s++) { const y = k * wet + pass[s * 2] - k * pass[s * 2 + 1]; pass[s * 2] = wet; pass[s * 2 + 1] = y; wet = y; } this.back[c] = wet;
+        }
+        output[c][i] = x * (1 - mix) + wet * mix;
+      }
+      this.at = (this.at + 1) & (this.size - 1); this.phase += step; if (this.phase >= 1) this.phase -= 1;
+    }
+    return this.live;
+  }
+}
+registerProcessor('studio-modulation', StudioModulation);

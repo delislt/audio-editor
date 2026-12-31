@@ -68,6 +68,14 @@
   // Browser compressors, which the Simple editor uses, add about this much by themselves.
   const autoMakeup = (threshold, ratio) => 0.5 * -threshold * (1 - 1 / ratio);
 
+  const cycles = (v) => `${v.toFixed(2)} Hz`;
+  // Chorus, flanger and phaser are one worklet. Its slow wave follows the
+  // timeline, so it sounds the same wherever you press play, and in the export.
+  function modulation(ctx, env, mode, p, values) {
+    const node = worklet(ctx, 'studio-modulation', { ...values(p), shift: (env.seconds || 0) - ctx.currentTime }, { processorOptions: { mode } }); const get = (name) => node.parameters.get(name);
+    return { input: node, output: node, set(n) { Object.entries(values(n)).forEach(([key, value]) => { get(key).value = value; }); }, restart(at, seconds) { get('shift').setValueAtTime(seconds - at, Math.max(at, ctx.currentTime)); }, automate: { depth: line(get('depth'), (v) => v / 100), mix: line(get('mix'), (v) => v / 100) }, dispose() { stopWorklet(node); } };
+  }
+
   const EQ_BANDS = [
     { enabled: true, type: 'lowshelf', frequency: 100, gain: 0, q: 0.7 }, { enabled: true, type: 'bell', frequency: 250, gain: 0, q: 1 }, { enabled: true, type: 'bell', frequency: 1000, gain: 0, q: 1 },
     { enabled: true, type: 'bell', frequency: 4000, gain: 0, q: 1 }, { enabled: true, type: 'highshelf', frequency: 12000, gain: 0, q: 0.7 },
@@ -245,6 +253,21 @@
         return { input, output: merge, set(n) { const [x, y] = values(n); same.forEach((g) => glide(g.gain, x, ctx)); cross.forEach((g) => glide(g.gain, y, ctx)); } };
       },
     },
+    chorus: {
+      name: 'Chorus', group: 'modulation', about: 'Several copies, slightly out of tune', worklet: true, tail: () => 0.06,
+      controls: { rate: control('Speed', 0.05, 8, 0.8, 0.01, cycles, 'log'), depth: control('Depth', 0, 100, 45, 1, percent), voices: control('Voices', 1, 4, 3, 1, (v) => String(Math.round(v))), spread: control('Stereo spread', 0, 100, 60, 1, percent), mix: control('Mix', 0, 100, 50, 1, percent) },
+      build: (ctx, p, env) => modulation(ctx, env, 0, p, (n) => ({ rate: n.rate, depth: n.depth / 100, count: n.voices, spread: n.spread / 100, mix: n.mix / 100 })),
+    },
+    flanger: {
+      name: 'Flanger', group: 'modulation', about: 'A sweep like a jet passing by', worklet: true, tail: (p) => 0.02 + Math.abs(p.feedback) / 100 * 0.3,
+      controls: { rate: control('Speed', 0.02, 5, 0.25, 0.01, cycles, 'log'), depth: control('Depth', 0, 100, 70, 1, percent), feedback: control('Feedback', -95, 95, 50, 1, percent), spread: control('Stereo spread', 0, 100, 30, 1, percent), mix: control('Mix', 0, 100, 50, 1, percent) },
+      build: (ctx, p, env) => modulation(ctx, env, 1, p, (n) => ({ rate: n.rate, depth: n.depth / 100, feedback: n.feedback / 100, spread: n.spread / 100, mix: n.mix / 100 })),
+    },
+    phaser: {
+      name: 'Phaser', group: 'modulation', about: 'Notches that glide through the sound', worklet: true, tail: () => 0.1,
+      controls: { rate: control('Speed', 0.02, 5, 0.4, 0.01, cycles, 'log'), depth: control('Depth', 0, 100, 80, 1, percent), stages: control('Stages', 2, 12, 6, 2, (v) => String(Math.round(v))), feedback: control('Feedback', 0, 90, 35, 1, percent), spread: control('Stereo spread', 0, 100, 40, 1, percent), mix: control('Mix', 0, 100, 50, 1, percent) },
+      build: (ctx, p, env) => modulation(ctx, env, 2, p, (n) => ({ rate: n.rate, depth: n.depth / 100, count: n.stages, feedback: n.feedback / 100, spread: n.spread / 100, mix: n.mix / 100 })),
+    },
     distortion: {
       name: 'Distortion', group: 'character', about: 'Warmth, grit or destruction',
       controls: { drive: control('Drive', 0, 100, 20, 1, percent), mix: control('Mix', 0, 100, 50, 1, percent) },
@@ -266,9 +289,9 @@
     },
   };
 
-  const AUTOMATABLE = { tone: ['bass', 'mid', 'treble'], filter: ['low', 'high'], compressor: ['threshold', 'ratio'], gate: ['threshold'], echo: ['feedback'], pitch: ['semitones'], gain: ['gain'] };
+  const AUTOMATABLE = { tone: ['bass', 'mid', 'treble'], filter: ['low', 'high'], compressor: ['threshold', 'ratio'], gate: ['threshold'], echo: ['feedback'], chorus: ['depth', 'mix'], flanger: ['depth', 'mix'], phaser: ['depth', 'mix'], pitch: ['semitones'], gain: ['gain'] };
 
-  const GROUPS = { tone: 'Tone', dynamics: 'Dynamics', space: 'Space', character: 'Character' };
+  const GROUPS = { tone: 'Tone', dynamics: 'Dynamics', space: 'Space', modulation: 'Modulation', character: 'Character' };
 
   function defaults(type) {
     const effect = EFFECTS[type];

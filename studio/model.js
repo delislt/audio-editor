@@ -370,6 +370,24 @@
     });
   }
 
+  // Opens an empty stretch: what comes after `at` moves right by `length`.
+  function insertTime(project, trackIds, at, length) {
+    const start = Math.round(at); const size = Math.round(length); if (size < 1) return 0; let moved = 0; const push = (point) => (point.t >= start ? { ...point, t: point.t + size } : point);
+    project.tracks.filter((track) => trackIds.includes(track.id) && !track.locked && !track.frozen).forEach((track) => {
+      track.clips.slice().forEach((clip) => { if (!clip.locked && clip.start < start && clipEnd(clip) > start) splitOne(track, clip, start); });
+      track.clips.forEach((clip) => { if (clip.start >= start && !clip.locked) { clip.start += size; moved += 1; } }); Object.values(track.automation).forEach((lane) => { lane.points = lane.points.map(push); });
+    });
+    if (project.tracks.filter((track) => track.type === 'audio').every((track) => trackIds.includes(track.id))) project.markers = project.markers.map((marker) => ({ ...push(marker), ...(marker.end ? { end: marker.end > start ? marker.end + size : marker.end } : {}) }));
+    return moved;
+  }
+
+  // Volume points that lower a track by `amount` dB during some stretches.
+  // `parts` are in frames; `down` and `up` are how long each slope takes.
+  function duckPoints(parts, { amount, down, up }) {
+    const joined = []; parts.forEach(([from, to]) => { const last = joined[joined.length - 1]; if (last && from - last[1] <= down + up) last[1] = Math.max(last[1], to); else joined.push([from, to]); });
+    return joined.flatMap(([from, to]) => { const early = Math.max(0, from - down); return [...(from > 0 ? [{ t: early, v: 0 }] : []), { t: Math.max(from > 0 ? early + 1 : 0, from), v: amount }, { t: to, v: amount }, { t: to + up, v: 0 }]; }).map(({ t, v }) => ({ t: Math.round(t), v }));
+  }
+
   // Changes how a clip plays and keeps the same audio in it.
   function setTiming(clip, changes) {
     const used = sourceLength(clip);
@@ -696,6 +714,6 @@
     fadeGain, clipFadeAt, automationAt, setPoint, beatFrames, gridStep, snap, snapPoints, nearest, formatTime, formatBars, parseTime,
     audible, groupOf, deleteTrack, duplicateTrack, usedAssets, History, normalize,
     MODES, sidesOf, modeOf, setSides, setMode, swapSides, matrix, heard, splitSides, joinSides, muteSide,
-    envelopeAt, bend, unbend, bendPart, sortMarkers, regionsOf, addRegion,
+    envelopeAt, bend, unbend, bendPart, sortMarkers, regionsOf, addRegion, insertTime, duckPoints,
   };
 });

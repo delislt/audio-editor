@@ -10,7 +10,7 @@
   const Assets = root.StudioAssets;
   const { RATE } = M;
   const base = document.currentScript.src;
-  const WORKLETS = [new URL('worklets.js?v=20261230-20', base).href];
+  const WORKLETS = [new URL('worklets.js?v=20261230-38', base).href];
   const faderGain = (db) => M.dbToGain(db);
 
   async function loadWorklets(ctx) {

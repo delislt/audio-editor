@@ -17,9 +17,12 @@ The first visit asks for the language, the environment and the look (full visual
 - Stereo clips show the left and right channels one above the other. Each channel has its own volume, mute and phase; they can be swapped, mixed to mono, copied to both sides, normalised separately, split into two tracks and joined again. One channel can be silenced in the selected time only.
 - A track can show its clips as a spectrogram, on the mel scale and per channel, worked out as it comes into view.
 - Snapping to grid, clips, markers and playhead; time or bars and beats; markers and named regions, each exported as its own file with its title and number; loop region; minimap; metronome.
-- Effects on a clip, a track, a bus or the master: tone, five-band EQ with a graph, filters, vocal boost, compressor, limiter, noise gate, de-esser, echo, reverb, 8D orbit, stereo width, distortion, pitch and gain. The 25 presets work here too, and chains can be saved.
+- Effects on a clip, a track, a bus or the master: tone, five-band EQ with a graph, filters, vocal boost, compressor, limiter, noise gate, de-esser, echo, reverb, 8D orbit, stereo width, chorus, flanger, phaser, distortion, pitch and gain. The 25 presets work here too, and chains can be saved.
 - Mixer with peak and RMS meters, sends, buses, groups, master limiter, and LUFS, true peak and correlation (ITU-R BS.1770-4).
 - Automation of volume, pan and effect controls.
+- Click and pop removal, and noise reduction from a sample of the noise, both with a preview of the result and of what is taken away.
+- Auto duck: draws the volume automation that lowers the music while a voice speaks.
+- Generated sounds: tones and sweeps, white, pink and brown noise, a click track, and silence inserted on one or every track.
 - Volume line on each clip, drawn over the waveform; it follows trims, splits and speed. A time tool selects any stretch, over clips too, and one part of a clip can be raised or lowered at once.
 - Recording onto tracks with a choice of microphone, mono, stereo or one input of an interface, a level meter before recording, latency correction, freeze, render to a new track, make one clip.
 - AI splitting puts each part on its own track, in time with the original; the parts add up to the original exactly.

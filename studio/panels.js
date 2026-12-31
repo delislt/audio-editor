@@ -33,7 +33,7 @@
   // ------------------------------------------------------------------
   // Media browser
   // ------------------------------------------------------------------
-  const KINDS = [['file', 'Imported files'], ['recording', 'Recordings'], ['stem', 'Parts made by the AI'], ['bounce', 'Rendered audio']];
+  const KINDS = [['file', 'Imported files'], ['recording', 'Recordings'], ['stem', 'Parts made by the AI'], ['bounce', 'Rendered audio'], ['made', 'Generated sounds']];
 
   class Browser extends Panel {
     constructor(app, node) { super(app, node); this.tab = 'files'; this.find = ''; }

@@ -121,6 +121,7 @@
       { before: showPanel(host, 'mixer'), target: one('.st-panel.mixer'), title: 'Mixer', text: 'One channel for each track, with fader, pan, mute, solo and meters. The master is the sum of all.' },
       { before: showPanel(host, 'mixer'), target: one('.st-panel-tabs'), title: 'Buses and sends', text: 'Create a bus to treat several tracks together, or to share one reverb through the sends in the Inspector.' },
       { before: () => { pickClip(host)(); showPanel(host, 'effects')(); }, target: one('.st-panel.effects'), title: 'Effects rack', text: 'Add effects to the clip, the track, a bus or the master. The sound goes through them from left to right.' },
+      { target: menu(2), title: 'Tools menu', text: 'Remove clicks and noise, lower the music under a voice, or generate tones, noise and silence.' },
       { before: showPanel(host, 'analysis'), target: one('.st-panel.analysis'), title: 'Audio analysis', text: 'Spectrum, loudness in LUFS, true peak and stereo image, to check the mix before exporting.' },
       { target: one('.st-track'), title: 'Spectrogram', text: 'The menu of a track can show its clips as a spectrogram, with low sounds at the bottom and loud ones lighter. It makes noises and breaths easy to find.' },
     ] },
