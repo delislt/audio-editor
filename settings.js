@@ -3,6 +3,7 @@
 // Settings and confirmation dialogs.
 (function () {
   const Device = window.AudioEditorDevice;
+  const Glass = window.AudioEditorGlass;
   const $ = (id) => document.getElementById(id);
 
   // Resolves to true only when the main button is pressed.
@@ -80,6 +81,11 @@
       document.querySelectorAll('[data-device-power]').forEach((select) => { select.value = Device.power; });
       const reason = profile.mobile ? 'this is a phone or tablet' : profile.tier === 'low' ? 'this computer seems modest' : '';
       $('performanceNote').textContent = mode !== 'auto' ? '' : lite ? `On now${reason ? `: ${reason}` : ''}.` : 'Off now: this device can handle the full interface.';
+      $('glassSelect').value = Glass.on ? 'on' : 'off';
+      $('glassNote').textContent = !Glass.on ? '' : lite ? 'Off for now, because Performance Mode is on.'
+        : Glass.failed ? 'A part of the editor could not be downloaded. Check your connection and try again.'
+          : Device.softwareGraphics ? 'No graphics card was found, so the editor may become slow with it on.'
+            : Glass.bends ? '' : 'This browser only blurs what is behind the glass. Chrome and Edge also bend it.';
     };
     const showStorage = async () => {
       let used = 0;
@@ -99,6 +105,7 @@
       $('settingsDialog').showModal();
     });
     $('performanceSelect').addEventListener('change', (event) => { Device.set(event.target.value); describe(); });
+    $('glassSelect').addEventListener('change', async (event) => { const change = Glass.set(event.target.value === 'on'); describe(); await change; describe(); });
     $('autosaveSelect').addEventListener('change', (event) => { host.autosave.enabled = event.target.value === 'on'; if (host.autosave.enabled) host.saveNow(); });
     $('clearProjectBtn').addEventListener('click', async () => { try { await host.clearProject(); } catch (error) {} showStorage(); });
     document.querySelectorAll('[data-device-power]').forEach((select) => select.addEventListener('change', () => { Device.setPower(select.value); describe(); }));

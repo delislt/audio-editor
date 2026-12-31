@@ -9,7 +9,7 @@ Live site: https://delislt.github.io/audio-editor/
 - **Simple Mode** edits one song at a time with every tool on one page. It is the default choice for phones and older computers and never downloads the studio's code.
 - **Studio Mode** is a multitrack editor for computers: timeline, mixer, effects rack, automation, analysis, clip editor and AI tools. It loads when it is opened.
 
-The first visit asks for the language, the environment and the look (full visuals or Performance Mode). Everything can be changed later, in any combination. Switching never closes a project: from the studio, a clip or a copy of the mix can be taken to Simple Mode, and the song of Simple Mode can be brought to the studio.
+The first visit asks for the language, the environment and the look (full visuals or Performance Mode). Settings also has Liquid Glass, off by default, for computers with a graphics card. Everything can be changed later, in any combination. Switching never closes a project: from the studio, a clip or a copy of the mix can be taken to Simple Mode, and the song of Simple Mode can be brought to the studio.
 
 ### Studio Mode
 
@@ -144,6 +144,7 @@ Noise removal: RNNoise (Lightweight, included) and [DeepFilterNet 3](https://git
 | Tone.js | 14.8.49 | MIT | Web Audio graph, single-source speed, dedicated pitch processing and offline rendering |
 | lamejs | 1.2.1 | LGPL-3.0 | Client-side MP3 encoding |
 | @wasm-audio-decoders/flac | 0.2.10 | MIT | Reliable FLAC import where native browser decoding is unavailable |
+| Liquid Glass | 2.0.0 | MIT | The optional glass look, downloaded only when it is turned on |
 | Lucide | 1.27.0 | ISC | Interface icons; only the ones in use are bundled in `icons.js` |
 | Mediabunny | 1.53.0 | MPL-2.0 | FLAC and MP4 container output |
 | @mediabunny/flac-encoder | 1.53.0 | MPL-2.0 | Real libFLAC WebAssembly encoding |

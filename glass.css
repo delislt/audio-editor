@@ -1,0 +1,51 @@
+/* Liquid Glass, the option in Settings. glass.js loads this file together with
+ * the library's own styles, only while the option is on. Everything is scoped
+ * under .glass-on, and nothing here belongs in styles.css: the page without the
+ * option must never blur what is behind it.
+ *
+ * The colour of each control comes from `.lg-fill`, never from the filter: some
+ * browsers accept the filter and draw nothing. `--btn` is the solid look's own
+ * colour, so hover, the preset's tint and both themes follow it. */
+.glass-on { --pane: 50%; }
+.glass-on[data-theme="light"] { --pane: 58%; }
+
+/* Weak on purpose: a bar that is already sticky or fixed stays so. */
+:where(.glass-on .lg-ready) { position: relative; }
+.glass-on .lg-ready { --lg-fg: var(--text); --lg-accent: var(--vibe-primary); --paint: var(--btn); }
+.glass-on .lg-ready.tinted { --lg-fg: #fff; --pane: 76%; }
+.glass-on .solid.lg-ready { background: none !important; }
+.glass-on .solid.lg-ready:not([aria-pressed="true"]) { box-shadow: none !important; }
+
+.glass-on .solid.lg-ready > .lg-layers { box-shadow: 0 1px 2px rgb(0 0 0 / .16), 0 5px 16px rgb(0 0 0 / .13); }
+.glass-on .solid.lg-ready > .lg-layers > .lg-fill { background: color-mix(in srgb, var(--paint) var(--pane), transparent); transition: background-color .15s ease; }
+@media (hover: hover) { .glass-on .lg-interactive:hover { --paint: var(--btn-hover); } }
+.glass-on .lg-interactive:active { --paint: var(--btn-press); }
+.glass-on .solid.lg-ready:disabled { --paint: var(--raised); color: color-mix(in srgb, var(--text) 45%, var(--raised)); }
+.glass-on .solid.lg-ready:disabled > .lg-layers { box-shadow: none; }
+.glass-on .solid.lg-ready:disabled > .lg-layers > .lg-glow { display: none; }
+
+/* The main actions glow in the preset's colour. */
+.glass-on .solid.lg-ready.tinted > .lg-layers { box-shadow: 0 8px 28px color-mix(in srgb, var(--tint, var(--vibe-primary)) 32%, transparent); }
+
+/* Floating bars pass over anything, so they are a little less clear. */
+.glass-on :is(.workspace-nav, .preset-toast, .processing-overlay, .st-transport-main).lg-ready { --pane: 64%; }
+.glass-on :is(.workspace-nav, .preset-toast, .processing-overlay).lg-ready > .lg-layers { box-shadow: 0 0 0 1px color-mix(in srgb, var(--control-border) 60%, transparent), 0 10px 30px rgb(0 0 0 / .2); }
+.glass-on .st-transport-main.lg-ready > .lg-layers { box-shadow: 0 4px 18px rgb(0 0 0 / .14); }
+
+/* Where the section bar would scroll sideways it would leave its glass behind,
+ * so it drops the icons to fit. */
+.glass-on .workspace-nav.lg-ready > .lg-layers { overflow: clip; }
+@media (min-width: 641px) and (max-width: 760px) { .glass-on .workspace-nav.lg-ready button svg { display: none; } }
+
+/* Panels let the light of the background through, without any blur. */
+.glass-on .card-panel:not(.header-card) { background: color-mix(in srgb, var(--surface) 74%, transparent); }
+
+/* styles.css tells buttons with only an icon by the absence of a <span>, and
+ * the glass is made of them. */
+.glass-on .compact-btn.solid.lg-ready:not(:has(span:not(.lg-layers, .lg-layers > span))):has(svg):not(#zoomResetBtn) { width: 38px; padding: 0; justify-content: center; }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .glass-on, .glass-on .lg-ready { --pane: 100% !important; } .glass-on .card-panel:not(.header-card) { background: var(--surface); } }
+@media (prefers-reduced-motion: reduce) { .glass-on .solid.lg-ready > .lg-layers > .lg-fill { transition: none; } }
+
+/* The buttons that start the AI keep their edge and glow over the glass. */
+.glass-on .ai-tool .btn.solid.lg-ready:not(:disabled) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vibe-primary) 62%, transparent), 0 0 18px -5px color-mix(in srgb, var(--vibe-primary) 80%, transparent), 0 0 26px -10px var(--vibe-secondary) !important; }

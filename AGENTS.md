@@ -28,6 +28,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `vendor/basic-pitch-0.4.0`, `vendor/denoise-dereverb-0.6.1` (one bundled file), `vendor/demucs-web-1.0.2`, `vendor/rnnoise-wasm-2025.1.5`, `vendor/deepfilternet-web-0.1.0`: unmodified, do not edit.
 - `device.js`: detects what the device can handle and owns Performance Mode (`html.perf-lite`), loaded in the editor's `<head>`. The landing page never uses it and always shows the full look. Memory budgets for undo, imports and AI come from here. Browsers understate hardware (memory stops at 8 GB, Brave invents numbers), so the graphics card name can raise the tier, `setPower` lets the person correct it, and `forceLite` is only for real crashes or lack of memory. AI recommendations follow the tier, not Performance Mode.
 - `loader.js`: heavy libraries (lamejs, FLAC decoder, Mediabunny) load on first use through `AudioEditorLoader.need(name)`. Do not add them back as script tags.
+- `google-drive.svg`: the Google Drive logo of 2026, from `@iconify-json/logos` 1.2.21 (CC0 collection; the mark is Google's). Every button that starts something in Google Drive shows it through the icon name `google-drive`. Google allows resizing it and nothing else: no recolouring, no redrawing.
 - `icons.js`: only the Lucide 1.27.0 icons the editor uses. A new `data-lucide` name needs its paths added here; a test checks it.
 - `encode-worker.js`: WAV/MP3 encoding, loudness matching, tempo and key detection away from the page.
 - `zip.js`, `project-file.js`: the `.aepj` container for both environments, and the project file of Simple Mode (`simple.json`, the original file, and the edited audio as raw 32-bit floats only when it differs). The studio's file has a `project.json` instead and is made in `studio/store.js`. `kindOf` tells them apart.
@@ -114,7 +115,8 @@ There are currently no repository commands for build, lint, formatting, type che
 - Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Write user-facing copy in English (US) in the code and add its translation to every file in `locales/` in the same change. The editor is the "Dashboard" in English and "Painel" in Portuguese; the address stays `/painel/`.
-- Solid surfaces only: no glass effect and no live blur (`backdrop-filter`). It held computers without a graphics card at 10 to 11 frames per second. A test checks it.
+- Solid surfaces by default: no glass effect and no live blur (`backdrop-filter`) in `styles.css`, the studio or the landing page. It held computers without a graphics card at 10 to 11 frames per second. A test checks it. Liquid Glass exists only as an option in Settings, off by default: `glass.js` downloads the unmodified library of `vendor/liquid-glass-2.0.0/` and `glass.css` when someone turns it on, Performance Mode keeps it off, and turning it off must leave nothing behind.
+- AI items shine (end of `styles.css`, `.shine` in `landing.css`): the names carry the preset's two colours and the buttons that start the AI glow. New AI items join those selectors. Nothing moves in Performance Mode or with Reduce Motion.
 - Simple Mode keeps its layout. Structural interface changes belong in the studio.
 - Performance Mode never lowers export quality.
 - Models download only after the person asks.
@@ -202,6 +204,7 @@ Do not repeat these without new evidence.
 
 ## Known gaps
 
+- Liquid Glass was checked in Chrome on a machine without a graphics card, so its speed on a real one is unknown. Firefox and Safari only blur, by the library's own rules; not tried.
 - KARA 2 was compared with a Python reference on a real song with harmonies (33 dB apart with the same sections) and ran in Chrome on the processor only.
 - Duality ran on the live site, on the processor, only with a narration: the whole voice went to the lead, and the backing and the instrumental came out almost silent. It was not tried on a song with harmonies.
 - WebGPU was not tested with the real files of KARA 2, Duality, Whisper Small, FLowHigh, BS-RoFormer Dereverb and Mel-Band RoFormer. All but the last ran on the processor.
