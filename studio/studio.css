@@ -24,6 +24,12 @@
 .st-btn[aria-pressed="true"] { background: var(--vibe-primary); color: #fff; }
 .st-btn:disabled { opacity: .4; cursor: default; }
 .st-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-marker-list { display: grid; gap: 4px; max-height: 50dvh; overflow: auto; }
+.st-marker { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; }
+.st-marker svg { width: 17px; height: 17px; }
+.st-marker-kind { width: 4px; height: 16px; margin: 0 auto; border-radius: 3px; background: var(--vibe-secondary); }
+.st-marker-kind.region { width: 14px; border: 2px solid var(--vibe-secondary); border-width: 0 2px; border-radius: 0; background: color-mix(in srgb, var(--vibe-secondary) 28%, transparent); }
+.st-marker-time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .st-input { display: grid; gap: 14px; }
 .st-input-level { display: grid; grid-template-columns: 14px minmax(0, 1fr) 58px; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; }
 .st-input-level + .st-input-level { margin-top: 8px; }
@@ -112,7 +118,7 @@
 .st-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--st-line); }
 
 /* ---------------- Timeline ---------------- */
-.st-timeline { position: relative; container: timeline / size; display: grid; min-height: 0; grid-template-columns: var(--st-headers) minmax(0, 1fr); grid-template-rows: 38px minmax(0, 1fr) 30px; border-top: 1px solid var(--st-line); }
+.st-timeline { position: relative; container: timeline / size; display: grid; min-height: 0; grid-template-columns: var(--st-headers) minmax(0, 1fr); grid-template-rows: 46px minmax(0, 1fr) 30px; border-top: 1px solid var(--st-line); }
 .st-corner, .st-map-gap { background: var(--st-surface); border-right: 1px solid var(--st-line); }
 .st-ruler-wrap { position: relative; min-width: 0; overflow: hidden; background: var(--st-surface); border-bottom: 1px solid var(--st-line); }
 .st-ruler { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
@@ -156,7 +162,7 @@
 .st-track.small > .st-slider { display: none; }
 .st-track.tiny { grid-template-rows: 24px; padding-top: 4px; grid-template-columns: minmax(0, 1fr) auto; }
 .st-track.tiny .st-track-flags em, .st-track.tiny .st-track-state, .st-track.tiny .arm { display: none; }
-.st-empty { position: absolute; inset: 38px 0 30px var(--st-headers); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; padding: 14px 24px; overflow: auto; text-align: center; border: 1.5px dashed transparent; }
+.st-empty { position: absolute; inset: 46px 0 30px var(--st-headers); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; padding: 14px 24px; overflow: auto; text-align: center; border: 1.5px dashed transparent; }
 .st-empty.over { border-color: var(--vibe-primary); background: color-mix(in srgb, var(--vibe-primary) 10%, transparent); }
 .st-empty > svg.lucide { width: 40px; height: 40px; color: var(--vibe-secondary); }
 .st-empty h2 { font-size: 24px; font-weight: 650; line-height: 1.15; }
@@ -388,7 +394,7 @@
   .st-analysis canvas { height: 120px; }
   .st-clip-wave { height: 90px; }
   .st-eq-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .st-empty { inset: 38px 0 30px 0; }
+  .st-empty { inset: 46px 0 30px 0; }
   .st-empty h2 { font-size: 21px; }
   .st-tags, .st-keys, .st-export-form, .st-tag-fields { grid-template-columns: minmax(0, 1fr); }
 }

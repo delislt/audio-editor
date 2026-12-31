@@ -7,11 +7,21 @@
   const M = root.StudioModel;
   const Dsp = root.StudioDsp;
   const base = document.currentScript.src;
-  const WORKER_URL = new URL('dsp-worker.js?v=20261230-36', base).href;
+  const WORKER_URL = new URL('dsp-worker.js?v=20261230-37', base).href;
   const BLOCK = 5 * M.RATE; // changed versions cover whole 5-second blocks
   const bytesOf = (buffer) => (buffer ? buffer.length * buffer.numberOfChannels * 4 : 0);
   const channelsOf = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // Black, purple, red, orange, pale yellow: louder is always lighter.
+  const HEAT = [[8, 6, 22], [44, 17, 95], [114, 31, 129], [183, 55, 121], [241, 96, 93], [254, 176, 120], [252, 253, 200]];
+  let heat = null;
+  function picture(data) {
+    if (!heat) { heat = new Uint8Array(256 * 3); for (let i = 0; i < 256; i++) { const at = i / 255 * (HEAT.length - 1); const low = Math.min(HEAT.length - 2, Math.floor(at)); for (let c = 0; c < 3; c++) heat[i * 3 + c] = HEAT[low][c] + (HEAT[low + 1][c] - HEAT[low][c]) * (at - low); } }
+    const { rows, columns } = Dsp.SPECTRUM; const canvas = document.createElement('canvas'); canvas.width = columns; canvas.height = rows; const context = canvas.getContext('2d'); const image = context.createImageData(columns, rows);
+    for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) { const value = data[row * columns + column] * 3; const to = ((rows - 1 - row) * columns + column) * 4; image.data[to] = heat[value]; image.data[to + 1] = heat[value + 1]; image.data[to + 2] = heat[value + 2]; image.data[to + 3] = 255; }
+    context.putImageData(image, 0, 0); return canvas;
+  }
 
   class Workshop {
     constructor() { this.jobs = new Map(); this.next = 1; this.idle = 0; }
@@ -40,7 +50,7 @@
 
   class AssetBank {
     // options: { context(), load(assetId) -> File, decode(file) -> AudioBuffer, limit(), onChange(assetId) }
-    constructor(options) { this.options = options; this.items = new Map(); this.versions = []; this.workshop = new Workshop(); this.tuner = new Workshop(); this.line = []; this.tick = 0; }
+    constructor(options) { this.options = options; this.items = new Map(); this.versions = []; this.workshop = new Workshop(); this.tuner = new Workshop(); this.painter = new Workshop(); this.tiles = new Map(); this.wanted = {}; this.painting = 0; this.line = []; this.tick = 0; }
 
     get(id) { return this.items.get(id) || null; }
     buffer(id) { const item = this.items.get(id); return item ? item.buffer : null; }
@@ -87,10 +97,36 @@
       return failed;
     }
 
-    drop(id) { this.items.delete(id); this.versions = this.versions.filter((version) => version.assetId !== id); }
+    // ---------------- Spectrogram ----------------
+    // Pictures of 256 moments each, made when they come into view and forgotten
+    // when there are too many. `side` is 0, 1 or 'M' (both mixed); a column of
+    // level n covers 2^n samples.
+    tile(id, side, level, index) {
+      const key = `${id}|${side}|${level}|${index}`; const tile = this.tiles.get(key); if (tile) { tile.used = ++this.tick; return tile.canvas; }
+      return null;
+    }
+    // What a view needs now. Whatever it no longer needs is never made.
+    want(view, list) { this.wanted[view] = list; if (view === 'timeline') { this.mark = this.last || 0; this.last = this.tick; } this.paint(); }
+    paint() {
+      while (this.painting < 2) {
+        const next = Object.values(this.wanted).flat().find(([id, side, level, index]) => { const key = `${id}|${side}|${level}|${index}`; return !this.tiles.has(key); }); if (!next) return;
+        const [id, side, level, index] = next; const key = `${id}|${side}|${level}|${index}`; const item = this.items.get(id); const tile = { canvas: null, used: ++this.tick }; this.tiles.set(key, tile); if (!item || !item.buffer) { this.tiles.delete(key); return; }
+        const { size, columns } = Dsp.SPECTRUM; const { buffer } = item; const hop = 2 ** level; const per = Math.max(1, Math.min(4, Math.round(hop / size / 2))); const channels = side === 'M' ? channelsOf(buffer).slice(0, 2) : [buffer.getChannelData(Math.min(side, buffer.numberOfChannels - 1))]; const pieces = new Float32Array(columns * per * size);
+        for (let i = 0; i < columns * per; i++) {
+          const from = Math.round((index * columns + (i + 0.5) / per) * hop - size / 2); const a = Math.max(0, from); const b = Math.min(buffer.length, from + size); if (b <= a) continue;
+          if (channels.length === 1) pieces.set(channels[0].subarray(a, b), i * size + a - from); else for (let j = a; j < b; j++) pieces[i * size + j - from] = (channels[0][j] + channels[1][j]) / 2;
+        }
+        this.painting += 1;
+        this.painter.run('spectrum', { pieces, per, sampleRate: buffer.sampleRate }, [pieces.buffer]).then((data) => { if (this.tiles.get(key) === tile) { tile.canvas = picture(data); tile.used = ++this.tick; this.trimTiles(); this.options.onChange(id); } }, () => { this.tiles.delete(key); }).then(() => { this.painting -= 1; this.paint(); });
+      }
+    }
+    // What was on screen in the last drawing always stays.
+    trimTiles() { const most = this.options.limit() > 2e8 ? 160 : 70; const old = [...this.tiles].filter(([, tile]) => tile.canvas).sort((a, b) => a[1].used - b[1].used); while (old.length > most && old[0][1].used <= (this.mark || 0)) this.tiles.delete(old.shift()[0]); }
+
+    drop(id) { [...this.tiles.keys()].forEach((key) => { if (key.startsWith(`${id}|`)) this.tiles.delete(key); }); this.items.delete(id); this.versions = this.versions.filter((version) => version.assetId !== id); }
     // Frees everything the project and its undo steps no longer mention.
     keep(ids) { [...this.items.keys()].forEach((id) => { if (!ids.has(id)) this.drop(id); }); }
-    clear() { this.items.clear(); this.versions = []; this.line = []; this.workshop.close(); this.tuner.close(); }
+    clear() { this.items.clear(); this.versions = []; this.line = []; this.tiles.clear(); this.wanted = {}; this.workshop.close(); this.tuner.close(); this.painter.close(); }
 
     // ---------------- Pitch, stretch and reverse ----------------
     semitones(clip) { return Math.round((clip.pitch + clip.fineTune / 100) * 100) / 100; }

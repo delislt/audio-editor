@@ -173,7 +173,7 @@
       const { app } = this; const { project } = app; const color = Ui.colors(); const limit = app.lite ? 1.5 : 2;
       const { context: c, width, height } = Ui.canvasOf(this.canvas, limit);
       const top = this.lanes.scrollTop; const last = this.frame(width);
-      this.hits = []; this.visible = 0;
+      this.hits = []; this.visible = 0; this.missing = [];
       const step = this.grid; const strongEvery = app.view.musical ? 0 : 5;
       this.places.forEach((place, index) => {
         const y = place.top - top; if (y > height || y + place.height < 0) return;
@@ -197,10 +197,10 @@
       if (this.ghost) this.ghost.forEach((box) => { c.strokeStyle = color.primary; c.setLineDash([5, 4]); c.lineWidth = 1.5; c.strokeRect(this.x(box.from), box.y - top + 2, (box.to - box.from) / this.perPixel, box.height - 4); c.setLineDash([]); });
       const { loop } = project;
       if (loop.end > loop.start) { c.fillStyle = loop.on ? this.tint(color.primary, 0.5) : color.strong; [loop.start, loop.end].forEach((t) => { const x = Math.round(this.x(t)); if (x >= 0 && x <= width) c.fillRect(x, 0, 1, height); }); }
-      project.markers.forEach((marker) => { const x = Math.round(this.x(marker.t)); if (x >= 0 && x <= width) { c.fillStyle = this.tint(color.secondary, 0.45); c.fillRect(x, 0, 1, height); } });
+      project.markers.forEach((marker) => [marker.t, marker.end].forEach((t) => { if (t === undefined) return; const x = Math.round(this.x(t)); if (x >= 0 && x <= width) { c.fillStyle = this.tint(color.secondary, 0.45); c.fillRect(x, 0, 1, height); } }));
       if (this.snapLine !== null) { c.fillStyle = color.secondary; c.fillRect(Math.round(this.x(this.snapLine)), 0, 1, height); }
       if (this.box) { c.fillStyle = this.tint(color.primary, 0.16); c.strokeStyle = color.primary; c.lineWidth = 1; c.fillRect(this.box.x, this.box.y, this.box.w, this.box.h); c.strokeRect(this.box.x + 0.5, this.box.y + 0.5, this.box.w, this.box.h); }
-      this.drawRuler(color, limit); this.drawMap(color, limit);
+      this.drawRuler(color, limit); this.drawMap(color, limit); app.bank.want('timeline', this.missing); this.missing = [];
     }
 
     tint(hex, alpha) { const value = /^#([0-9a-f]{6})$/i.exec(hex); if (!value) return hex; const n = parseInt(value[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`; }
@@ -214,6 +214,7 @@
       c.beginPath(); if (c.roundRect) c.roundRect(a, top, b - a, h, Math.min(6, w / 3)); else c.rect(a, top, b - a, h); c.save(); c.clip();
       c.fillStyle = this.tint(own, color.dark ? 0.24 : 0.3); c.fillRect(a, top, b - a, h);
       if (title) { c.fillStyle = this.tint(own, selected ? 0.95 : color.dark ? 0.55 : 0.6); c.fillRect(a, top, b - a, title); }
+      this.spectral = place.track.spectral;
       this.waves(c, clip, x, top + title, h - title, a, b, own, color).forEach((lane) => this.tag(c, lane, clip, Math.max(a, 0), b, color));
       this.drawFades(c, clip, x, w, top + title, h - title, color);
       const drawing = this.tool === 'envelope' && !clip.locked && !place.track.locked; if (drawing || clip.envelope) this.drawEnvelope(c, clip, x, top + title, h - title, a, b, color, drawing);
@@ -255,11 +256,34 @@
       const hit = this.hits[this.hits.length - 1]; if (hit && hit.clip === clip) (hit.tags = hit.tags || []).push({ index: lane.index, x, y, w: width, h: 14 });
     }
 
+    // Frequencies instead of the wave: low at the bottom, louder is lighter. It
+    // shows the file itself, before volume and effects.
+    spectrogram(c, clip, item, x, y, h, from, to, side, color) {
+      const { columns } = root.StudioDsp.SPECTRUM; const { buffer } = item; const scale = buffer.sampleRate / RATE; const speed = M.clipRate(clip); const channel = !item.sides || !item.sides.length ? 0 : !side || side.from === 'M' ? 'M' : side.from === 'R' ? 1 : 0;
+      const first = clip.offset * scale; const last = (clip.offset + M.sourceLength(clip)) * scale; const per = this.perPixel * speed * scale; const right = x + clip.length / this.perPixel; const begin = Math.max(from, x); const end = Math.min(to, right); if (end <= begin) return;
+      const px = (sample) => (clip.reverse ? right - (sample - first) / per : x + (sample - first) / per); const at = (pixel) => (clip.reverse ? first + (right - pixel) * per : first + (pixel - x) * per);
+      const level = M.clamp(Math.floor(Math.log2(Math.max(1, per))), 4, 20); const sound = [at(begin), at(end)].sort((a, b) => a - b); const low = Math.max(first, sound[0]); const high = Math.min(last, sound[1], buffer.length);
+      c.save(); c.beginPath(); c.rect(begin, y, end - begin, h); c.clip(); c.fillStyle = '#080616'; c.fillRect(begin, y, end - begin, h);
+      const put = (size, index, canvas) => { let a = Math.round(px(index * size)); let b = Math.round(px((index + 1) * size)); if (a > b) { [a, b] = [b, a]; c.save(); c.translate(a + b, 0); c.scale(-1, 1); c.drawImage(canvas, a, y, b - a, h); c.restore(); } else c.drawImage(canvas, a, y, b - a, h); };
+      const span = columns * 2 ** level;
+      for (let index = Math.floor(low / span); index * span < high; index++) {
+        const canvas = this.app.bank.tile(clip.assetId, channel, level, index); if (canvas) { put(span, index, canvas); continue; }
+        this.missing.push([clip.assetId, channel, level, index]);
+        // Meanwhile, a blurred piece of a wider picture, when there is one.
+        for (let up = 1; up <= 4; up++) { const wide = this.app.bank.tile(clip.assetId, channel, level + up, index >> up); if (!wide) continue; let a = Math.round(px(index * span)); let b = Math.round(px((index + 1) * span)); if (a > b) [a, b] = [b, a]; c.save(); c.beginPath(); c.rect(a, y, b - a, h); c.clip(); put(span * 2 ** up, index >> up, wide); c.restore(); break; }
+      }
+      c.restore(); if (end - begin < 70) return;
+      c.font = `600 9.5px ${color.font}`; c.textBaseline = 'middle'; c.textAlign = 'right';
+      let taken = Infinity; [100, 500, 1000, 2000, 5000, 10000].forEach((hz) => { const line = y + h * (1 - root.StudioDsp.melShare(hz, buffer.sampleRate)); if (line < y + 7 || line > y + h - 6 || taken - line < 13) return; taken = line; const text = hz >= 1000 ? `${hz / 1000}k` : String(hz); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(end - 5, Math.round(line), 5, 1); c.lineWidth = 2.5; c.strokeStyle = 'rgba(8,6,22,.85)'; c.strokeText(text, end - 8, line); c.fillStyle = '#fff'; c.fillText(text, end - 8, line); });
+      c.textAlign = 'left';
+    }
+
     // Lowest and highest sample under each pixel, from the level that fits.
     // `side` picks what is drawn (see M.sidesOf); without it, the whole file.
     wave(c, clip, x, y, h, from, to, own, color, side) {
       const item = this.app.bank.get(clip.assetId); const middle = y + h / 2;
       if (!item || !item.levels) { c.fillStyle = this.tint(own, 0.5); c.fillRect(from, middle, to - from, 1); return; }
+      if (this.spectral && h > 14) { this.spectrogram(c, clip, item, x, y, h, from, to, side, color); return; }
       const rate = item.buffer.sampleRate / RATE; const gain = M.dbToGain(clip.gain) * (side ? M.dbToGain(side.gain) * (side.flip ? -1 : 1) : 1) * (h / 2 - 1); const speed = M.clipRate(clip); const total = clip.offset + M.sourceLength(clip);
       const at = (px) => { const into = (px - x) * this.perPixel * speed; return (clip.reverse ? total - into : clip.offset + into) * rate; };
       const loudness = clip.envelope ? (px) => gain * M.dbToGain(M.envelopeAt(clip, (px - x) * this.perPixel)) : () => gain;
@@ -320,7 +344,7 @@
 
     drawFrozen(c, place, y, color) {
       const asset = this.app.project.assets[place.track.frozen.assetId]; if (!asset) return;
-      const x = this.x(0); const w = asset.frames / this.perPixel; const own = place.track.color;
+      this.spectral = place.track.spectral; const x = this.x(0); const w = asset.frames / this.perPixel; const own = place.track.color;
       c.fillStyle = this.tint(own, 0.14); c.fillRect(x, y + 2, w, place.height - 5);
       this.waves(c, { assetId: asset.id, gain: 0, sides: null, offset: 0, length: asset.frames, start: 0, speed: 1, stretch: 1, reverse: false }, x, y + 2, place.height - 5, Math.max(0, x), Math.min(this.width, x + w), own, color);
     }
@@ -354,7 +378,14 @@
       c.fillStyle = color.strong; for (let i = Math.ceil(this.scroll / small); i * small < this.frame(width); i++) c.fillRect(Math.round(this.x(i * small)), height - 5, 1, 5);
       c.font = `500 11px ${color.font}`; c.textBaseline = 'alphabetic';
       for (let i = Math.floor(this.scroll / step); i * step < this.frame(width); i++) { const t = i * step; const x = Math.round(this.x(t)); c.fillStyle = color.faint; c.fillRect(x, height - 12, 1, 12); c.fillStyle = color.muted; c.fillText(app.view.musical ? M.formatBars(project, t, true) : M.formatTime(t, step < RATE), x + 4, height - 8); }
-      project.markers.forEach((marker) => { const x = Math.round(this.x(marker.t)); if (x < -120 || x > width) return; c.fillStyle = color.secondary; c.beginPath(); c.moveTo(x, LOOP_BAR + 1); c.lineTo(x + 9, LOOP_BAR + 1); c.lineTo(x + 9, LOOP_BAR + 7); c.lineTo(x, LOOP_BAR + 13); c.fill(); if (marker.name) { c.fillStyle = color.text; c.fillText(marker.name.slice(0, 24), x + 13, LOOP_BAR + 9); } });
+      project.markers.forEach((marker) => {
+        const x = Math.round(this.x(marker.t)); const right = marker.end ? Math.round(this.x(marker.end)) : x; if (right < -120 || x > width) return; c.fillStyle = color.secondary;
+        if (marker.end) {
+          const a = Math.max(-3, x); const w = Math.min(width + 3, right) - a; c.fillStyle = color.bg; c.fillRect(a, LOOP_BAR + 1, w, 12); c.fillStyle = this.tint(color.secondary, 0.3); c.fillRect(a, LOOP_BAR + 1, w, 12); c.fillStyle = color.secondary; c.fillRect(x, LOOP_BAR + 1, 2, 12); c.fillRect(right - 2, LOOP_BAR + 1, 2, 12);
+          if (marker.name && w > 14) { c.save(); c.beginPath(); c.rect(a + 2, LOOP_BAR, w - 4, 14); c.clip(); c.fillStyle = color.text; c.fillText(marker.name, Math.max(0, x) + 6, LOOP_BAR + 10.5); c.restore(); } return;
+        }
+        c.beginPath(); c.moveTo(x, LOOP_BAR + 1); c.lineTo(x + 9, LOOP_BAR + 1); c.lineTo(x + 9, LOOP_BAR + 7); c.lineTo(x, LOOP_BAR + 13); c.fill(); if (marker.name) { c.fillStyle = color.text; c.fillText(marker.name.slice(0, 24), x + 13, LOOP_BAR + 9); }
+      });
     }
 
     // The whole project in one strip, with a window over the visible part.
@@ -382,7 +413,8 @@
       this.ruler.addEventListener('pointerdown', (event) => {
         if (event.button) return; event.preventDefault();
         const y = event.clientY - this.ruler.getBoundingClientRect().top; const start = at(event); const { loop } = app.project; const reach = 7 * this.perPixel;
-        const marker = y > LOOP_BAR && app.project.markers.find((item) => Math.abs(this.x(item.t) + 5 - (start - this.scroll) / this.perPixel) < 8);
+        const region = this.regionAt((start - this.scroll) / this.perPixel, y); if (region) { this.dragRegion(event, region, at, start); return; }
+        const marker = y > LOOP_BAR && app.project.markers.find((item) => !item.end && Math.abs(this.x(item.t) + 5 - (start - this.scroll) / this.perPixel) < 8);
         if (marker) { this.dragMarker(event, marker.id, at); return; }
         if (y <= LOOP_BAR + 2) {
           const near = (value) => loop.end > loop.start && Math.abs(value - start) < reach; const edge = near(loop.start) ? 'start' : near(loop.end) ? 'end' : ''; const inside = loop.end > loop.start && start > loop.start && start < loop.end; const before = { ...loop }; let moved = false;
@@ -398,11 +430,31 @@
         app.seek(this.snapped(start, event)); this.dragging = true;
         Ui.drag(event, (next) => app.seek(this.snapped(at(next), next), true), (next) => { this.snapLine = null; this.dragging = false; app.seek(app.position()); this.redraw(); });
       });
-      this.ruler.addEventListener('dblclick', (event) => { const y = event.clientY - this.ruler.getBoundingClientRect().top; if (y > LOOP_BAR) app.addMarker(Math.round(at(event))); });
+      this.ruler.addEventListener('dblclick', (event) => { const y = event.clientY - this.ruler.getBoundingClientRect().top; const region = this.regionAt(event.clientX - this.ruler.getBoundingClientRect().left, y); if (region) app.renameMarker(region.id); else if (y > LOOP_BAR) app.addMarker(Math.round(at(event)), true); });
+      this.ruler.addEventListener('pointermove', (event) => { if (event.buttons) return; const box = this.ruler.getBoundingClientRect(); const region = this.regionAt(event.clientX - box.left, event.clientY - box.top); this.ruler.style.cursor = region ? (region.edge ? 'ew-resize' : 'grab') : ''; });
       this.ruler.addEventListener('contextmenu', (event) => {
-        event.preventDefault(); const t = at(event); const marker = app.project.markers.find((item) => Math.abs(this.x(item.t) + 5 - (t - this.scroll) / this.perPixel) < 10);
+        event.preventDefault(); const t = at(event); const box = this.ruler.getBoundingClientRect(); const region = this.regionAt(event.clientX - box.left, event.clientY - box.top); const marker = region ? app.project.markers.find((item) => item.id === region.id) : app.project.markers.find((item) => !item.end && Math.abs(this.x(item.t) + 5 - (t - this.scroll) / this.perPixel) < 10);
         app.rulerMenu(marker, Math.max(0, Math.round(t)), { x: event.clientX, y: event.clientY });
       });
+    }
+
+    // The region under a point of the ruler, and which end when it is on one.
+    regionAt(x, y) {
+      if (y <= LOOP_BAR || y > LOOP_BAR + 14) return null; const list = M.regionsOf(this.app.project).reverse(); const near = (t) => Math.abs(this.x(t) - x) < 5;
+      const held = list.find((item) => near(item.t) || near(item.end)); if (held) return { id: held.id, edge: near(held.end) ? 'end' : 't' };
+      const inside = list.find((item) => this.x(item.t) <= x && this.x(item.end) >= x); return inside ? { id: inside.id, edge: '' } : null;
+    }
+    // Drag an end to resize, the middle to move. A press selects its time.
+    dragRegion(event, { id, edge }, at, start) {
+      const { app } = this; const from = event.clientX; const own = { ...app.project.markers.find((item) => item.id === id) }; let moved = false; app.beginDrag(edge ? 'Resize region' : 'Move region');
+      Ui.drag(event, (next) => {
+        if (!moved && Math.abs(next.clientX - from) < 4) return; moved = true;
+        app.dragTo((project) => {
+          const region = project.markers.find((item) => item.id === id); region.t = -1e12; delete region.end; const by = Math.max(-own.t, at(next) - start); let a = own.t; let b = own.end;
+          if (edge === 't') a = this.snapped(own.t + by, next); else if (edge) b = this.snapped(own.end + by, next); else { const shift = Math.max(-own.t, by + this.snap([own.t + by, own.end + by], [], next.altKey)); a += shift; b += shift; }
+          region.t = Math.round(Math.min(a, b)); region.end = Math.round(Math.max(a, b)); if (region.end - region.t < 480) region.end = region.t + 480; M.sortMarkers(project);
+        });
+      }, (next, cancel) => { this.snapLine = null; app.endDrag(moved && !cancel); if (!moved) app.selectRegion(id); });
     }
 
     dragMarker(event, id, at) {

@@ -41,7 +41,7 @@
     const same = project.tracks.filter((track) => track.type === (bus ? 'bus' : 'audio')).length + 1;
     return {
       id: uid('t'), type: bus ? 'bus' : 'audio', name: name || `${bus ? NAMES.bus : NAMES.audio} ${same}`, color: COLORS[project.tracks.length % COLORS.length],
-      volume: 0, gain: 0, pan: 0, speed: 1, mute: false, solo: false, arm: false, locked: false, collapsed: false, height: 92,
+      volume: 0, gain: 0, pan: 0, speed: 1, mute: false, solo: false, arm: false, locked: false, collapsed: false, height: 92, spectral: false,
       output: 'master', sends: [], group: '', fx: [], automation: {}, clips: [], frozen: null,
     };
   }
@@ -311,7 +311,9 @@
       if (ripple) { closeGap(track, end, end - start); changed += 1; }
     });
     if (ripple && project.tracks.filter((track) => track.type === 'audio').every((track) => trackIds.includes(track.id))) {
-      project.markers = project.markers.filter((marker) => marker.t < start || marker.t >= end).map((marker) => (marker.t >= end ? { ...marker, t: marker.t - (end - start) } : marker));
+      // A region shrinks by what left it, and goes when nothing is left.
+      const after = (t) => (t <= start ? t : t >= end ? t - (end - start) : start);
+      project.markers = project.markers.filter((marker) => (marker.end ? after(marker.end) > after(marker.t) : marker.t < start || marker.t >= end)).map((marker) => ({ ...marker, t: after(marker.t), ...(marker.end ? { end: after(marker.end) } : {}) }));
     }
     return changed;
   }
@@ -455,6 +457,16 @@
     return point;
   }
 
+  // ---------------- Markers and regions ----------------
+  // A region is a marker with an end.
+  const sortMarkers = (project) => { project.markers.sort((a, b) => a.t - b.t || (a.end || 0) - (b.end || 0)); };
+  const regionsOf = (project) => project.markers.filter((marker) => marker.end);
+  function addRegion(project, from, to, name) {
+    const region = { id: uid('m'), t: Math.max(0, Math.round(Math.min(from, to))), end: Math.round(Math.max(from, to)), name: String(name || regionsOf(project).length + 1).slice(0, 60) }; if (region.end - region.t < 2) return null;
+    const same = !name && project.markers.find((marker) => marker.t === region.t && marker.end === region.end); if (same) return same;
+    project.markers.push(region); sortMarkers(project); return region;
+  }
+
   // ---------------- Snapping and the ruler ----------------
   const beatFrames = (project) => RATE * 60 / project.bpm;
 
@@ -495,7 +507,7 @@
     const points = [];
     if (options.clips) eachClip(project, (clip) => { if (!(options.skip || []).includes(clip.id)) points.push(clip.start, clipEnd(clip)); });
     if (options.playhead !== undefined) points.push(options.playhead);
-    if (options.markers) project.markers.forEach((marker) => points.push(marker.t));
+    if (options.markers) project.markers.forEach((marker) => { points.push(marker.t); if (marker.end) points.push(marker.end); });
     if (options.clips) points.push(0);
     return points;
   }
@@ -640,7 +652,7 @@
       Object.assign(track, {
         id: id(source.id, 't'), color: color(source.color) || track.color,
         volume: clamp(source.volume || 0, -60, 12), gain: clamp(source.gain || 0, -24, 24), pan: clamp(source.pan || 0, -100, 100), speed: clamp(source.speed || 1, 0.05, 16),
-        mute: Boolean(source.mute), solo: Boolean(source.solo), arm: false, locked: Boolean(source.locked), collapsed: Boolean(source.collapsed),
+        mute: Boolean(source.mute), solo: Boolean(source.solo), arm: false, locked: Boolean(source.locked), collapsed: Boolean(source.collapsed), spectral: Boolean(source.spectral),
         height: clamp(source.height || 92, 40, 320), group: String(source.group || '').slice(0, 2), output: String(source.output || 'master'),
         sends: (source.sends || []).filter((send) => send && send.to).map((send) => ({ to: String(send.to), level: clamp(send.level || 0, -60, 12) })),
         fx: chain(source.fx), automation: lanes(source.automation),
@@ -670,7 +682,7 @@
     });
     const master = input.master || {};
     Object.assign(project.master, { volume: clamp(master.volume || 0, -60, 12), fx: chain(master.fx), automation: lanes(master.automation), limiter: { enabled: Boolean(master.limiter && master.limiter.enabled), ceiling: clamp(master.limiter ? master.limiter.ceiling : -1, -12, 0) } });
-    project.markers = (input.markers || []).filter((marker) => marker && Number.isFinite(marker.t)).map((marker) => ({ id: id(marker.id, 'm'), t: Math.max(0, Math.round(marker.t)), name: String(marker.name || '').slice(0, 60) })).sort((a, b) => a.t - b.t);
+    project.markers = (input.markers || []).filter((marker) => marker && Number.isFinite(marker.t)).map((marker) => ({ id: id(marker.id, 'm'), t: Math.max(0, Math.round(marker.t)), ...(marker.end > marker.t + 1 ? { end: Math.round(marker.end) } : {}), name: String(marker.name || '').slice(0, 60) })).sort((a, b) => a.t - b.t);
     const loop = input.loop || {};
     if (loop.end > loop.start) project.loop = { on: Boolean(loop.on), start: Math.max(0, Math.round(loop.start)), end: Math.round(loop.end) };
     project.metadata = input.metadata && typeof input.metadata === 'object' ? input.metadata : {};
@@ -684,6 +696,6 @@
     fadeGain, clipFadeAt, automationAt, setPoint, beatFrames, gridStep, snap, snapPoints, nearest, formatTime, formatBars, parseTime,
     audible, groupOf, deleteTrack, duplicateTrack, usedAssets, History, normalize,
     MODES, sidesOf, modeOf, setSides, setMode, swapSides, matrix, heard, splitSides, joinSides, muteSide,
-    envelopeAt, bend, unbend, bendPart,
+    envelopeAt, bend, unbend, bendPart, sortMarkers, regionsOf, addRegion,
   };
 });

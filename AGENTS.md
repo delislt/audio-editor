@@ -194,6 +194,7 @@ Do not repeat these without new evidence.
 - Google Picker inside the page (`apis.google.com/js/api.js`): it lives in a frame that needs third-party cookies. Where they are blocked it only shows "Sign in to your Google Account", even with a valid token.
 - Reading "no clips" as "empty project" in the studio: tracks and files outlive their clips. The big drop notice shows only when there are no tracks (`refresh()` in `studio/timeline.js`), `hasWork` decides what is worth saving, and `fetchAudio()` reads a file that had no clips when the project opened.
 - Hard-panning the halves of a split stereo clip: `StereoPannerNode` adds both channels, so a voice on both sides doubles. `clip.sides` (see `sidesOf` in `studio/model.js`) says what each side plays, `Mix.route` builds it, and splitting only empties one side, so the two tracks add up to the original exactly.
+- Forgetting spectrogram tiles that are on screen when there are many tracks: they are asked for again at once and the worker never rests. `trimTiles()` in `studio/assets.js` keeps what the last drawing used.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
 
 ## Known gaps

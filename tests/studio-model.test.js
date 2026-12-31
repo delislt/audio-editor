@@ -301,3 +301,13 @@ test('volume line: saved, sorted and cleaned when a project opens', () => {
   const [opened, other] = M.normalize(M.copy(project)).tracks[0].clips;
   assert.deepEqual(opened.envelope[0], { t: 10, v: -60 }); assert.equal(opened.envelope.length, 4); assert.equal(other.envelope, null);
 });
+
+test('regions: named, sorted, scaled out of a cut and gone when nothing is left', () => {
+  const { project, track } = stereo(); M.addRegion(project, 200000, 100000, 'Refrão'); M.addRegion(project, 1000, 5000); project.markers.push({ id: 'm1', t: 300000, name: 'x' }); M.sortMarkers(project);
+  assert.deepEqual(project.markers.map((item) => [item.t, item.end, item.name]), [[1000, 5000, '2'], [100000, 200000, 'Refrão'], [300000, undefined, 'x']]);
+  assert.equal(M.addRegion(project, 1000, 5000), project.markers[0], 'the same time twice is one region');
+  const opened = M.normalize(M.copy(project)); assert.deepEqual(opened.markers.map((item) => item.end), [5000, 200000, undefined]);
+  M.removeRange(project, [track.id], 0, 150000, true);
+  assert.deepEqual(project.markers.map((item) => [item.t, item.end]), [[0, 50000], [150000, undefined]]);
+  assert.deepEqual(M.regionsOf(project).map((item) => item.name), ['Refrão']);
+});

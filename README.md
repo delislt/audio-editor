@@ -15,7 +15,8 @@ The first visit asks for the language, the environment and the look (full visual
 
 - Clips never change their files. Split, trim, move, copy, ripple, fades with four shapes, equal-power crossfades, gain, speed, pitch, time stretch, reverse, silence removal, normalise, lock, mute and colours, all with undo.
 - Stereo clips show the left and right channels one above the other. Each channel has its own volume, mute and phase; they can be swapped, mixed to mono, copied to both sides, normalised separately, split into two tracks and joined again. One channel can be silenced in the selected time only.
-- Snapping to grid, clips, markers and playhead; time or bars and beats; markers; loop region; minimap; metronome.
+- A track can show its clips as a spectrogram, on the mel scale and per channel, worked out as it comes into view.
+- Snapping to grid, clips, markers and playhead; time or bars and beats; markers and named regions, each exported as its own file with its title and number; loop region; minimap; metronome.
 - Effects on a clip, a track, a bus or the master: tone, five-band EQ with a graph, filters, vocal boost, compressor, limiter, noise gate, de-esser, echo, reverb, 8D orbit, stereo width, distortion, pitch and gain. The 25 presets work here too, and chains can be saved.
 - Mixer with peak and RMS meters, sends, buses, groups, master limiter, and LUFS, true peak and correlation (ITU-R BS.1770-4).
 - Automation of volume, pan and effect controls.

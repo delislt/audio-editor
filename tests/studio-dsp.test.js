@@ -73,3 +73,16 @@ test('ZIP files open again, byte by byte, and damaged ones are refused', async (
   await assert.rejects(Zip.open(new Blob(['not a zip'])), /damaged/);
   await assert.rejects(Zip.open(zip.slice(0, 5000)), /damaged/);
 });
+
+test('the spectrogram puts a tone in its row, at its level, and silence at zero', () => {
+  const { size, rows, floor, ceiling } = Dsp.SPECTRUM; const rate = 48000;
+  const tone = (hz, level) => Float32Array.from({ length: size }, (_, i) => level * Math.sin(2 * Math.PI * hz * i / rate));
+  const pieces = new Float32Array(size * 4); pieces.set(tone(1000, 0.25), 0); pieces.set(tone(8000, 0.05), size * 1); pieces.set(tone(100, 0.25), size * 2);
+  const image = Dsp.spectrum(pieces, 1, rate); assert.equal(image.length, rows * 4);
+  const column = (c) => Array.from({ length: rows }, (_, row) => image[row * 4 + c]); const top = (c) => { const list = column(c); return list.indexOf(Math.max(...list)); };
+  [[0, 1000], [1, 8000], [2, 100]].forEach(([c, hz]) => assert.ok(Math.abs(top(c) - Dsp.melShare(hz, rate) * rows) < 2.5, `${hz} Hz at row ${top(c)}`));
+  const db = Math.max(...column(1)) / 255 * (ceiling - floor) + floor; assert.ok(Math.abs(db - 20 * Math.log10(0.05)) < 1.6, `${db} dB`);
+  assert.ok(column(3).every((value) => value === 0));
+  // Two moments in one column: the loudest counts.
+  assert.equal(Dsp.spectrum(pieces, 2, rate).length, rows * 2);
+});

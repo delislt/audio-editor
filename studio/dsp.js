@@ -167,11 +167,57 @@
     return result;
   }
 
+  // ---------------- Spectrogram ----------------
+  // Rows go from 30 Hz to 20 kHz on the mel scale, the way ears space pitch.
+  const SPECTRUM = { size: 2048, rows: 192, columns: 256, low: 30, high: 20000, floor: -92, ceiling: -12 };
+  const mel = (hz) => 2595 * Math.log10(1 + hz / 700);
+  const unmel = (value) => 700 * (10 ** (value / 2595) - 1);
+  const topOf = (sampleRate) => Math.min(SPECTRUM.high, sampleRate / 2);
+  const melShare = (hz, sampleRate) => (mel(hz) - mel(SPECTRUM.low)) / (mel(topOf(sampleRate)) - mel(SPECTRUM.low));
+  // Which bins feed each row, and how much.
+  const rowTables = new Map();
+  function rowsFor(sampleRate) {
+    if (!rowTables.has(sampleRate)) {
+      const { size, rows, low } = SPECTRUM; const bottom = mel(low); const span = mel(topOf(sampleRate)) - bottom; const bin = (row) => unmel(bottom + span * row / rows) * size / sampleRate;
+      rowTables.set(sampleRate, Array.from({ length: rows }, (_, row) => [bin(row), bin(row + 1)]));
+    }
+    return rowTables.get(sampleRate);
+  }
+
+  // `pieces` holds windows of SPECTRUM.size samples one after another, `per` for
+  // each column. Gives rows x columns bytes, lowest row first: 0 is silence.
+  function spectrum(pieces, per, sampleRate) {
+    const { size, rows, floor, ceiling } = SPECTRUM; const half = size / 2; const count = Math.floor(pieces.length / size); const columns = Math.ceil(count / per);
+    const window = new Float32Array(size); for (let i = 0; i < size; i++) window[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / size);
+    const cos = new Float32Array(half); const sin = new Float32Array(half); for (let i = 0; i < half; i++) { cos[i] = Math.cos(2 * Math.PI * i / size); sin[i] = -Math.sin(2 * Math.PI * i / size); }
+    const flip = new Uint16Array(size); const bits = Math.log2(size); for (let i = 0; i < size; i++) { let r = 0; for (let b = 0; b < bits; b++) if (i & (1 << b)) r |= 1 << (bits - 1 - b); flip[i] = r; }
+    const re = new Float32Array(size); const im = new Float32Array(size); const power = new Float32Array(half + 1); const output = new Uint8Array(rows * columns); const table = rowsFor(sampleRate);
+    for (let column = 0; column < columns; column++) {
+      power.fill(0);
+      for (let part = 0; part < per; part++) {
+        const at = (column * per + part) * size; if (at >= pieces.length) break;
+        for (let i = 0; i < size; i++) { re[flip[i]] = pieces[at + i] * window[i]; } im.fill(0);
+        for (let width = 2; width <= size; width *= 2) {
+          const step = size / width; const middle = width / 2;
+          for (let start = 0; start < size; start += width) for (let k = 0; k < middle; k++) { const a = start + k; const b = a + middle; const c = cos[k * step]; const s = sin[k * step]; const x = re[b] * c - im[b] * s; const y = re[b] * s + im[b] * c; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; }
+        }
+        for (let k = 0; k <= half; k++) { const value = re[k] * re[k] + im[k] * im[k]; if (value > power[k]) power[k] = value; }
+      }
+      for (let row = 0; row < rows; row++) {
+        const [from, to] = table[row]; let value = 0;
+        // Low rows are narrower than a bin, so they blend two; high ones keep the loudest.
+        if (to - from < 1) { const k = Math.min(half - 1, Math.floor((from + to) / 2)); const mix = (from + to) / 2 - k; value = power[k] * (1 - mix) + power[k + 1] * mix; } else for (let k = Math.floor(from); k <= Math.min(half, Math.ceil(to)); k++) if (power[k] > value) value = power[k];
+        const db = 10 * Math.log10(value * 16 / size / size + 1e-14); output[row * columns + column] = Math.max(0, Math.min(255, Math.round((db - floor) / (ceiling - floor) * 255)));
+      }
+    }
+    return output;
+  }
+
   function peakOf(channels) {
     let peak = 0;
     channels.forEach((channel) => { for (let i = 0; i < channel.length; i++) { const value = Math.abs(channel[i]); if (value > peak) peak = value; } });
     return peak;
   }
 
-  return { PEAK_FRAMES, PEAK_STEP, PEAK_LEVELS, peakCount, peakBase, peakLevels, peaks, resample, stretch, process, peakOf };
+  return { PEAK_FRAMES, PEAK_STEP, PEAK_LEVELS, peakCount, peakBase, peakLevels, peaks, resample, stretch, process, peakOf, SPECTRUM, spectrum, melShare };
 });

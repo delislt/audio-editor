@@ -111,6 +111,7 @@
       { target: one('.st-tools'), title: 'Timeline tools', text: 'Add tracks, import audio or video, and choose a tool: move clips (V), select time (T), split (C) or draw the volume (E).' },
       { target: one('.st-timeline'), title: 'Clips on tracks', text: 'Drag a clip to move it and its edges to trim it. Overlap two clips to make a crossfade. Click with the right button to see every action.' },
       { target: () => document.querySelectorAll('.st-tools .st-icon')[4], title: 'Snap', text: 'Makes clips stick to the grid, to other clips and to markers. The arrow beside it chooses which.' },
+      { target: one('.st-ruler-wrap'), title: 'Markers and regions', text: 'Press M to leave a marker. With some time selected, M makes a region: name it, move its ends, and export each region as its own file.' },
       { target: one('.st-transport-main'), title: 'Transport', text: 'Play, record, loop, metronome and BPM. The headphone volume does not change the export.' },
       { before: pane(host, 'browser'), target: one('.st-browser'), title: 'Files, presets and effects', text: 'Everything you import is listed here. Drag files, presets and effects to the timeline.' },
       { before: () => { pickClip(host)(); pane(host, 'inspector')(); }, target: one('.st-inspector'), title: 'Inspector', text: 'Shows the settings of what is selected: gain, fades, speed, pitch and effects of the clip or the track.' },
@@ -121,6 +122,7 @@
       { before: showPanel(host, 'mixer'), target: one('.st-panel-tabs'), title: 'Buses and sends', text: 'Create a bus to treat several tracks together, or to share one reverb through the sends in the Inspector.' },
       { before: () => { pickClip(host)(); showPanel(host, 'effects')(); }, target: one('.st-panel.effects'), title: 'Effects rack', text: 'Add effects to the clip, the track, a bus or the master. The sound goes through them from left to right.' },
       { before: showPanel(host, 'analysis'), target: one('.st-panel.analysis'), title: 'Audio analysis', text: 'Spectrum, loudness in LUFS, true peak and stereo image, to check the mix before exporting.' },
+      { target: one('.st-track'), title: 'Spectrogram', text: 'The menu of a track can show its clips as a spectrogram, with low sounds at the bottom and loud ones lighter. It makes noises and breaths easy to find.' },
     ] },
     { id: 'studio-automation', group: 'studio', mode: 'studio', song: true, title: 'Automation', text: 'Make volume, pan and effects change over time.', steps: (host) => [
       { before: () => { pickClip(host)(); showPanel(host, 'automation')(); }, target: one('.st-panel.automation'), title: 'Automation', text: 'Choose a control, such as volume or an effect. The line says its value at each moment.' },
