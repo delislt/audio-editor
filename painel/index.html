@@ -293,6 +293,7 @@
       <div class="setting"><div><label for="languageSelect">Language</label><p>Applies to the whole site.</p></div><select id="languageSelect" data-language-select translate="no"></select></div>
       <div class="setting"><div><label for="devicePower">Device power</label><p>Decides which AI models are recommended. Browsers hide part of the hardware, so correct it here if it looks wrong.</p><ul class="model-device" id="deviceFacts" aria-label="This device"></ul></div><select id="devicePower" data-device-power><option value="auto">Automatic</option><option value="low">Basic</option><option value="medium">Good</option><option value="high">Powerful</option></select></div>
       <div class="setting"><div><label for="performanceSelect">Performance Mode</label><p>Fewer visual effects and lighter memory use. The exported audio is never affected.</p><p class="setting-note" id="performanceNote"></p></div><select id="performanceSelect"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="setting"><div><label for="glassSelect">Liquid Glass</label><p>Buttons and floating bars look like glass that bends what is behind them. It needs a graphics card, and stays off in Performance Mode.</p><p class="setting-note" id="glassNote"></p></div><select id="glassSelect"><option value="off">Off</option><option value="on">On</option></select></div>
       <div class="setting"><div><label for="autosaveSelect">Save projects automatically</label><p>Keeps the open project on this device, so you can continue after a crash or a reload.</p></div><select id="autosaveSelect"><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="setting"><div><strong>Storage on this device</strong><p id="storageNote"></p></div><button class="compact-btn" id="clearProjectBtn" type="button">Delete saved project</button></div>
       <div class="setting"><div><label for="latencyInput">Recording delay</label><p>If recordings in the studio land late, write how many milliseconds to bring them forward. Negative values push them back.</p></div><input id="latencyInput" type="number" min="-500" max="500" step="1" value="0"></div>
@@ -370,6 +371,7 @@
   <script defer src="../export-engine.js?v=20261230-21"></script>
   <script defer src="../project-store.js?v=1"></script>
   <script defer src="../motion.js?v=20261230-4"></script>
+  <script defer src="../glass.js?v=1"></script>
   <script defer src="../settings.js?v=5"></script>
   <script defer src="../tour.js?v=4"></script>
   <script defer src="../ai-models.js?v=8"></script>

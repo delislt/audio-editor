@@ -161,15 +161,17 @@ test('playback UI survives graph rebuilds and keyboard input stays safe', () => 
   assert.match(script, /isActivatableTarget\(event\.target\)/);
 });
 
-test('controls are solid surfaces and no glass library or live blur is left', () => {
-  const landing = ['index.html', 'landing.css', 'landing.js'].map((name) => fs.readFileSync(path.join(root, name), 'utf8')).join('\n');
-  const studio = fs.readdirSync(path.join(root, 'studio')).map((name) => fs.readFileSync(path.join(root, 'studio', name), 'utf8')).join('\n');
-  const others = ['device.js', 'theme.js', 'motion.js', 'loader.js', 'sw.js', 'settings.js'].map((name) => fs.readFileSync(path.join(root, name), 'utf8')).join('\n');
-  [html, styles, script, landing, studio, others].forEach((text) => {
-    assert.doesNotMatch(text, /liquid.?glass|\blg-[a-z]|\bglass\b|data-glass/i);
-    assert.doesNotMatch(text, /backdrop-filter/);
+test('controls are solid surfaces, and glass or live blur lives only in the files of its option', () => {
+  const file = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+  const every = fs.readdirSync(root, { recursive: true }).map((name) => name.replace(/\\/g, '/')).filter((name) => /\.(?:js|css|html)$/.test(name) && !/^(?:\.git|node_modules|vendor|tests|locales)\//.test(name));
+  assert.ok(every.length > 40 && every.includes('studio/studio.css') && every.includes('landing.css'));
+  every.filter((name) => !['glass.js', 'glass.css'].includes(name)).forEach((name) => {
+    assert.doesNotMatch(file(name), /backdrop-?filter/i, name);
+    if (!['loader.js', 'painel/index.html', 'settings.js'].includes(name)) assert.doesNotMatch(file(name), /liquid.?glass|\blg-[a-z]|\bglass\b|data-glass/i, name);
   });
-  assert.ok(!fs.readdirSync(path.join(root, 'vendor')).some((name) => /glass/.test(name)));
+  assert.doesNotMatch(file('settings.js'), /LiquidGlass|\blg-/);
+  assert.doesNotMatch(html, /<(?:script|link)[^>]*(?:vendor\/liquid-glass|glass\.css)/, 'the page never asks for the library by itself');
+  assert.match(html, /<script defer src="\.\.\/glass\.js\?v=\d+">/);
   ['id="playBtn"', 'id="backBtn"', 'id="stopBtn"', 'id="forwardBtn"', 'id="presetToast"', 'id="processingOverlay"', 'id="trimBtn"', 'id="downloadBtn"'].forEach((id) => {
     const tag = html.slice(html.lastIndexOf('<', html.indexOf(id)), html.indexOf('>', html.indexOf(id)));
     assert.match(tag, /class="(?:[^"]*\s)?solid(?:\s[^"]*)?"/, `${id} should be a solid control`);
@@ -179,6 +181,38 @@ test('controls are solid surfaces and no glass library or live blur is left', ()
   assert.match(script, /setProperty\('--to'/);
   assert.match(script, /if \(!event\.isTrusted\) return;/);
   assert.doesNotMatch(html, /fonts\.googleapis|fontshare/);
+});
+
+test('Liquid Glass is off by default, downloads nothing then, and gives way to Performance Mode', async () => {
+  const source = fs.readFileSync(path.join(root, 'glass.js'), 'utf8');
+  const visit = (saved, lite) => {
+    const asked = []; const listeners = [];
+    const store = new Map(saved ? [['audio-editor-glass', saved]] : []);
+    const window = { AudioEditorDevice: { lite, onChange: (run) => listeners.push(run) }, matchMedia: () => ({}) };
+    window.document = { documentElement: {}, currentScript: { src: 'https://site.test/glass.js' }, createElement: () => ({ dataset: {}, remove() {} }), head: { appendChild: (node) => asked.push(node.src || node.href) } };
+    const localStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) };
+    require('node:vm').runInNewContext(source, { window, localStorage, URL, MutationObserver: class {} });
+    return { glass: window.AudioEditorGlass, device: window.AudioEditorDevice, asked, store, listeners };
+  };
+  const first = visit(null, false);
+  assert.equal(first.glass.on, false);
+  assert.deepEqual(first.asked, []);
+  first.glass.set(true);
+  assert.equal(first.store.get('audio-editor-glass'), 'on');
+  assert.equal(first.asked.length, 3);
+  const held = visit('on', true);
+  assert.equal(held.glass.on, true);
+  assert.deepEqual(held.asked, [], 'Performance Mode holds it');
+  held.device.lite = false; held.listeners.forEach((run) => run(false));
+  assert.equal(held.asked.length, 3);
+  held.glass.set(false);
+  assert.ok(!held.store.has('audio-editor-glass'));
+  // An installed app keeps the same files, but no other visit saves them.
+  const loader = fs.readFileSync(path.join(root, 'loader.js'), 'utf8');
+  held.asked.forEach((url) => assert.ok(loader.includes(`'${url.replace('https://site.test/', '')}'`), url));
+  assert.match(loader, /const workerFiles = .*\|\^glass\|\^vendor\//);
+  assert.match(html, /<select id="glassSelect"><option value="off">/);
+  assert.match(fs.readFileSync(path.join(root, 'vendor/liquid-glass-2.0.0/LICENSE'), 'utf8'), /MIT License/);
 });
 
 test('preset toast visibility class matches the script', () => {
