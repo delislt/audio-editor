@@ -3,7 +3,7 @@
 // Encodes exports and analyses audio away from the page. The page sends the
 // audio one block at a time and waits for 'ready' before the next, so there is
 // never a second full copy of the song unless loudness matching needs it.
-importScripts('audio-editor-core.js?v=20261230-4', 'export-engine.js?v=20261230-21');
+importScripts('audio-editor-core.js?v=20261230-4', 'export-engine.js?v=20261231-22');
 
 const Core = self.AudioEditorCore;
 const Export = self.AudioEditorExport;

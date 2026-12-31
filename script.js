@@ -1268,7 +1268,7 @@
     const id = ++analysisId;
     try {
       if (!analysisWorker) {
-        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261230-23', window.location.href));
+        analysisWorker = new Worker(new URL('../encode-worker.js?v=20261231-24', window.location.href));
         analysisWorker.onerror = () => { analysisWorker = null; showAnalysis(null, null); };
         analysisWorker.onmessage = ({ data }) => {
           if (data.id !== analysisId) return;

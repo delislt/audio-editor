@@ -51,7 +51,9 @@
   }
 
   function worklet(ctx, name, values, options) {
-    const node = new root.AudioWorkletNode(ctx, name, Object.assign({ numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' }, options));
+    const settings = Object.assign({ numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' }, options);
+    // Our own renderer (clean-render.js) runs the same processors by itself.
+    const node = ctx.createWorkletNode ? ctx.createWorkletNode(name, settings) : new root.AudioWorkletNode(ctx, name, settings);
     Object.entries(values).forEach(([key, value]) => { node.parameters.get(key).value = value; });
     return node;
   }

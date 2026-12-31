@@ -29,6 +29,33 @@
     return Math.max(reverbTail, echoTail, pitchTail);
   }
 
+  // The same render without the browser's own renderer, for browsers that add
+  // noise to what they render (see clean-render.js).
+  async function renderClean(buffer, state, plan, onProgress, signal) {
+    const engineApi = root.AudioEditorEngine;
+    const { channels, sampleRate, duration, lead, playbackRate, cleanLimiter } = plan;
+    const context = new root.AudioEditorCleanRender.Context(channels, Math.round(duration * sampleRate), sampleRate);
+    if (cleanLimiter) await context.addModules([engineApi.LIMITER_MODULE_URL]);
+    const graph = engineApi.createPlainEffectGraph(context, state, { cleanLimiter });
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = playbackRate;
+    source.connect(graph.input);
+    graph.output.connect(context.destination);
+    source.start(lead);
+    const stop = () => context.stop();
+    if (signal) signal.addEventListener('abort', stop);
+    const timer = root.setInterval(() => report(onProgress, 0.03 + 0.5 * Math.min(1, context.currentTime / duration), 'Rendering effects...'), 300);
+    try {
+      return await context.startRendering();
+    } catch (error) {
+      throw signal && signal.aborted ? cancelledError() : error;
+    } finally {
+      root.clearInterval(timer);
+      if (signal) signal.removeEventListener('abort', stop);
+    }
+  }
+
   async function renderProcessedAudio(buffer, effectState, exportSettings, onProgress, signal) {
     const Tone = requireBrowserDependency('Tone.js', root.Tone);
     const engineApi = requireBrowserDependency('The audio engine', root.AudioEditorEngine);
@@ -42,6 +69,12 @@
     const lead = 0.3;
     const duration = lead + Math.max(0.02, buffer.duration / playbackRate + effectTailSeconds(state)) + 0.02;
     report(onProgress, 0.03, 'Rendering effects...');
+    if (root.AudioEditorCleanRender && await root.AudioEditorCleanRender.needed()) {
+      const cleanLimiter = Boolean(exportSettings.cleanLimiter);
+      const clean = await renderClean(buffer, state, { channels, sampleRate, duration, lead, playbackRate, cleanLimiter }, onProgress, signal);
+      report(onProgress, 0.55, 'Encoding file...');
+      return audioFrom(clean, Math.round((lead + engineApi.graphLatency(state, cleanLimiter)) * sampleRate), Math.round((duration - lead - 0.02) * sampleRate));
+    }
     const context = new Tone.OfflineContext(channels, duration, sampleRate);
     const live = Tone.getContext();
     Tone.setContext(context);
@@ -223,7 +256,7 @@
   // ------------------------------------------------------------------
 
   const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261230-23', SCRIPT_URL).href : '';
+  const WORKER_URL = SCRIPT_URL ? new URL('encode-worker.js?v=20261231-24', SCRIPT_URL).href : '';
 
   function cancelledError() { return Object.assign(new Error('Export cancelled.'), { cancelled: true }); }
 

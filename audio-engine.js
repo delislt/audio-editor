@@ -389,6 +389,69 @@
     return graph;
   }
 
+  // The same chain as createToneEffectGraph, from plain Web Audio nodes, for
+  // exports with our own renderer (clean-render.js). Change both together:
+  // tests/clean-render.test.js checks the settings that they share.
+  function createPlainEffectGraph(ctx, effectState, options) {
+    const state = effectState || {};
+    const input = ctx.createGain(); let last = input;
+    input.channelCount = 2; input.channelCountMode = 'explicit';
+    const add = (node) => { last.connect(node); last = node; return node; };
+    const gain = (value) => { const node = ctx.createGain(); node.gain.value = value; return node; };
+    const filter = (type, frequency, amount, q, times) => { for (let i = 0; i < (times || 1); i++) { const node = ctx.createBiquadFilter(); node.type = type; node.frequency.value = frequency; node.gain.value = amount; node.Q.value = q; add(node); } };
+    const compressor = (threshold, ratio, knee, attack, release) => { const node = ctx.createDynamicsCompressor(); node.threshold.value = threshold; node.ratio.value = ratio; node.knee.value = knee; node.attack.value = attack; node.release.value = release; add(node); };
+    // Dry and wet at equal power, as Tone's effects and our reverb do.
+    const mix = (amount, level, node) => { const from = last; const dry = gain(Math.cos(amount * Math.PI / 2)); const wet = gain(Math.sin(amount * Math.PI / 2) * level); const out = gain(1); from.connect(dry); dry.connect(out); from.connect(node); node.connect(wet); wet.connect(out); last = out; };
+
+    const pitch = pitchShiftOptions(state);
+    if (pitch.wet > 0) add(ctx.createPitchShift(pitch.pitch, pitch.windowSize));
+    filter('lowshelf', 200, clamp(state.bass, -18, 24), 1);
+    filter('peaking', 1000, clamp(state.mid, -18, 18), 0.8);
+    filter('highshelf', 3500, clamp(state.treble, -18, 18), 1);
+    (Array.isArray(state.advancedEq) ? state.advancedEq : []).forEach((band) => {
+      if (!band || !band.enabled) return;
+      const type = mapFilterType(band.type);
+      filter(type, clamp(band.frequency, 20, 20000), type === 'highpass' || type === 'lowpass' ? 0 : clamp(band.gain, -18, 18), clamp(band.q, 0.1, 18), 2);
+    });
+    const cleanLimiter = Boolean(options && options.cleanLimiter);
+    if (cleanLimiter) add(gain(dbToGain(eqHeadroomDb(state))));
+    filter('highpass', state.highPassEnabled ? clamp(state.highPassFrequency, 20, 4000) : 20, 0, 1, state.highPassEnabled ? 2 : 1);
+    filter('lowpass', state.lowPassEnabled ? clamp(state.lowPassFrequency, 200, 20000) : 20000, 0, 1, state.lowPassEnabled ? 2 : 1);
+    const vocal = clamp(state.vocalBoost, 0, 100) / 100;
+    filter('lowshelf', 160, -2.5 * vocal, 1);
+    filter('peaking', 3200, 5 * vocal, 0.85);
+    if (vocal > 0) compressor(-18 - 8 * vocal, 1 + 2 * vocal, 8, 0.012, 0.16);
+
+    const width = clamp(state.stereoWidth == null ? 100 : state.stereoWidth, 0, 200) / 100;
+    if (width !== 1) {
+      const split = ctx.createChannelSplitter(2); const merge = ctx.createChannelMerger(2); last.connect(split);
+      [0, 1].forEach((from) => [0, 1].forEach((to) => { const node = gain((from === to ? 1 + width : 1 - width) / 2); split.connect(node, from); node.connect(merge, 0, to); }));
+      last = merge;
+    }
+    const pan = ctx.createStereoPanner(); add(pan);
+    if (state.eightD) { const orbit = ctx.createOscillator(); orbit.frequency.value = clamp(state.eightDSpeed, 0.5, 5) / (Math.PI * 2); orbit.connect(pan.pan); orbit.start(0); } else pan.pan.value = clamp(state.pan, -100, 100) / 100;
+
+    const distortion = clamp(state.distortionMix, 0, 100) / 100;
+    if (distortion > 0) {
+      const shaper = ctx.createWaveShaper(); const amount = clamp(state.distortionDrive, 0, 100); const curve = new Float32Array(4096);
+      for (let i = 0; i < 4096; i++) { const x = i / 4095 * 2 - 1; curve[i] = Math.abs(x) < 0.001 ? 0 : (3 + amount) * x * 20 * (Math.PI / 180) / (Math.PI + amount * Math.abs(x)); }
+      shaper.curve = curve; shaper.oversample = '2x'; mix(distortion, 1, shaper);
+    }
+    const echo = clamp(state.echo, 0, 100) / 100;
+    if (echo > 0) { const delay = ctx.createDelay(1); delay.delayTime.value = 0.3; const back = gain(Math.min(0.55, echo * 0.5)); delay.connect(back); back.connect(delay); mix(echo, 1, delay); }
+    const reverb = clamp(state.reverb, 0, 100) / 100;
+    if (reverb > 0) { const room = ctx.createConvolver(); room.buffer = createImpulse(ctx, reverb, state.reverbDecay); mix(reverb, 0.72, room); }
+
+    add(gain(dbToGain(clamp(state.gainDb, -12, 12))));
+    if (state.compressorEnabled) compressor(clamp(state.compressorThreshold, -48, -3), clamp(state.compressorRatio, 1, 20), 8, 0.01, 0.18);
+    if (state.limiterEnabled) {
+      const ceiling = clamp(state.limiterThreshold, -12, -0.1);
+      if (cleanLimiter) add(ctx.createWorkletNode('editor-limiter', { outputChannelCount: [2], parameterData: { ceiling: dbToGain(ceiling), enabled: 1 } }));
+      else compressor(ceiling, 20, 30, 0.003, 0.01);
+    }
+    return { input, output: last };
+  }
+
   // Seconds the graph is late with these settings: 6 ms for each browser
   // compressor in the path, 5 ms for the Clean bass limiter.
   function graphLatency(state, cleanLimiter) {
@@ -801,6 +864,7 @@
     LIMITER_MODULE_URL,
     createImpulse,
     createToneEffectGraph,
+    createPlainEffectGraph,
     disposeToneGraph,
     graphLatency,
     eqHeadroomDb,

@@ -88,6 +88,7 @@ To set up the client: enable the Google Drive API and the Google Picker API in a
 - `audio-editor-core.js` contains browser-independent buffer editing, selection, history, filename, preset and validation logic.
 - `audio-engine.js` owns the single real-time Tone.js/Web Audio graph and the iOS audio-session unlock path.
 - `export-engine.js` renders the shared processing graph through `Tone.OfflineContext` and encodes the selected format.
+- `clean-render.js` renders exports in Safari, whose privacy protection adds noise to the browser's own renderer.
 - `script.js` coordinates the central editor state, DOM, waveform, presets and user operations.
 - `originalBuffer` remains unchanged. Destructive edits replace only `workingBuffer`; effects remain non-destructive.
 

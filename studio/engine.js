@@ -14,6 +14,7 @@
   const faderGain = (db) => M.dbToGain(db);
 
   async function loadWorklets(ctx) {
+    if (ctx.addModules) { await ctx.addModules([...WORKLETS, root.AudioEditorEngine.LIMITER_MODULE_URL]); return true; }
     if (!ctx.audioWorklet || !root.AudioWorkletNode) return false;
     try { await Promise.all([...WORKLETS, root.AudioEditorEngine.LIMITER_MODULE_URL].map((url) => ctx.audioWorklet.addModule(url))); return true; } catch (error) { return false; }
   }
@@ -340,7 +341,9 @@
     check();
     const extra = options.tail === false ? 0 : tailOf(project, options);
     const probe = Math.ceil((to - from) + extra * RATE);
-    const ctx = new root.OfflineAudioContext(2, probe + Math.round(RATE * 0.25), RATE);
+    // Safari adds noise to what it renders, so there we do it ourselves.
+    const Clean = root.AudioEditorCleanRender; const own = Clean && await Clean.needed();
+    const ctx = new (own ? Clean.Context : root.OfflineAudioContext)(2, probe + Math.round(RATE * 0.25), RATE);
     const worklets = await loadWorklets(ctx);
     const mix = new Mix(ctx, project, { ...options, live: false, worklets, seconds: from / RATE });
     let mixed;
@@ -362,6 +365,7 @@
     } finally {
       clearInterval(timer);
       if (options.signal) options.signal.removeEventListener('abort', abort);
+      if (own) ctx.stop();
       mix.dispose();
     }
     // Drop the wait of slow effects at the start and the silence at the end.

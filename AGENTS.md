@@ -54,6 +54,7 @@ The app uses plain HTML, CSS, and JavaScript. Runtime audio processing stays in 
 - `audio-editor-core.js`: browser-independent editing, selection, history, filename, preset, and validation logic.
 - `audio-engine.js`: the shared real-time Tone.js/Web Audio processing graph and audio-session startup.
 - `motion.js`: interface transitions; helpers apply the final state first and only decorate it.
+- `clean-render.js`: our own offline renderer, for browsers that add noise to theirs (Safari).
 - `export-engine.js`: offline rendering and WAV/MP3/FLAC/M4A encoding. Audio reaches encoders in blocks; never make a second full copy of a song.
 - `tests/`: Node tests for core logic, export helpers, DOM references, and static dependency order.
 - `vendor/mediabunny-1.53.0/`: pinned third-party generated/minified files plus their MPL-2.0 license.
@@ -112,7 +113,8 @@ There are currently no repository commands for build, lint, formatting, type che
 - Keep real-time playback and offline export on the shared processing graph. A new effect is incomplete until both paths behave consistently.
 - Preserve the single shared audio-context/session startup path, especially for iOS user-gesture requirements.
 - Keep pure, browser-independent behavior in `audio-editor-core.js` so it remains testable under Node.
-- Preserve the static dependency order in `painel/index.html`: codec libraries, core module, audio engine, export engine, `motion.js`, then `script.js`.
+- Exports never read audio back from the browser's own offline renderer in Safari (every browser on an iPhone). Its protection against fingerprinting multiplies each rendered sample by a random number, which is heard as a hiss that follows the bass. `clean-render.js` renders there instead: `needed()` decides, `Context` has the Web Audio nodes that the editor uses, with the browsers' formulas. Simple Mode builds its chain with `createPlainEffectGraph()` (keep it equal to `createToneEffectGraph()`); the studio uses the same `Mix` and `fx.js`. A new node or effect must work in `Context` too.
+- Preserve the static dependency order in `painel/index.html`: codec libraries, core module, clean renderer, audio engine, export engine, `motion.js`, then `script.js`.
 - Keep DOM `id` values unique and synchronized with `$()` references in `script.js`.
 - Write user-facing copy in English (US) in the code and add its translation to every file in `locales/` in the same change. The editor is the "Dashboard" in English and "Painel" in Portuguese; the address stays `/painel/`.
 - Solid surfaces by default: no glass effect and no live blur (`backdrop-filter`) in `styles.css`, the studio or the landing page. It held computers without a graphics card at 10 to 11 frames per second. A test checks it. Liquid Glass exists only as an option in Settings, off by default: `glass.js` downloads the unmodified library of `vendor/liquid-glass-2.0.0/` and `glass.css` when someone turns it on, Performance Mode keeps it off, and turning it off must leave nothing behind. The thumb of a slider or switch is plain CSS at rest and becomes a lens of Glass HQ's library while held (`hold()` in `glass.js`), over the real input, which keeps the value. `vendor/liquid-glass-0.1.3/liquid-glass.js` is that npm package bundled without React by the `build.mjs` beside it: rebuild it, never edit it.
@@ -203,9 +205,12 @@ Do not repeat these without new evidence.
 - Filling every `input[type=range]` of the page from `script.js`: it wrote over the studio's `--to`, in percent, and the track of the slider vanished while it was dragged. `updateRangeFill` leaves `.st-slider` alone.
 - Glass HQ's `glass()` on every button: it walks the whole page again whenever anything on it changes, so meters and the clock took the main thread to 92% and playback to 8 frames per second (measured without a graphics card). Only what is held uses it.
 - Cancel as the first `<button>` of a dialog form: Enter presses it. The confirm button must be the form's default.
+- Rendering in a JavaScript copy of the whole Web Audio API (`web-audio-api` with Tone.js): slower than real time, and its compressor sounds different. `clean-render.js` is about 20 to 50 times faster than real time.
 
 ## Known gaps
 
+- The iPhone hiss was reproduced in Chrome with WebKit's own noise formula, and the new renderer was measured in Chrome and in WebKitGTK 2.52 (a bass note: hiss at -106 dB or lower with the usual effects), not on a real iPhone. It matches Chrome's renderer to -60 dB or better, except the repeats of the echo: Chrome plays each one 2.7 ms later.
+- WebKit's source also adds noise to what an AudioWorklet receives. Live playback with Clean bass, studio playback and microphone recording on an iPhone may carry some; exports do not.
 - Liquid Glass was checked in Chrome on a machine without a graphics card, so its speed on a real one is unknown. Firefox and Safari only blur, by the library's own rules; not tried.
 - KARA 2 was compared with a Python reference on a real song with harmonies (33 dB apart with the same sections) and ran in Chrome on the processor only.
 - Duality ran on the live site, on the processor, only with a narration: the whole voice went to the lead, and the backing and the instrumental came out almost silent. It was not tried on a song with harmonies.
